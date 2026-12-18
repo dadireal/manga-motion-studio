@@ -834,14 +834,18 @@ function renderClassicReader() {
   const frag = document.createDocumentFragment();
   pages.forEach((p, idx) => {
     const wrap = document.createElement('div');
-    wrap.className = 'classic-page-wrap';
+    wrap.className = 'classic-page-wrap is-loading';
     wrap.dataset.pos = String(idx);
     const img = document.createElement('img');
     img.className = 'classic-page-img';
     img.src = p.src;
     img.alt = `صفحة ${idx + 1}`;
-    img.loading = idx < 3 ? 'eager' : 'lazy';
+    img.loading = idx < 5 ? 'eager' : 'lazy';
     img.decoding = 'async';
+    const clearLoading = () => wrap.classList.remove('is-loading');
+    img.addEventListener('load', clearLoading, { once: true });
+    img.addEventListener('error', clearLoading, { once: true });
+    if (img.complete) clearLoading();
     wrap.appendChild(img);
     frag.appendChild(wrap);
   });
@@ -1090,8 +1094,17 @@ function syncUiToCurrentPanel() {
     el.classList.toggle('active', pIdx === panel.pageIndex);
   });
   const activeThumb = ui.pagesStrip.querySelector(`.page-thumb[data-page-index="${panel.pageIndex}"]`);
-  if (activeThumb && state.readingMode !== 'scroll') {
-    activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  if (activeThumb && state.readingMode !== 'scroll' && state.readingMode !== 'classic') {
+    // Scroll ONLY the horizontal strip container — NEVER call scrollIntoView() which hijacks vertical page scroll on mobile!
+    const strip = ui.pagesStrip;
+    if (strip && strip.scrollWidth > strip.clientWidth) {
+      const stripRect = strip.getBoundingClientRect();
+      const thumbRect = activeThumb.getBoundingClientRect();
+      const delta = (thumbRect.left + thumbRect.width / 2) - (stripRect.left + stripRect.width / 2);
+      if (Math.abs(delta) > 8) {
+        strip.scrollBy({ left: delta, behavior: 'smooth' });
+      }
+    }
   }
 
   renderPanelChipsForPage(panel.pageIndex, panel.id);
@@ -1201,9 +1214,12 @@ async function analyzePagesProgressively(token, continueSession = false) {
         });
       }
 
+      const prevVisibleCount = ui.pagesStrip.children.length;
       const currentId = getCurrentPanel()?.id || null;
       rebuildTimeline(currentId);
-      renderPagesStrip();
+      if (prevVisibleCount !== getVisiblePages().length) {
+        renderPagesStrip();
+      }
 
       if (!firstReadyShown && !page.isCreditPage && page.panels.length > 0) {
         firstReadyShown = true;

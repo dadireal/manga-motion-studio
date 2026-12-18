@@ -441,6 +441,13 @@ select, option {
   position: relative;
 }
 
+.classic-page-wrap.is-loading {
+  min-height: 460px;
+  background: linear-gradient(110deg, #0d0e13 25%, #161822 50%, #0d0e13 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
 .classic-page-img {
   display: block;
   object-fit: contain;
@@ -1034,6 +1041,7 @@ body.scroll-mode .topbar {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  overflow-anchor: none;
 }
 
 .filmstrip-top {
@@ -1685,8 +1693,6 @@ body.scroll-mode .topbar {
   padding: 0;
   color: inherit;
   font-family: inherit;
-  content-visibility: auto;
-  contain-intrinsic-size: 172px 320px;
 }
 
 .md-card:hover {
@@ -1846,8 +1852,6 @@ body.scroll-mode .topbar {
   gap: 3px;
   transition: background-color 0.14s, border-color 0.14s, transform 0.12s;
   font-family: inherit;
-  content-visibility: auto;
-  contain-intrinsic-size: 245px 54px;
 }
 
 .md-chapter-btn:hover {
