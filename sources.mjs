@@ -1690,7 +1690,9 @@ export async function getVerifiedCompleteCatalog({
     allItems = allItems.filter((it) => Array.isArray(it.genres) && it.genres.includes(tag));
   }
   if (format === 'manga' || format === 'manhwa') {
-    allItems = allItems.filter((it) => (it.format || (it.source === 'fareeqx' || it.source === 'azora' ? 'manhwa' : 'manga')) === format);
+    // fareeqx / azora only host Korean & Chinese webtoons, so they always count as manhwa.
+    const formatOf = (it) => (it.source === 'fareeqx' || it.source === 'azora') ? 'manhwa' : (it.format || 'manga');
+    allItems = allItems.filter((it) => formatOf(it) === format);
   }
   if (sort === 'most_chapters') {
     allItems.sort((a, b) => (b.chapterCount || 0) - (a.chapterCount || 0));
