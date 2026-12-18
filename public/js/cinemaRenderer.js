@@ -239,7 +239,18 @@ export class MangaCinemaRenderer {
     // Fit comfortably while maximizing readability on tall portrait mobile screens!
     const isPortrait = ch > cw;
     const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.94 : 0.86) : (isPortrait ? 0.95 : 0.89);
-    const baseScale = Math.min((cw * padFactor) / pw, (ch * padFactor) / ph);
+    const fitW = (cw * padFactor) / pw;
+    const fitH = (ch * padFactor) / ph;
+    let baseScale = Math.min(fitW, fitH);
+    let tallScrollSpan = 0;
+
+    // Width-Priority Guard: NEVER let a tall manhwa/webtoon strip shrink into a microscopic vertical thread!
+    const minReadableScale = fitW * (isPortrait ? 0.92 : 0.78);
+    if (baseScale < minReadableScale && ph > pw * 1.35) {
+      baseScale = minReadableScale;
+      const visibleImgH = ch / baseScale;
+      tallScrollSpan = Math.max(0, ph - visibleImgH * 0.88);
+    }
 
     const p = easeInOutSine(clamp(progress, 0, 1));
     let zoomMult = 1.0;
@@ -248,38 +259,44 @@ export class MangaCinemaRenderer {
 
     const entrance = panel.entrance || 'popOut';
 
-    // Noticeably richer, genuinely cinematic camera travel (still 100% readable!)
-    switch (panel.cameraMove) {
-      case 'steady':
-        zoomMult = lerp(0.985, 1.03, p);
-        break;
-      case 'zoomIn':
-        zoomMult = lerp(0.96, 1.11, p);
-        break;
-      case 'zoomOut':
-        zoomMult = lerp(1.13, 0.98, p);
-        break;
-      case 'panLeft':
-        zoomMult = 1.11;
-        panX = lerp(pw * 0.068, -pw * 0.068, p);
-        break;
-      case 'panRight':
-        zoomMult = 1.11;
-        panX = lerp(-pw * 0.068, pw * 0.068, p);
-        break;
-      case 'tiltDown':
-        zoomMult = 1.11;
-        panY = lerp(-ph * 0.068, ph * 0.068, p);
-        break;
-      case 'tiltUp':
-        zoomMult = 1.11;
-        panY = lerp(ph * 0.068, -ph * 0.068, p);
-        break;
-      case 'dramaticReveal':
-        zoomMult = lerp(1.2, 0.98, easeOutCubic(clamp(progress, 0, 1)));
-        break;
-      default:
-        zoomMult = lerp(0.97, 1.06, p);
+    if (tallScrollSpan > 0) {
+      // Smooth full-width vertical glide from top to bottom of the tall scene
+      zoomMult = 1.0;
+      panY = lerp(-tallScrollSpan * 0.5, tallScrollSpan * 0.5, p);
+    } else {
+      // Noticeably richer, genuinely cinematic camera travel (still 100% readable!)
+      switch (panel.cameraMove) {
+        case 'steady':
+          zoomMult = lerp(0.985, 1.03, p);
+          break;
+        case 'zoomIn':
+          zoomMult = lerp(0.96, 1.11, p);
+          break;
+        case 'zoomOut':
+          zoomMult = lerp(1.13, 0.98, p);
+          break;
+        case 'panLeft':
+          zoomMult = 1.11;
+          panX = lerp(pw * 0.068, -pw * 0.068, p);
+          break;
+        case 'panRight':
+          zoomMult = 1.11;
+          panX = lerp(-pw * 0.068, pw * 0.068, p);
+          break;
+        case 'tiltDown':
+          zoomMult = 1.11;
+          panY = lerp(-ph * 0.068, ph * 0.068, p);
+          break;
+        case 'tiltUp':
+          zoomMult = 1.11;
+          panY = lerp(ph * 0.068, -ph * 0.068, p);
+          break;
+        case 'dramaticReveal':
+          zoomMult = lerp(1.2, 0.98, easeOutCubic(clamp(progress, 0, 1)));
+          break;
+        default:
+          zoomMult = lerp(0.97, 1.06, p);
+      }
     }
 
     // Sakuga Entrance Physics Overlay (skipped in continuous scroll-scrub so scrubbing has zero discontinuity)

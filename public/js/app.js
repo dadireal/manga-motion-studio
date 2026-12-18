@@ -381,6 +381,7 @@ function setActiveView(view, { pushHistory = true } = {}) {
   ui.homeView.classList.toggle('hidden', !isHome);
   ui.libraryView.classList.toggle('hidden', !isLibrary);
   ui.readerView.classList.toggle('hidden', !isReader);
+  document.body.classList.toggle('reader-active', isReader);
   ui.shareChapterBtn.classList.toggle('hidden', !isReader);
   ui.openDrawerBtn.classList.toggle('hidden', !isReader);
   ui.homeNavBtn.classList.toggle('btn-primary', isHome);
@@ -1336,6 +1337,18 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
   }
 
   ui.loadChapterBtn.disabled = true;
+  state.pages = [];
+  state.timeline = [];
+  state.currentIdx = 0;
+  renderer.prevImg = null;
+  renderer.prevCam = null;
+  renderer.lastPageIndex = -1;
+  ui.timelineSlider.max = '0';
+  ui.timelineSlider.value = '0';
+  ui.timelineCounter.textContent = '0 / 0';
+  ui.pageCounter.textContent = 'صفحة 0/0';
+  ui.pagesStrip.innerHTML = '';
+  ui.panelsChips.innerHTML = '';
   setLoading(true, 'جارٍ استخراج صفحات الفصل...');
 
   try {
