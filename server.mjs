@@ -17,6 +17,10 @@ import {
   getAzoraChapters,
   listOnmaCatalog,
   getOnmaChapters,
+  listMangatimeCatalog,
+  getMangatimeChapters,
+  parseMangatimeChapterUrl,
+  getMangatimeChapterPages,
   getVerifiedCompleteCatalog,
   listAllSourcesCatalog,
   getMergedChapters,
@@ -1097,11 +1101,132 @@ async function extractMangaDexChapter(chapterId) {
   };
 }
 
+async function extractMangatimeChapter(mt, { skipNav = false } = {}) {
+  const MT_BASE = 'https://mangatime.org';
+  let data;
+  try {
+    data = await getMangatimeChapterPages(mt.slug, mt.chapterNumber);
+  } catch (err) {
+    const out = new Error(err?.message || 'تعذر جلب هذا الفصل من مانغا تايم');
+    out.statusCode = /غير متوفر|not found|NOT_FOUND/i.test(`${err?.message || ''} ${err?.code || ''}`) ? 404 : 502;
+    throw out;
+  }
+
+  const rawPages = Array.isArray(data?.pages) ? data.pages.filter((u) => /^https?:\/\//i.test(String(u))) : [];
+  if (!rawPages.length) {
+    const err = new Error(
+      data?.isUnlocked === false
+        ? 'هذا الفصل مقفل على مانغا تايم ويتطلب فتحه من الموقع'
+        : 'لم يتم العثور على صور هذا الفصل على مانغا تايم'
+    );
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const series = data?.series || {};
+  const seriesType = ['manga', 'manhwa', 'manhua', 'webtoon', 'comic'].includes(String(series.type || '').toLowerCase())
+    ? String(series.type).toLowerCase()
+    : mt.type;
+  const seriesSlug = String(series.slug || mt.slug || '').trim();
+  const num = data?.number !== undefined && data?.number !== null ? data.number : mt.chapterNumber;
+  const seriesTitle = String(series.nameAr || series.nameEn || series.title || seriesSlug || '').trim();
+  const title = `الفصل ${num}${seriesTitle ? ` — ${seriesTitle}` : ''}`;
+  const sourceUrl = `${MT_BASE}/${seriesType}/${seriesSlug}/chapter/${num}`;
+  const dims = Array.isArray(data?.pageDimensions) ? data.pageDimensions : [];
+
+  const pages = rawPages.map((rawUrl, index) => {
+    const dim = dims[index] || {};
+    return {
+      index,
+      url: rawUrl,
+      proxyUrl: `/api/proxy?url=${encodeURIComponent(rawUrl)}&referer=${encodeURIComponent(`${MT_BASE}/`)}`,
+      width: Number(dim.w) || null,
+      height: Number(dim.h) || null,
+      likelyCredit: false,
+    };
+  });
+
+  const chapterUrlFor = (ch) => {
+    if (ch === null || ch === undefined) return null;
+    const n = typeof ch === 'object' ? ch.number : ch;
+    if (n === null || n === undefined || !Number.isFinite(Number(n))) return null;
+    return `${MT_BASE}/${seriesType}/${seriesSlug}/chapter/${Number(n)}`;
+  };
+
+  let navigation = {
+    prevUrl: chapterUrlFor(data?.prevChapter),
+    nextUrl: chapterUrlFor(data?.nextChapter),
+    prevTitle: data?.prevChapter ? `الفصل ${data.prevChapter.number}` : null,
+    nextTitle: data?.nextChapter ? `الفصل ${data.nextChapter.number}` : null,
+    chapters: [],
+  };
+
+  // Attach the full series chapter list (30-min cached) so prev/next & the chapter picker always work
+  if (!skipNav) {
+    try {
+      const siteChapters = await Promise.race([
+        getMangatimeChapters(`${MT_BASE}/${seriesType}/${seriesSlug}`, SERIES_CACHE_DIR)
+          .then((r) => r?.chapters || [])
+          .catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 1800)),
+      ]);
+      if (Array.isArray(siteChapters) && siteChapters.length) {
+        const norm = sourceUrl.replace(/\/+$/, '');
+        const idx = siteChapters.findIndex((c) => String(c.url || '').replace(/\/+$/, '') === norm);
+        if (idx >= 0) {
+          navigation = {
+            prevUrl: idx > 0 ? siteChapters[idx - 1].url : navigation.prevUrl,
+            prevTitle: idx > 0 ? siteChapters[idx - 1].title : navigation.prevTitle,
+            nextUrl: idx < siteChapters.length - 1 ? siteChapters[idx + 1].url : navigation.nextUrl,
+            nextTitle: idx < siteChapters.length - 1 ? siteChapters[idx + 1].title : navigation.nextTitle,
+            chapters: siteChapters,
+          };
+        } else {
+          navigation.chapters = siteChapters;
+        }
+      }
+    } catch {}
+  }
+
+  let seriesGenre = 'action';
+  try {
+    const g = (Array.isArray(series.genres) ? series.genres : [])
+      .map((x) => (typeof x === 'string' ? x : x?.name || ''))
+      .join(' ');
+    if (/رياضة|sports/i.test(g)) seriesGenre = 'sports';
+    else if (/رعب|غموض|إثارة|horror|mystery|thriller/i.test(g)) seriesGenre = 'thriller';
+    else if (/دراما|رومانسي|شريحة|كوميديا|drama|romance|comedy/i.test(g)) seriesGenre = 'drama';
+  } catch {}
+
+  const storyScript = await loadSavedScriptForUrl(sourceUrl);
+  const hasServerAi = Boolean(process.env.GEMINI_API_KEY || process.env.OPENAI_API_KEY);
+
+  return {
+    cacheVersion: 2,
+    provider: 'mangatime',
+    title,
+    sourceUrl,
+    seriesGenre,
+    navigation,
+    pageCount: pages.length,
+    pages,
+    cached: false,
+    hasServerAi,
+    storyScript,
+  };
+}
+
 async function extractChapter(chapterUrl, bypassCache = false, { skipNav = false } = {}) {
   // Official MangaDex chapter URL support (https://mangadex.org/chapter/<uuid>)
   const mdMatch = /^https?:\/\/(?:www\.)?mangadex\.org\/chapter\/([0-9a-f-]{32,40})/i.exec(chapterUrl.trim());
   if (mdMatch) {
     return extractMangaDexChapter(mdMatch[1]);
+  }
+
+  // Official MangaTime chapter URL support (https://mangatime.org/<type>/<slug>/chapter/<number>)
+  const mtMatch = parseMangatimeChapterUrl(chapterUrl);
+  if (mtMatch) {
+    return extractMangatimeChapter(mtMatch, { skipNav });
   }
 
   const parsed = await assertSafeExternalUrl(chapterUrl);
@@ -2013,6 +2138,8 @@ export async function handleRequest(req, res) {
         });
       } else if (source === 'onma') {
         data = await listOnmaCatalog({ page, q, sort, tag });
+      } else if (source === 'mangatime') {
+        data = await listMangatimeCatalog({ page, q, sort, tag, limit });
       } else if (source === '3asq') {
         data = await list3asqCatalog({ page, q, sort, tag });
       } else if (source === 'fareeqx') {
@@ -2046,6 +2173,8 @@ export async function handleRequest(req, res) {
         data = await getMergedChapters(id, SERIES_CACHE_DIR, DATA_DIR);
       } else if (source === 'onma') {
         data = await getOnmaChapters(id, SERIES_CACHE_DIR, { forceRefresh: refresh });
+      } else if (source === 'mangatime') {
+        data = await getMangatimeChapters(id, SERIES_CACHE_DIR, { forceRefresh: refresh });
       } else if (source === '3asq') {
         data = await get3asqChapters(id, SERIES_CACHE_DIR, { maxPages: 80, forceRefresh: refresh });
       } else if (source === 'fareeqx') {

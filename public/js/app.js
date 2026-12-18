@@ -2778,6 +2778,7 @@ const SOURCE_LABELS = {
   all: 'كل المواقع',
   merged: 'مدمج من عدة مصادر',
   onma: 'مانجا أون لاين',
+  mangatime: 'مانغا تايم',
   '3asq': 'مانجا العاشق',
   azora: 'أزورا مانجا',
   fareeqx: 'fareeqx (تيم إكس)',
@@ -2792,7 +2793,7 @@ function syncCatalogControlsVisibility() {
   const isMd = src === 'mangadex';
   const hasGenres = src !== 'xsano' && src !== 'azora';
   const hasFormat = src === 'complete' || src === 'all';
-  const hasSort = src === 'complete' || src === 'mangadex' || src === '3asq' || src === 'onma' || src === 'all';
+  const hasSort = src === 'complete' || src === 'mangadex' || src === '3asq' || src === 'onma' || src === 'mangatime' || src === 'all';
 
   ui.mdLangSelect.style.display = isMd ? '' : 'none';
   ui.mdSortSelect.style.display = hasSort ? '' : 'none';
@@ -2803,6 +2804,7 @@ function syncCatalogControlsVisibility() {
     complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
     all: 'ابحث في كل المواقع معاً بدون استبعاد (فجر يونا، ون بيس، One Piece, Solo)…',
     onma: 'ابحث في مانجا أون لاين (Akatsuki no Yona, One Piece, Attack on Titan, Bleach)…',
+    mangatime: 'ابحث في مانغا تايم (Blue Lock, Solo Leveling, One Piece, ون بيس)…',
     '3asq': 'ابحث في مانجا العاشق (One Piece, Berserk, Kingdom, Naruto)…',
     azora: 'ابحث في أزورا مانجا (Nano Machine, Omniscient Reader, Swordmaster)…',
     fareeqx: 'ابحث في fareeqx.com (Eleceed, Demonic Emperor, Martial Peak, Solo)…',
