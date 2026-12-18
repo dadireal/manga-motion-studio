@@ -496,8 +496,8 @@ select, option {
 
 .classic-floating-pill {
   position: fixed;
-  left: 18px;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 14px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   z-index: 45;
   background: rgba(9, 9, 11, 0.88);
   border: 1px solid var(--border-strong);
@@ -509,6 +509,62 @@ select, option {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
+}
+
+.classic-auto-fab {
+  position: fixed;
+  right: 14px;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  z-index: 46;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(17, 18, 23, 0.92);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(10px);
+  padding: 4px;
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+.classic-auto-fab.is-running {
+  border-color: rgba(225, 29, 72, 0.72);
+  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.28);
+}
+
+.classic-fab-btn,
+.classic-fab-speed {
+  background: transparent;
+  border: none;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+
+.classic-auto-fab.is-running .classic-fab-btn {
+  background: var(--accent);
+  color: #fff;
+}
+
+.classic-fab-speed {
+  color: var(--text-2);
+  padding-inline: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.classic-fab-btn:hover,
+.classic-fab-speed:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.classic-auto-fab.is-running .classic-fab-btn:hover {
+  background: var(--accent-hover);
 }
 
 /* Virtual Scroll-Driven "Webtoon Cinema Scrub" Stage */
@@ -2443,14 +2499,24 @@ body.scroll-mode .topbar {
   }
 
   .canvas-shell {
-    height: 62vh;
-    min-height: 290px;
-    border-radius: 11px;
+    height: 76dvh;
+    min-height: 440px;
+    border-radius: 0;
+    border-inline: none;
+    margin-inline: -10px;
+    width: calc(100% + 20px);
   }
 
   .scroll-stage-track.scroll-active .canvas-shell {
-    top: 8px;
-    height: 62vh;
+    top: 6px;
+    height: 76dvh;
+  }
+
+  .classic-pages {
+    border-radius: 0;
+    border-inline: none;
+    margin-inline: -10px;
+    width: calc(100% + 20px);
   }
 
   .nav-zone {

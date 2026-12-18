@@ -303,6 +303,15 @@
           <option value="height">ملائم للارتفاع</option>
         </select>
 
+        <button type="button" id="classicAutoScrollBtn" class="btn btn-compact" aria-label="تشغيل التمرير التلقائي">▶ تمرير تلقائي</button>
+
+        <select id="classicAutoSpeedSelect" class="mini-select" aria-label="سرعة التمرير التلقائي">
+          <option value="34">بطيء (0.6x)</option>
+          <option value="58" selected>مريح (1.0x)</option>
+          <option value="95">سريع (1.6x)</option>
+          <option value="145">سريع جداً (2.5x)</option>
+        </select>
+
         <label class="check-row classic-gap-toggle">
           <input id="classicGapCheck" type="checkbox" />
           <span>فواصل بين الصفحات</span>
@@ -326,6 +335,10 @@
       </div>
 
       <div id="classicFloatingPill" class="classic-floating-pill hidden" aria-live="polite">1 / 1</div>
+      <div id="classicAutoFab" class="classic-auto-fab hidden" role="group" aria-label="التحكم بالتمرير التلقائي">
+        <button type="button" id="classicFabToggleBtn" class="classic-fab-btn" aria-label="تشغيل أو إيقاف التمرير التلقائي">▶ تلقائي</button>
+        <button type="button" id="classicFabSpeedBtn" class="classic-fab-speed" aria-label="تغيير سرعة التمرير التلقائي">1.0x</button>
+      </div>
     </section>
 
     <!-- Full-Width Immersive Cinema Stage (Sticky Virtual Track in Scroll Mode) -->

@@ -236,9 +236,9 @@ export class MangaCinemaRenderer {
     const cx = (r.x + r.w * 0.5) * iw;
     const cy = (r.y + r.h * 0.5) * ih;
 
-    // Fit comfortably while keeping dynamic presence (slightly tighter safe pad on portrait)
+    // Fit comfortably while maximizing readability on tall portrait mobile screens!
     const isPortrait = ch > cw;
-    const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.88 : 0.85) : (isPortrait ? 0.90 : 0.88);
+    const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.94 : 0.86) : (isPortrait ? 0.95 : 0.89);
     const baseScale = Math.min((cw * padFactor) / pw, (ch * padFactor) / ph);
 
     const p = easeInOutSine(clamp(progress, 0, 1));

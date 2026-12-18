@@ -126,6 +126,8 @@ const ui = {
   classicLayoutStripBtn: $('classicLayoutStripBtn'),
   classicLayoutSingleBtn: $('classicLayoutSingleBtn'),
   classicFitSelect: $('classicFitSelect'),
+  classicAutoScrollBtn: $('classicAutoScrollBtn'),
+  classicAutoSpeedSelect: $('classicAutoSpeedSelect'),
   classicGapCheck: $('classicGapCheck'),
   classicPageBadge: $('classicPageBadge'),
   classicPagesContainer: $('classicPagesContainer'),
@@ -138,6 +140,9 @@ const ui = {
   classicTopBtn: $('classicTopBtn'),
   classicNextChBtn: $('classicNextChBtn'),
   classicFloatingPill: $('classicFloatingPill'),
+  classicAutoFab: $('classicAutoFab'),
+  classicFabToggleBtn: $('classicFabToggleBtn'),
+  classicFabSpeedBtn: $('classicFabSpeedBtn'),
   chapterNavGroup: $('chapterNavGroup'),
   prevChapterBtn: $('prevChapterBtn'),
   chapterPickerSelect: $('chapterPickerSelect'),
@@ -273,12 +278,18 @@ const state = {
   currentIdx: 0,
   bubbleZoomIdx: -1,
   readingMode: 'auto', // 'auto' (default) | 'interactive' | 'scroll' | 'classic'
+  userPickedAspect: false,
   classic: {
     layout: localStorage.getItem('mm_classic_layout') || 'strip', // 'strip' | 'single'
     fit: localStorage.getItem('mm_classic_fit') || 'comfortable', // 'comfortable' | 'width' | 'height'
     gap: localStorage.getItem('mm_classic_gap') === '1',
     currentPagePos: 0,
     observer: null,
+    autoScroll: false,
+    autoSpeed: Number(localStorage.getItem('mm_classic_auto_speed')) || 58,
+    autoCarry: 0,
+    autoLastTs: 0,
+    autoPausedUntil: 0,
   },
   isFullscreen: false,
   fsHideTimer: null,
@@ -377,6 +388,7 @@ function setActiveView(view, { pushHistory = true } = {}) {
 
   if (!isReader) {
     state.isAutoPlaying = false;
+    setClassicAutoScroll(false);
     audio.stopSoundscape();
     if (state.isFullscreen) toggleCinemaFullscreen();
     openDrawer(false);
@@ -794,7 +806,15 @@ function renderClassicReader() {
   ui.classicLayoutStripBtn.classList.toggle('active', !isSingle);
   ui.classicLayoutSingleBtn.classList.toggle('active', isSingle);
   ui.classicSingleNav.classList.toggle('hidden', !isSingle || total === 0);
-  ui.classicFloatingPill.classList.toggle('hidden', isSingle || total === 0 || state.readingMode !== 'classic');
+  const showStripFloating = !isSingle && total > 0 && state.readingMode === 'classic';
+  ui.classicFloatingPill.classList.toggle('hidden', !showStripFloating);
+  ui.classicAutoFab.classList.toggle('hidden', !showStripFloating);
+  ui.classicAutoScrollBtn.classList.toggle('hidden', isSingle);
+  ui.classicAutoSpeedSelect.classList.toggle('hidden', isSingle);
+  if (isSingle && state.classic.autoScroll) {
+    setClassicAutoScroll(false);
+  }
+  syncClassicAutoScrollUi();
 
   container.className = `classic-pages ${isSingle ? 'layout-single' : 'layout-strip'} fit-${state.classic.fit}${state.classic.gap && !isSingle ? ' with-gap' : ''}`;
   container.innerHTML = '';
@@ -942,6 +962,8 @@ function setReadingMode(mode) {
   }
 
   ui.classicFloatingPill.classList.add('hidden');
+  ui.classicAutoFab.classList.add('hidden');
+  setClassicAutoScroll(false);
   if (prevMode === 'classic') {
     // Sync cinema mode back to exact page the reader reached in Classic mode!
     const visible = getVisiblePages();
@@ -1736,8 +1758,81 @@ function stopRecording() {
 
 // ===================== 60 FPS RENDER LOOP =====================
 
+function syncResponsiveCanvasAspect() {
+  if (state.userPickedAspect) return;
+  const isMobilePortrait = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
+  const targetAspect = isMobilePortrait ? '9:16' : '16:9';
+  if (renderer.aspect !== targetAspect) {
+    renderer.setAspect(targetAspect);
+    if (ui.aspectSelect) ui.aspectSelect.value = targetAspect;
+  }
+}
+
+const CLASSIC_AUTO_SPEEDS = [
+  { px: 34, label: '0.6x' },
+  { px: 58, label: '1.0x' },
+  { px: 95, label: '1.6x' },
+  { px: 145, label: '2.5x' },
+];
+
+function syncClassicAutoScrollUi() {
+  const on = Boolean(state.classic.autoScroll);
+  const speedObj = CLASSIC_AUTO_SPEEDS.find((s) => s.px === state.classic.autoSpeed) || CLASSIC_AUTO_SPEEDS[1];
+  if (ui.classicAutoScrollBtn) {
+    ui.classicAutoScrollBtn.textContent = on ? '⏸ إيقاف التمرير' : '▶ تمرير تلقائي';
+    ui.classicAutoScrollBtn.classList.toggle('btn-primary', on);
+  }
+  if (ui.classicAutoSpeedSelect) {
+    ui.classicAutoSpeedSelect.value = String(speedObj.px);
+  }
+  if (ui.classicAutoFab) {
+    ui.classicAutoFab.classList.toggle('is-running', on);
+  }
+  if (ui.classicFabToggleBtn) {
+    ui.classicFabToggleBtn.textContent = on ? '⏸ إيقاف' : '▶ تلقائي';
+  }
+  if (ui.classicFabSpeedBtn) {
+    ui.classicFabSpeedBtn.textContent = speedObj.label;
+  }
+}
+
+function setClassicAutoScroll(enabled) {
+  const next = Boolean(enabled) && state.readingMode === 'classic' && state.classic.layout === 'strip';
+  state.classic.autoScroll = next;
+  state.classic.autoCarry = 0;
+  state.classic.autoLastTs = 0;
+  state.classic.autoPausedUntil = 0;
+  syncClassicAutoScrollUi();
+}
+
 function tick(ts) {
-  if (state.activeView !== 'reader' || state.readingMode === 'classic') {
+  if (state.activeView === 'reader' && state.readingMode === 'classic') {
+    if (state.classic.autoScroll && state.classic.layout === 'strip') {
+      if (!state.classic.autoLastTs) state.classic.autoLastTs = ts;
+      const dt = Math.min(0.08, Math.max(0, (ts - state.classic.autoLastTs) / 1000));
+      state.classic.autoLastTs = ts;
+      if (performance.now() >= state.classic.autoPausedUntil) {
+        const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        if (window.scrollY >= maxY - 4) {
+          setClassicAutoScroll(false);
+          showToast('وصلت إلى نهاية الفصل — اضغط «الفصل التالي» للمتابعة');
+        } else {
+          state.classic.autoCarry += state.classic.autoSpeed * dt;
+          const stepPx = Math.floor(state.classic.autoCarry);
+          if (stepPx >= 1) {
+            state.classic.autoCarry -= stepPx;
+            window.scrollBy(0, stepPx);
+          }
+        }
+      }
+    } else {
+      state.classic.autoLastTs = ts;
+    }
+    state.lastFrameTs = ts;
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (state.activeView !== 'reader') {
     state.lastFrameTs = ts;
     requestAnimationFrame(tick);
     return;
@@ -1972,6 +2067,59 @@ ui.modeClassicBtn.addEventListener('click', () => {
 // Classic Manga Reader bindings
 ui.classicFitSelect.value = state.classic.fit;
 ui.classicGapCheck.checked = state.classic.gap;
+syncClassicAutoScrollUi();
+
+ui.classicAutoScrollBtn.addEventListener('click', () => {
+  setClassicAutoScroll(!state.classic.autoScroll);
+  if (state.classic.autoScroll) {
+    showToast('بدأ التمرير التلقائي الناعم — المس الشاشة للتعديل أو اضغط إيقاف في أي وقت');
+  }
+});
+ui.classicFabToggleBtn.addEventListener('click', () => {
+  setClassicAutoScroll(!state.classic.autoScroll);
+});
+ui.classicAutoSpeedSelect.addEventListener('change', (e) => {
+  state.classic.autoSpeed = Number(e.target.value) || 58;
+  localStorage.setItem('mm_classic_auto_speed', String(state.classic.autoSpeed));
+  syncClassicAutoScrollUi();
+});
+ui.classicFabSpeedBtn.addEventListener('click', () => {
+  const curIdx = CLASSIC_AUTO_SPEEDS.findIndex((s) => s.px === state.classic.autoSpeed);
+  const nextObj = CLASSIC_AUTO_SPEEDS[(curIdx + 1) % CLASSIC_AUTO_SPEEDS.length];
+  state.classic.autoSpeed = nextObj.px;
+  localStorage.setItem('mm_classic_auto_speed', String(nextObj.px));
+  syncClassicAutoScrollUi();
+  showToast(`سرعة التمرير التلقائي: ${nextObj.label}`);
+});
+
+// Gently pause classic auto-scroll while the user's finger or wheel is actively adjusting position
+window.addEventListener(
+  'touchstart',
+  (e) => {
+    if (state.classic.autoScroll && !e.target?.closest?.('#classicAutoFab')) {
+      state.classic.autoPausedUntil = performance.now() + 1800;
+    }
+  },
+  { passive: true }
+);
+window.addEventListener(
+  'touchmove',
+  () => {
+    if (state.classic.autoScroll) {
+      state.classic.autoPausedUntil = performance.now() + 1200;
+    }
+  },
+  { passive: true }
+);
+window.addEventListener(
+  'wheel',
+  () => {
+    if (state.classic.autoScroll) {
+      state.classic.autoPausedUntil = performance.now() + 1400;
+    }
+  },
+  { passive: true }
+);
 
 ui.classicLayoutStripBtn.addEventListener('click', () => {
   state.classic.layout = 'strip';
@@ -2200,7 +2348,12 @@ ui.toggleCreditsBtn.addEventListener('click', () => {
 
 ui.speedSelect.addEventListener('change', (e) => { state.speed = Number(e.target.value) || 1.0; });
 ui.viewModeSelect.addEventListener('change', (e) => renderer.setViewMode(e.target.value));
-ui.aspectSelect.addEventListener('change', (e) => renderer.setAspect(e.target.value));
+ui.aspectSelect.addEventListener('change', (e) => {
+  state.userPickedAspect = true;
+  renderer.setAspect(e.target.value);
+});
+window.addEventListener('resize', syncResponsiveCanvasAspect);
+window.addEventListener('orientationchange', syncResponsiveCanvasAspect);
 ui.readingOrderSelect.addEventListener('change', () => {
   const readingOrder = ui.readingOrderSelect.value;
   for (const page of state.pages) {
@@ -4217,6 +4370,9 @@ ui.libImportInput.addEventListener('change', async (e) => {
     showToast(err.message || 'تعذر قراءة ملف النسخة الاحتياطية', true);
   }
 });
+
+// Match canvas aspect ratio cleanly to Mobile Portrait (9:16) vs Desktop Landscape (16:9)
+syncResponsiveCanvasAspect();
 
 // Unlock mobile iOS/Android Web Audio seamlessly on first user gesture
 audio.unlockOnFirstGesture?.();
