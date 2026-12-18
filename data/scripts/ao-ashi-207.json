@@ -1,0 +1,198 @@
+{
+  "title": "الفصل 207 Ao Ashi — ثلج نوفمبر",
+  "matchContains": "207-ao-ashi",
+  "directorType": "story-matched",
+  "description": "إخراج صوتي سينمائي موزون بدون تشتيت (مطابق تماماً لتسلسل مشاهد وأماكن الفصل 207)",
+  "pages": {
+    "0": { "isCreditPage": true, "pageSummary": "صفحة انضمام لفريق الترجمة" },
+    "1": { "isCreditPage": true, "pageSummary": "تنبيه فريق الترجمة" },
+    "2": { "isCreditPage": true, "pageSummary": "قائمة العاملين على الترجمة" },
+    "3": {
+      "pageSummary": "بعد شهرين من مباراة فوناباشي في نوفمبر: تغطية تلفزيونية لدوري اليابان الأول وتألق كوريباياشي.",
+      "panels": [
+        { "rect": { "x": 0.02, "y": 0.0, "w": 0.88, "h": 0.21 }, "eventLabel": "الفصل 207: ثلج نوفمبر", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.5 },
+        { "rect": { "x": 0.09, "y": 0.22, "w": 0.81, "h": 0.36 }, "eventLabel": "بث رياضي من ملعب دوري اليابان", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 7.5 },
+        { "rect": { "x": 0.62, "y": 0.59, "w": 0.28, "h": 0.4 }, "eventLabel": "تقديم المراسلة تووا ناي", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 5.5 },
+        { "rect": { "x": 0.4, "y": 0.59, "w": 0.22, "h": 0.4 }, "eventLabel": "تسديدة كوريباياشي داخل المنطقة", "ambience": "stadium_distant", "sfx": "ballKick", "atmosphere": "none", "entrance": "slam", "sfxText": "بـام!", "cameraMove": "zoomIn", "readingSeconds": 3.0 },
+        { "rect": { "x": 0.09, "y": 0.59, "w": 0.31, "h": 0.4 }, "eventLabel": "أرقام كوريباياشي #41", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 5.2 }
+      ]
+    },
+    "4": {
+      "pageSummary": "كوريباياشي هاروهيسا يحتفل مع زملائه تحت أضواء الملعب وهتاف الجماهير.",
+      "panels": [
+        { "rect": { "x": 0.1, "y": 0.0, "w": 0.9, "h": 0.31 }, "eventLabel": "ابتسامة كوريباياشي المرهقة", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.0 },
+        { "rect": { "x": 0.09, "y": 0.31, "w": 0.91, "h": 0.69 }, "eventLabel": "هتاف المدرجات لكوريباياشي هاروهيسا!", "ambience": "stadium_loud", "sfx": "crowdRoar", "atmosphere": "floodlights", "entrance": "slam", "sfxText": "وااااااه!!", "cameraMove": "dramaticReveal", "readingSeconds": 6.4 }
+      ]
+    },
+    "5": {
+      "pageSummary": "تحليل أداء كوريباياشي الاستثنائي وسيطرته على الكرة ضد المحترفين.",
+      "panels": [
+        { "rect": { "x": 0.55, "y": 0.0, "w": 0.35, "h": 0.3 }, "eventLabel": "تعليق المحللين الرياضيين", "ambience": "tv_studio", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.6 },
+        { "rect": { "x": 0.09, "y": 0.0, "w": 0.46, "h": 0.3 }, "eventLabel": "تجاوز المدافع بسرعة", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 3.6 },
+        { "rect": { "x": 0.09, "y": 0.31, "w": 0.81, "h": 0.3 }, "eventLabel": "مراوغة وسيطرة كوريباياشي على الكرة", "ambience": "stadium_distant", "sfx": "ballKick", "atmosphere": "speedLines", "entrance": "slam", "cameraMove": "panLeft", "readingSeconds": 6.4 },
+        { "rect": { "x": 0.62, "y": 0.62, "w": 0.28, "h": 0.38 }, "eventLabel": "تركيز كوريباياشي", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "tensionFocus", "entrance": "snapFocus", "cameraMove": "zoomIn", "readingSeconds": 2.6 },
+        { "rect": { "x": 0.34, "y": 0.62, "w": 0.28, "h": 0.38 }, "eventLabel": "انطلاقة بالكرة في عمق الملعب", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltUp", "readingSeconds": 4.8 },
+        { "rect": { "x": 0.09, "y": 0.62, "w": 0.25, "h": 0.38 }, "eventLabel": "إشادة المذيع بمستقبل الكرة اليابانية", "ambience": "tv_studio", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.0 }
+      ]
+    },
+    "6": {
+      "pageSummary": "مناقشة صعوده السلس من الشباب ثم الانتقال لأخبار دوري الشباب وأكاديمية فوناباشي.",
+      "panels": [
+        { "rect": { "x": 0.54, "y": 0.0, "w": 0.37, "h": 0.34 }, "eventLabel": "نقاش حول صعود كوريباياشي", "ambience": "tv_studio", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.8 },
+        { "rect": { "x": 0.1, "y": 0.0, "w": 0.45, "h": 0.34 }, "eventLabel": "لقطة تكتيكية للملعب", "ambience": "tv_studio", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 6.4 },
+        { "rect": { "x": 0.09, "y": 0.35, "w": 0.82, "h": 0.26 }, "eventLabel": "مرونة الانتقال للفريق الأول", "ambience": "tv_studio", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 5.4 },
+        { "rect": { "x": 0.68, "y": 0.62, "w": 0.23, "h": 0.38 }, "eventLabel": "الانتقال لدوري الشباب تحت 18", "ambience": "tv_studio", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.8 },
+        { "rect": { "x": 0.28, "y": 0.62, "w": 0.4, "h": 0.38 }, "eventLabel": "أكاديمية فوناباشي في المركز الثالث", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomOut", "readingSeconds": 6.4 },
+        { "rect": { "x": 0.1, "y": 0.62, "w": 0.18, "h": 0.38 }, "eventLabel": "شعار فوناباشي", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.2 }
+      ]
+    },
+    "7": {
+      "pageSummary": "إصابة نجم فوناباشي تروبين وإراحته، وتعثر فريقه بالتعادل مقابل تعافي إسبريون.",
+      "panels": [
+        { "rect": { "x": 0.55, "y": 0.0, "w": 0.35, "h": 0.37 }, "eventLabel": "إصابة تروبين وجلوسه على الدكة", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 4.8 },
+        { "rect": { "x": 0.09, "y": 0.0, "w": 0.46, "h": 0.37 }, "eventLabel": "نظرة تروبين المتوترة من الدكة", "ambience": "silence", "sfx": "heartThump", "atmosphere": "tensionFocus", "entrance": "snapFocus", "cameraMove": "zoomIn", "readingSeconds": 4.8 },
+        { "rect": { "x": 0.46, "y": 0.38, "w": 0.44, "h": 0.62 }, "eventLabel": "معاناة لاعبي فوناباشي في غيابه", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 6.0 },
+        { "rect": { "x": 0.09, "y": 0.38, "w": 0.37, "h": 0.62 }, "eventLabel": "تراجع فوناباشي وتعافي إسبريون", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 6.0 }
+      ]
+    },
+    "8": {
+      "pageSummary": "تعيين أكوتسو قائداً جديداً لفريق إسبريون للشباب.",
+      "panels": [
+        { "rect": { "x": 0.64, "y": 0.0, "w": 0.27, "h": 0.34 }, "eventLabel": "رحيل كوريباياشي ويوشيتسوني للفريق الأول", "ambience": "outdoor_breeze", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.4 },
+        { "rect": { "x": 0.41, "y": 0.0, "w": 0.23, "h": 0.34 }, "eventLabel": "إعلان تعيين قائد جديد", "ambience": "outdoor_breeze", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.8 },
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.3, "h": 0.34 }, "eventLabel": "ارتداء شارة القيادة", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 2.8 },
+        { "rect": { "x": 0.5, "y": 0.35, "w": 0.41, "h": 0.65 }, "eventLabel": "التفاف لاعبي إسبريون حول القائد", "ambience": "outdoor_breeze", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 3.4 },
+        { "rect": { "x": 0.11, "y": 0.35, "w": 0.39, "h": 0.32 }, "eventLabel": "القائد الجديد: أكوتسو!", "ambience": "silence", "sfx": "dramaticReveal", "atmosphere": "none", "entrance": "slam", "sfxText": "أكوتسو!", "cameraMove": "zoomIn", "readingSeconds": 3.8 },
+        { "rect": { "x": 0.11, "y": 0.67, "w": 0.39, "h": 0.33 }, "eventLabel": "ملامح أكوتسو الحازمة", "ambience": "silence", "sfx": "none", "atmosphere": "tensionFocus", "cameraMove": "zoomIn", "readingSeconds": 2.8 }
+      ]
+    },
+    "9": {
+      "pageSummary": "صلابة دفاع إسبريون وتألق تاكاسوغي وموتوكي وتصدر الفريق للدوري.",
+      "panels": [
+        { "rect": { "x": 0.0, "y": 0.0, "w": 0.9, "h": 0.37 }, "eventLabel": "عودة خط الدفاع الصلب لإسبريون", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 5.5 },
+        { "rect": { "x": 0.61, "y": 0.37, "w": 0.29, "h": 0.27 }, "eventLabel": "انطلاقة هجومية سريعة", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.0 },
+        { "rect": { "x": 0.61, "y": 0.65, "w": 0.29, "h": 0.35 }, "eventLabel": "التحام هوائي على الكرة", "ambience": "stadium_distant", "sfx": "ballKick", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 2.8 },
+        { "rect": { "x": 0.37, "y": 0.37, "w": 0.24, "h": 0.63 }, "eventLabel": "بناء الهجمات بقيادة تاكاسوغي", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 5.0 },
+        { "rect": { "x": 0.0, "y": 0.37, "w": 0.37, "h": 0.24 }, "eventLabel": "تألق الهداف موتوكي", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 5.0 },
+        { "rect": { "x": 0.0, "y": 0.62, "w": 0.37, "h": 0.38 }, "eventLabel": "صدارة إسبريون بـ 44 نقطة", "ambience": "stadium_distant", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.8 }
+      ]
+    },
+    "10": {
+      "pageSummary": "تدريبات إسبريون وتصفيق في الملعب، لكن سؤالاً مثيراً يُطرح: لماذا توقف المدرب فوكودا عن إشراك طلاب السنة الأولى؟",
+      "panels": [
+        { "rect": { "x": 0.55, "y": 0.0, "w": 0.36, "h": 0.33 }, "eventLabel": "تنفيذ تكتيك المسارات الخمسة", "ambience": "outdoor_breeze", "sfx": "ballKick", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 4.6 },
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.44, "h": 0.33 }, "eventLabel": "تصفيق وحماس في ملعب التدريب", "ambience": "outdoor_breeze", "sfx": "applause", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 4.6 },
+        { "rect": { "x": 0.59, "y": 0.34, "w": 0.32, "h": 0.2 }, "eventLabel": "تساؤل مفاجئ من المحلل", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.8 },
+        { "rect": { "x": 0.11, "y": 0.34, "w": 0.48, "h": 0.2 }, "eventLabel": "جلوس طلاب السنة الأولى خارج الملعب", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 3.2 },
+        { "rect": { "x": 0.11, "y": 0.55, "w": 0.8, "h": 0.45 }, "eventLabel": "توقف فوكودا عن إشراكهم فجأة", "ambience": "silence", "sfx": "none", "atmosphere": "tensionFocus", "cameraMove": "zoomIn", "readingSeconds": 5.4 }
+      ]
+    },
+    "11": {
+      "pageSummary": "استبعاد آوي وأوتومو من القائمة، ثم الانتقال إلى المنافس الثاني: مدرسة أوموري سيران الثانوية.",
+      "panels": [
+        { "rect": { "x": 0.58, "y": 0.0, "w": 0.31, "h": 0.34 }, "eventLabel": "توغاشي على دكة البدلاء", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.8 },
+        { "rect": { "x": 0.09, "y": 0.0, "w": 0.49, "h": 0.34 }, "eventLabel": "استبعاد آوي-كن من القائمة", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 5.0 },
+        { "rect": { "x": 0.65, "y": 0.35, "w": 0.24, "h": 0.28 }, "eventLabel": "آوي يدوّن ملاحظاته وحيداً", "ambience": "outdoor_breeze", "sfx": "pencilWrite", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.2 },
+        { "rect": { "x": 0.09, "y": 0.35, "w": 0.56, "h": 0.28 }, "eventLabel": "غياب أوتومو وبقية السنة الأولى", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.6 },
+        { "rect": { "x": 0.35, "y": 0.64, "w": 0.54, "h": 0.36 }, "eventLabel": "اختبار كفاءة المدرب فوكودا", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 6.4 },
+        { "rect": { "x": 0.09, "y": 0.64, "w": 0.26, "h": 0.36 }, "eventLabel": "الانتقال إلى مدرسة أوموري سيران", "ambience": "snow_wind", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 4.2 }
+      ]
+    },
+    "12": {
+      "pageSummary": "تساقط ثلوج نوفمبر الكثيفة في مقاطعة أوموري أثناء وصول الصحفيين.",
+      "panels": [
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.89, "h": 0.24 }, "eventLabel": "تساقط ثلوج نوفمبر الكثيفة", "ambience": "snow_wind", "sfx": "none", "atmosphere": "snow", "cameraMove": "tiltDown", "readingSeconds": 3.2 },
+        { "rect": { "x": 0.11, "y": 0.25, "w": 0.89, "h": 0.36 }, "eventLabel": "المشي على ثلوج أوموري", "ambience": "snow_wind", "sfx": "snowSteps", "atmosphere": "snow", "cameraMove": "panLeft", "readingSeconds": 3.8 },
+        { "rect": { "x": 0.57, "y": 0.62, "w": 0.43, "h": 0.27 }, "eventLabel": "دهشة الصحفية من الثلج", "ambience": "snow_wind", "sfx": "none", "atmosphere": "snow", "cameraMove": "zoomIn", "readingSeconds": 2.6 },
+        { "rect": { "x": 0.11, "y": 0.62, "w": 0.46, "h": 0.27 }, "eventLabel": "ثلج كثيف في نوفمبر", "ambience": "snow_wind", "sfx": "none", "atmosphere": "snow", "cameraMove": "tiltUp", "readingSeconds": 4.4 }
+      ]
+    },
+    "13": {
+      "pageSummary": "مدرسة أوموري سيران تحت الثلج؛ وداخل الغرفة الدافئة يتابع الشاب البث الرياضي وهو يشرب كوباً ساخناً.",
+      "panels": [
+        { "rect": { "x": 0.0, "y": 0.0, "w": 0.89, "h": 0.27 }, "eventLabel": "مبنى مدرسة أوموري سيران تحت الثلج", "ambience": "snow_wind", "sfx": "none", "atmosphere": "snow", "cameraMove": "panLeft", "readingSeconds": 5.5 },
+        { "rect": { "x": 0.0, "y": 0.28, "w": 0.89, "h": 0.31 }, "eventLabel": "هدوء الغرفة الدافئة مع كوب ساخن", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 5.6 },
+        { "rect": { "x": 0.69, "y": 0.6, "w": 0.2, "h": 0.4 }, "eventLabel": "متابعة البث على الجهاز اللوحي", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.4 },
+        { "rect": { "x": 0.33, "y": 0.6, "w": 0.36, "h": 0.4 }, "eventLabel": "بداية الشتاء الطويل عبر النافذة", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "snow", "cameraMove": "tiltDown", "readingSeconds": 4.8 },
+        { "rect": { "x": 0.0, "y": 0.6, "w": 0.33, "h": 0.4 }, "eventLabel": "طموح أوموري سيران في الثلاثية", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 5.8 }
+      ]
+    },
+    "14": {
+      "pageSummary": "ينفخ الشاب على كوبه الساخن، ثم يتوجه لمكتب المدير ويطرق الباب منادياً المدرب ناريميا.",
+      "panels": [
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.8, "h": 0.3 }, "eventLabel": "تحليل فرصة أوموري في اللقب", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 7.2 },
+        { "rect": { "x": 0.11, "y": 0.31, "w": 0.8, "h": 0.24 }, "eventLabel": "نفخة هادئة وبخار الكوب الساخن", "ambience": "indoor_quiet", "sfx": "breathBlow", "atmosphere": "steam", "cameraMove": "zoomIn", "readingSeconds": 3.4 },
+        { "rect": { "x": 0.72, "y": 0.56, "w": 0.19, "h": 0.37 }, "eventLabel": "النهوض نحو الباب", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.4 },
+        { "rect": { "x": 0.48, "y": 0.56, "w": 0.24, "h": 0.43 }, "eventLabel": "طرق باب مكتب المدير", "ambience": "indoor_quiet", "sfx": "doorKnock", "atmosphere": "none", "sfxText": "طرق.. طرق", "cameraMove": "tiltDown", "readingSeconds": 3.2 },
+        { "rect": { "x": 0.11, "y": 0.56, "w": 0.37, "h": 0.43 }, "eventLabel": "مناداة المدرب ناريميا", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.0 }
+      ]
+    },
+    "15": {
+      "pageSummary": "انتظار صامت أمام الباب المغلق بينما يشرح البث تاريخ المدرب ناريميا وجاذبية مدرسة أوموري سيران.",
+      "panels": [
+        { "rect": { "x": 0.48, "y": 0.0, "w": 0.41, "h": 0.33 }, "eventLabel": "تذكير بموعد المقابلة الصحفية", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.4 },
+        { "rect": { "x": 0.09, "y": 0.0, "w": 0.39, "h": 0.33 }, "eventLabel": "صمت خلف الباب المغلق", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.5 },
+        { "rect": { "x": 0.09, "y": 0.34, "w": 0.8, "h": 0.23 }, "eventLabel": "تاريخ المدرب ناريميا في أوموري", "ambience": "snow_wind", "sfx": "none", "atmosphere": "snow", "cameraMove": "panLeft", "readingSeconds": 6.2 },
+        { "rect": { "x": 0.44, "y": 0.58, "w": 0.45, "h": 0.42 }, "eventLabel": "توافد المواهب تحت الثلج", "ambience": "snow_wind", "sfx": "none", "atmosphere": "snow", "cameraMove": "tiltDown", "readingSeconds": 5.5 },
+        { "rect": { "x": 0.09, "y": 0.58, "w": 0.35, "h": 0.42 }, "eventLabel": "ذكر قائد أوموري هانيدا ريوكي", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "tiltDown", "readingSeconds": 5.0 }
+      ]
+    },
+    "16": {
+      "pageSummary": "الحديث عن القائد هانيدا ريوكي وكراهية ناريميا للإعلام، بينما يطرق ابنه الباب بقوة منادياً: أبي!",
+      "panels": [
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.8, "h": 0.32 }, "eventLabel": "القائد هانيدا ريوكي #7", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 5.6 },
+        { "rect": { "x": 0.5, "y": 0.33, "w": 0.41, "h": 0.23 }, "eventLabel": "نداء ثانٍ للمدرب ناريميا", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.8 },
+        { "rect": { "x": 0.11, "y": 0.33, "w": 0.39, "h": 0.23 }, "eventLabel": "سؤال المذيعة عن المدرب", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.0 },
+        { "rect": { "x": 0.63, "y": 0.57, "w": 0.28, "h": 0.25 }, "eventLabel": "المحلل: إنه يكره الإعلام", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.2 },
+        { "rect": { "x": 0.63, "y": 0.82, "w": 0.28, "h": 0.18 }, "eventLabel": "طرق قوي ومستعجل على الباب!", "ambience": "indoor_quiet", "sfx": "doorPound", "atmosphere": "none", "entrance": "slam", "sfxText": "دون!! دون!!", "shake": true, "cameraMove": "zoomIn", "readingSeconds": 2.6 },
+        { "rect": { "x": 0.11, "y": 0.57, "w": 0.52, "h": 0.43 }, "eventLabel": "صوت النداء: أبي!", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomOut", "readingSeconds": 3.4 }
+      ]
+    },
+    "17": {
+      "pageSummary": "ينتقد المحلل أندية المدارس الثانوية، فيلتفت الشاب منتبهاً بحذر لكلامه القاسي.",
+      "panels": [
+        { "rect": { "x": 0.0, "y": 0.0, "w": 0.89, "h": 0.3 }, "eventLabel": "رأي المحلل حول أندية الشباب والمدارس", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 7.2 },
+        { "rect": { "x": 0.61, "y": 0.31, "w": 0.28, "h": 0.34 }, "eventLabel": "انتباه مفاجئ لكلام المحلل", "ambience": "silence", "sfx": "twitchFocus", "atmosphere": "tensionFocus", "entrance": "snapFocus", "cameraMove": "zoomIn", "readingSeconds": 2.6 },
+        { "rect": { "x": 0.4, "y": 0.31, "w": 0.21, "h": 0.34 }, "eventLabel": "وقفة صامتة أمام الشاشة", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.5 },
+        { "rect": { "x": 0.0, "y": 0.31, "w": 0.4, "h": 0.34 }, "eventLabel": "انتقاد تقسيم المواهب", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 5.5 },
+        { "rect": { "x": 0.0, "y": 0.66, "w": 0.89, "h": 0.34 }, "eventLabel": "تشكيك بمستوى تطور اللاعب الياباني", "ambience": "silence", "sfx": "heartThump", "atmosphere": "tensionFocus", "cameraMove": "zoomIn", "readingSeconds": 5.4 }
+      ]
+    },
+    "18": {
+      "pageSummary": "يُفتح باب المكتب ليظهر المدرب الأسطوري ناريميا واقفاً بهيبة وهدوء.",
+      "panels": [
+        { "rect": { "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0 }, "eventLabel": "فتح باب المكتب: ظهور المدرب ناريميا", "ambience": "silence", "sfx": "doorOpen", "atmosphere": "tensionFocus", "entrance": "doorReveal", "cameraMove": "dramaticReveal", "readingSeconds": 4.8 }
+      ]
+    },
+    "19": {
+      "pageSummary": "ناريميا يرد بهدوء وثقة على المحلل: لا أكره الإعلام، بل لا أرغب بالتحدث مع المتحيزين.",
+      "panels": [
+        { "rect": { "x": 0.0, "y": 0.0, "w": 0.89, "h": 0.44 }, "eventLabel": "ملامح المدرب ناريميا الهادئة", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.0 },
+        { "rect": { "x": 0.55, "y": 0.44, "w": 0.34, "h": 0.21 }, "eventLabel": "آه، أيها المدرب.", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.6 },
+        { "rect": { "x": 0.0, "y": 0.44, "w": 0.55, "h": 0.21 }, "eventLabel": "رد ناريميا الهادئ والحازم", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 4.6 },
+        { "rect": { "x": 0.59, "y": 0.66, "w": 0.3, "h": 0.34 }, "eventLabel": "رفض التحدث مع المتحيزين", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.4 },
+        { "rect": { "x": 0.37, "y": 0.66, "w": 0.22, "h": 0.34 }, "eventLabel": "إنصات الابن", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.2 },
+        { "rect": { "x": 0.0, "y": 0.66, "w": 0.37, "h": 0.34 }, "eventLabel": "جلوس ناريميا بارتياح", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 2.8 }
+      ]
+    },
+    "20": {
+      "pageSummary": "دخول الصحفية كانيكو آوي إلى المكتب وترحيب المدرب ناريميا بها بلطف.",
+      "panels": [
+        { "rect": { "x": 0.48, "y": 0.0, "w": 0.43, "h": 0.28 }, "eventLabel": "دخول الصحفيين إلى المكتب", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.0 },
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.37, "h": 0.28 }, "eventLabel": "ناريميا: لدينا موعد، صحيح؟", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 3.4 },
+        { "rect": { "x": 0.11, "y": 0.29, "w": 0.8, "h": 0.25 }, "eventLabel": "تعريف كانيكو آوي بنفسها", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 5.6 },
+        { "rect": { "x": 0.59, "y": 0.55, "w": 0.32, "h": 0.45 }, "eventLabel": "سؤال كانيكو عن نقاط قوة أوموري سيران", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.5 },
+        { "rect": { "x": 0.11, "y": 0.55, "w": 0.48, "h": 0.45 }, "eventLabel": "ترحيب المدرب ناريميا: أهلاً وسهلاً", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 3.2 }
+      ]
+    },
+    "21": {
+      "pageSummary": "العودة إلى سكن إسبريون المشمس في طوكيو: آوي يطلب من أكوتسو النقاش حول كرة القدم، وأكوتسو يدعوه للدخول.",
+      "panels": [
+        { "rect": { "x": 0.52, "y": 0.0, "w": 0.39, "h": 0.31 }, "eventLabel": "آوي يطلب نقاشاً حول كرة القدم", "ambience": "indoor_quiet", "sfx": "none", "atmosphere": "none", "cameraMove": "zoomIn", "readingSeconds": 4.2 },
+        { "rect": { "x": 0.11, "y": 0.0, "w": 0.41, "h": 0.31 }, "eventLabel": "نظرة أكوتسو الحادة", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "panLeft", "readingSeconds": 3.0 },
+        { "rect": { "x": 0.11, "y": 0.32, "w": 0.8, "h": 0.33 }, "eventLabel": "سكن إسبريون تحت شمس طوكيو: فلتدخل", "ambience": "outdoor_breeze", "sfx": "none", "atmosphere": "sunflare", "cameraMove": "zoomOut", "readingSeconds": 4.5 },
+        { "rect": { "x": 0.11, "y": 0.65, "w": 0.8, "h": 0.35 }, "eventLabel": "ترتيب دوري المحترفين", "ambience": "silence", "sfx": "none", "atmosphere": "none", "cameraMove": "steady", "readingSeconds": 4.8 }
+      ]
+    }
+  }
+}

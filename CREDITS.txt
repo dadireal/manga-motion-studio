@@ -1,0 +1,25 @@
+# Ear-Verified Audio Sources & Licenses (MangaMotion Studio v4)
+
+## Ambient Soundscapes (Cinema Distance EQ Applied)
+- amb_snow_wind.mp3: Mixkit #1237 Forest wind ambience (calm breeze, LPF 2.4kHz) [Mixkit SFX Free License] (https://mixkit.co/free-sound-effects/wind/)
+- amb_stadium_distant.mp3: Mixkit #377 Large reverberant venue crowd murmur (LPF 2.1kHz, 1.0-13.5s) [Mixkit SFX Free License] (https://mixkit.co/free-sound-effects/crowd/)
+- amb_indoor_quiet.mp3: Mixkit #3199 Cinematic room tone loop (zero hiss, HPF 95Hz) [Mixkit SFX Free License] (https://mixkit.co/free-sound-effects/room/)
+- amb_outdoor_breeze.mp3: Mixkit #17 Little birds singing in the trees (peaceful sunlit outdoor air) [Mixkit SFX Free License] (https://mixkit.co/free-sound-effects/trees/)
+- amb_rain.mp3: Mixkit #2393 Light rain loop [Mixkit SFX Free License] (https://mixkit.co/free-sound-effects/rain/)
+
+## Event-Driven Foley SFX (Auto-RMS Normalized & Room-Matched)
+- sfx_pageTurn.mp3: Mixkit #1104 Page turn single [Mixkit SFX Free License]
+- sfx_crowdRoar.mp3: Mixkit #462 Huge crowd cheering victory (zero English chant) [Mixkit SFX Free License]
+- sfx_applause.mp3: Mixkit #3035 Small crowd clapping (instant start) [Mixkit SFX Free License]
+- sfx_ballKick.mp3: Mixkit #2108 Soccer ball quick kick [Mixkit SFX Free License]
+- sfx_turfSprint.mp3: Mixkit #1921 Walking on grass (1.38x sprint cadence) [Mixkit SFX Free License]
+- sfx_snowSteps.mp3: Mixkit #539 Footsteps on the snow [Mixkit SFX Free License]
+- sfx_pencilWrite.mp3: Mixkit #2376 Short pencil writing [Mixkit SFX Free License]
+- sfx_breathBlow.mp3: Mixkit #2661 Mouth blowing (gentle unvoiced air stream) [Mixkit SFX Free License]
+- sfx_doorKnock.mp3: Mixkit #197 Knocking on a thick wooden door [Mixkit SFX Free License]
+- sfx_doorPound.mp3: Mixkit #2182 Wood hard hit (double-hit urgent pound) [Mixkit SFX Free License]
+- sfx_doorOpen.mp3: Mixkit #182 Light modern sliding door (zero horror creak) [Mixkit SFX Free License]
+- sfx_twitchFocus.ogg: Freesound #816262 Quiet whoosh via Barty-Bart sound-effects skill [CC0 1.0]
+- sfx_heartThump.mp3: Mixkit #494 Slow human heartbeat (LPF 420Hz) [Mixkit SFX Free License]
+- sfx_dramaticReveal.ogg: Freesound #524817 Soft cinematic impact via Barty-Bart sound-effects skill [CC0 1.0]
+- sfx_whistle.mp3: Mixkit #615 Police short whistle [Mixkit SFX Free License]

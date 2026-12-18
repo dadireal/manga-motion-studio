@@ -1,0 +1,1455 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+export function hashKey(str) {
+  return crypto.createHash('sha256').update(String(str)).digest('hex').slice(0, 24);
+}
+
+export function decodeHtmlEntities(str = '') {
+  return String(str)
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#8211;|&ndash;/g, '–')
+    .replace(/&#8217;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .trim();
+}
+
+function stripTags(html = '') {
+  return decodeHtmlEntities(String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+}
+
+function parseChapterNumber(text = '', url = '') {
+  const cleanText = String(text);
+  const m1 = /(?:الفصل|فصل|ch(?:apter)?\.?)\s*#?\s*(\d+(?:\.\d+)?)/i.exec(cleanText);
+  if (m1) return Number(m1[1]);
+  const m2 = /^\s*(\d+(?:\.\d+)?)\b/.exec(cleanText);
+  if (m2) return Number(m2[1]);
+  const m3 = /\/(?:chapter-?|ch-?)?(\d+(?:[.-]\d+)?)\/?(?:[?#]|$)/i.exec(String(url));
+  if (m3) return Number(m3[1].replace('-', '.'));
+  return null;
+}
+
+async function fetchText(url, opts = {}) {
+  const res = await fetch(url, {
+    method: opts.method || 'GET',
+    headers: {
+      'User-Agent': UA,
+      'Accept-Language': 'ar,en-US;q=0.9,en;q=0.8',
+      ...(opts.headers || {}),
+    },
+    body: opts.body,
+    redirect: 'follow',
+    signal: AbortSignal.timeout(opts.timeoutMs || 9000),
+  });
+  return { ok: res.ok, status: res.status, url: res.url, text: await res.text() };
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const out = new Array(items.length);
+  let idx = 0;
+  async function worker() {
+    while (idx < items.length) {
+      const cur = idx++;
+      try {
+        out[cur] = await fn(items[cur], cur);
+      } catch {
+        out[cur] = null;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/**
+ * Inspects a manga's real chapter list and verifies strict completeness:
+ * 1. Must genuinely start at Chapter 0 or 1 (minChapter <= 1) — NO starting at 65, 117, 509, or 557!
+ * 2. Must have real continuous coverage >= 85% across the entire span (NO missing hundreds of chapters in the middle!).
+ * 3. Must have at least 10 chapters (or >= 6 if status is 'completed').
+ */
+export function evaluateChapterCompleteness(
+  chapters,
+  { status = '', estimatedTotal = null, explicitMin = null, explicitMax = null } = {}
+) {
+  const list = Array.isArray(chapters) ? chapters : [];
+  const rawCount = list.length;
+  const chapterCount = estimatedTotal !== null ? Math.max(rawCount, Math.round(estimatedTotal)) : rawCount;
+  if (chapterCount === 0) {
+    return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+  }
+
+  const nums = list
+    .map((c) => (typeof c.num === 'number' && !Number.isNaN(c.num) ? c.num : parseChapterNumber(c.title, c.url)))
+    .filter((n) => typeof n === 'number' && !Number.isNaN(n) && n >= 0 && n < 5000);
+
+  const minChapter = explicitMin !== null ? explicitMin : nums.length ? Math.min(...nums) : null;
+  const maxChapter = explicitMax !== null ? explicitMax : nums.length ? Math.max(...nums) : null;
+
+  if (minChapter === null || maxChapter === null) {
+    return { isComplete: false, chapterCount, minChapter: null, maxChapter: null, coverage: 0 };
+  }
+
+  const span = Math.max(1, Math.floor(maxChapter) - Math.floor(minChapter) + 1);
+  // If we inspected the full chapter list (estimatedTotal === null), count unique integer chapters so .1/.5 extras don't hide missing gaps!
+  const effectiveCovered =
+    estimatedTotal !== null
+      ? chapterCount
+      : new Set(nums.map((n) => Math.floor(n))).size;
+  const coverage = Math.min(1, effectiveCovered / span);
+
+  const startsAtChapterOne = minChapter <= 1;
+  const minRequired = status === 'completed' ? 6 : 10;
+  const isComplete = startsAtChapterOne && chapterCount >= minRequired && coverage >= 0.85;
+
+  return {
+    isComplete,
+    chapterCount,
+    minChapter: Math.floor(minChapter),
+    maxChapter: Math.floor(maxChapter),
+    coverage: Number(coverage.toFixed(2)),
+  };
+}
+
+function makeProxyCover(rawUrl, referer = '') {
+  if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) return '';
+  if (referer) {
+    return `/api/proxy?url=${encodeURIComponent(rawUrl)}&referer=${encodeURIComponent(referer)}`;
+  }
+  return `/api/proxy?url=${encodeURIComponent(rawUrl)}`;
+}
+
+// ===================== SOURCE 1: 3ASQ.ONLINE (مانجا العاشق) =====================
+
+const ASQ_BASE = 'https://3asq.online';
+
+function normalize3asqUrl(u) {
+  return String(u || '')
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?3asq\.org/i, ASQ_BASE)
+    .replace(/\/+$/, '') + '/';
+}
+
+function parse3asqCards(html, isSearch = false) {
+  const bodyIdx = html.search(/<body\b/i);
+  const body = bodyIdx >= 0 ? html.slice(bodyIdx) : html;
+  const items = [];
+  const seen = new Set();
+
+  const splitRe = isSearch
+    ? /<div[^>]*class=["'][^"']*\bc-tabs-item__content\b[^"']*["'][^>]*>/gi
+    : /<div[^>]*class=["'][^"']*\bpage-item-detail\b[^"']*["'][^>]*>/gi;
+
+  const chunks = body.split(splitRe).slice(1);
+  for (const rawChunk of chunks) {
+    const chunk = rawChunk.slice(0, 3200);
+    const linkMatch = /<a[^>]+href=["'](https?:\/\/3asq\.(?:online|org)\/manga\/[^"'?#]+)["'][^>]*title=["']([^"']+)["']/i.exec(chunk)
+      || /<a[^>]+title=["']([^"']+)["'][^>]*href=["'](https?:\/\/3asq\.(?:online|org)\/manga\/[^"'?#]+)["']/i.exec(chunk);
+
+    let url = '';
+    let title = '';
+    if (linkMatch) {
+      if (linkMatch[1].startsWith('http')) {
+        url = normalize3asqUrl(linkMatch[1]);
+        title = decodeHtmlEntities(linkMatch[2]);
+      } else {
+        title = decodeHtmlEntities(linkMatch[1]);
+        url = normalize3asqUrl(linkMatch[2]);
+      }
+    }
+    if (!url || !title || seen.has(url)) continue;
+    seen.add(url);
+
+    // Prefer high-res WebP first entry from srcset, or data-src (ignore dflazy.jpg!)
+    const webpMatch = /srcset=["']([^\s"',]+\.webp)\s+\d+w/i.exec(chunk);
+    const dataSrcMatch = /data-src=["']([^"']+)["']/i.exec(chunk);
+    const srcMatch = /<img[^>]+src=["'](https?:\/\/3asq\.[^"']+)["']/i.exec(chunk);
+    let rawCover = webpMatch?.[1] || dataSrcMatch?.[1] || srcMatch?.[1] || '';
+    if (/dflazy\.jpg/i.test(rawCover)) rawCover = '';
+
+    const chHintMatch = /class=["'][^"']*chapter\b[^"']*["'][^>]*>[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/i.exec(chunk);
+    const latestHint = chHintMatch ? stripTags(chHintMatch[1]) : '';
+    const ratingMatch = /class=["'][^"']*score\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(chunk);
+    const rating = ratingMatch ? stripTags(ratingMatch[1]) : '';
+
+    items.push({
+      id: url,
+      url,
+      title,
+      arTitle: '',
+      year: rating ? `⭐ ${rating}` : '',
+      status: '',
+      tags: latestHint ? [latestHint.slice(0, 22)] : ['مانجا عربية'],
+      coverUrl: makeProxyCover(rawCover, `${ASQ_BASE}/`),
+      source: '3asq',
+      sourceLabel: 'مانجا العاشق',
+    });
+  }
+
+  const hasMore = /nextpostslink|rel=["']next["']|class=["'][^"']*next\b/i.test(body);
+  return { items, hasMore };
+}
+
+export async function list3asqCatalog({ page = 1, q = '', sort = 'popular' } = {}) {
+  const safePage = Math.max(1, Number(page) || 1);
+  let url;
+  if (q && q.trim()) {
+    url = `${ASQ_BASE}/${safePage > 1 ? `page/${safePage}/` : ''}?s=${encodeURIComponent(q.trim())}&post_type=wp-manga`;
+  } else {
+    const orderMap = { popular: 'views', rating: 'rating', latest: 'latest', newest: 'new-manga' };
+    const order = orderMap[sort] || 'views';
+    url = `${ASQ_BASE}/manga/${safePage > 1 ? `page/${safePage}/` : ''}?m_orderby=${order}`;
+  }
+  const res = await fetchText(url);
+  if (!res.ok) throw new Error(`تعذر تحميل قائمة مانجا العاشق (HTTP ${res.status})`);
+  const { items, hasMore } = parse3asqCards(res.text, Boolean(q && q.trim()));
+  return {
+    source: '3asq',
+    page: safePage,
+    hasMore: items.length > 0 && hasMore,
+    total: items.length,
+    items,
+  };
+}
+
+function parse3asqChapterHtml(html) {
+  const rows = [];
+  const re = /<li[^>]*wp-manga-chapter[^>]*>[\s\S]*?<a[^>]+href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const url = normalize3asqUrl(m[1]);
+    const rawTitle = stripTags(m[2]);
+    const num = parseChapterNumber(rawTitle, url);
+    const title = /^\d/.test(rawTitle) ? `الفصل ${rawTitle}` : rawTitle || (num !== null ? `الفصل ${num}` : 'فصل');
+    rows.push({
+      id: url,
+      url,
+      num,
+      chapter: num !== null ? String(num) : '',
+      title,
+      pages: 0,
+      group: 'مانجا العاشق',
+    });
+  }
+  const pageNums = [...html.matchAll(/data-page=["'](\d+)["']/gi)].map((x) => Number(x[1]));
+  const maxPage = pageNums.length ? Math.max(...pageNums) : 1;
+  return { rows, maxPage };
+}
+
+export async function inspect3asqCompleteness(seriesUrl, status = '') {
+  const cleanSeries = normalize3asqUrl(seriesUrl);
+  const first = await fetchText(`${cleanSeries}ajax/chapters/?t=1`, {
+    method: 'POST',
+    headers: { Referer: cleanSeries, 'X-Requested-With': 'XMLHttpRequest' },
+  });
+  if (!first.ok) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+  const p1 = parse3asqChapterHtml(first.text);
+  if (!p1.rows.length) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+
+  if (p1.maxPage <= 1) {
+    return evaluateChapterCompleteness(p1.rows, { status });
+  }
+
+  // Fetch the ACTUAL LAST page to check real oldest chapter (Chapter 0/1) and exact total count!
+  const lastRes = await fetchText(`${cleanSeries}ajax/chapters/?t=${p1.maxPage}`, {
+    method: 'POST',
+    headers: { Referer: cleanSeries, 'X-Requested-With': 'XMLHttpRequest' },
+  });
+  if (!lastRes.ok) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+  let pLast = parse3asqChapterHtml(lastRes.text);
+  let realLastPage = p1.maxPage;
+  if (pLast.maxPage > p1.maxPage) {
+    realLastPage = pLast.maxPage;
+    const deeper = await fetchText(`${cleanSeries}ajax/chapters/?t=${realLastPage}`, {
+      method: 'POST',
+      headers: { Referer: cleanSeries, 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    if (deeper.ok) pLast = parse3asqChapterHtml(deeper.text);
+  }
+
+  const combined = [...p1.rows, ...pLast.rows];
+  const nums = combined.map((c) => c.num).filter((n) => typeof n === 'number' && !Number.isNaN(n) && n >= 0 && n < 5000);
+  if (!nums.length) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+
+  const minChapter = Math.min(...nums);
+  const maxChapter = Math.max(...nums);
+  const estimatedTotal = (realLastPage - 1) * p1.rows.length + pLast.rows.length;
+  // Note: also check if page 1 itself is sparse compared to its own chapter number span!
+  const p1Nums = p1.rows.map((c) => c.num).filter((n) => typeof n === 'number' && !Number.isNaN(n));
+  const p1Span = p1Nums.length >= 2 ? Math.max(1, Math.max(...p1Nums) - Math.min(...p1Nums) + 1) : 1;
+  const p1Density = Math.min(1, p1Nums.length / p1Span);
+  if (p1Nums.length >= 10 && p1Density < 0.7) {
+    return { isComplete: false, chapterCount: estimatedTotal, minChapter, maxChapter, coverage: Number(p1Density.toFixed(2)) };
+  }
+
+  return evaluateChapterCompleteness(combined, {
+    status,
+    estimatedTotal,
+    explicitMin: minChapter,
+    explicitMax: maxChapter,
+  });
+}
+
+export async function get3asqChapters(seriesUrl, seriesCacheDir, { maxPages = 80, forceRefresh = false } = {}) {
+  const cleanSeries = normalize3asqUrl(seriesUrl);
+  const cachePath = path.join(seriesCacheDir, `asq_${hashKey(cleanSeries)}.json`);
+  if (!forceRefresh) {
+    try {
+      const stat = await fs.stat(cachePath);
+      if (Date.now() - stat.mtimeMs < 60 * 60 * 1000) {
+        const cached = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+        if (!cached.truncated || maxPages <= (cached.fetchedPages || 4)) {
+          return cached;
+        }
+      }
+    } catch {}
+  }
+
+  const first = await fetchText(`${cleanSeries}ajax/chapters/?t=1`, {
+    method: 'POST',
+    headers: { Referer: cleanSeries, 'X-Requested-With': 'XMLHttpRequest' },
+  });
+  if (!first.ok) {
+    throw new Error(`تعذر جلب فصول مانجا العاشق (HTTP ${first.status})`);
+  }
+
+  const p1 = parse3asqChapterHtml(first.text);
+  const allRows = [...p1.rows];
+  const lastPage = Math.min(p1.maxPage, maxPages);
+
+  if (lastPage > 1) {
+    const restPages = Array.from({ length: lastPage - 1 }, (_, i) => i + 2);
+    const chunks = await mapWithConcurrency(restPages, 8, async (pg) => {
+      const r = await fetchText(`${cleanSeries}ajax/chapters/?t=${pg}`, {
+        method: 'POST',
+        headers: { Referer: cleanSeries, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      return r.ok ? parse3asqChapterHtml(r.text).rows : [];
+    });
+    for (const c of chunks) {
+      if (Array.isArray(c)) allRows.push(...c);
+    }
+  }
+
+  const seen = new Set();
+  const chapters = allRows
+    .filter((c) => {
+      if (!c.url || seen.has(c.url)) return false;
+      seen.add(c.url);
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.num !== null && b.num !== null) return a.num - b.num;
+      return 0;
+    });
+
+  const payload = {
+    source: '3asq',
+    mangaId: cleanSeries,
+    lang: 'ar',
+    total: chapters.length,
+    chapters,
+    truncated: p1.maxPage > lastPage,
+    fetchedPages: lastPage,
+    completeness: evaluateChapterCompleteness(chapters),
+  };
+  await fs.writeFile(cachePath, JSON.stringify(payload), 'utf8').catch(() => {});
+  return payload;
+}
+
+// ===================== SOURCE 2: FAREEQX.COM / OLYMPUSTAFF (تيم إكس) =====================
+
+const FAREEQX_BASE = 'https://fareeqx.com';
+
+function normalizeFareeqxUrl(u) {
+  return String(u || '')
+    .trim()
+    .replace(/^https?:\/\/(?:www\.)?olympustaff\.com/i, FAREEQX_BASE)
+    .replace(/\/+$/, '');
+}
+
+const FAREEQX_GENRE_AR = {
+  action: 'أكشن',
+  adventure: 'مغامرة',
+  sports: 'رياضة',
+  fantasy: 'فانتازيا',
+  drama: 'دراما',
+  mystery: 'غموض',
+  comedy: 'كوميديا',
+  romance: 'رومانسي',
+  psychological: 'نفسي',
+  horror: 'رعب',
+  scifi: 'خيال علمي',
+  slice: 'شريحة حياة',
+};
+
+export async function listFareeqxHomepage() {
+  const res = await fetchText(`${FAREEQX_BASE}/`);
+  if (!res.ok) throw new Error(`تعذر تحميل الصفحة الرئيسية لـ fareeqx.com (HTTP ${res.status})`);
+
+  const items = [];
+  const seen = new Set();
+  const re = /<a[^>]+href=["'](https?:\/\/(?:fareeqx|olympustaff)\.com\/series\/[^"'/?#]+)["'][^>]*>([\s\S]{0,650}?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(res.text)) !== null) {
+    const url = normalizeFareeqxUrl(m[1]);
+    if (seen.has(url)) continue;
+    const inner = m[2];
+    const imgM = /<img[^>]+(?:data-src|src)=["']([^"']+)["'][^>]*>/i.exec(inner);
+    if (!imgM) continue;
+    const rawCover = imgM[1].trim();
+    if (!/\/images\/manga\/|\/uploads\//i.test(rawCover)) continue;
+    const altM = /\balt=["']([^"']+)["']/i.exec(imgM[0]);
+    const title = decodeHtmlEntities(altM?.[1] || '');
+    if (!title || title.length < 2) continue;
+
+    seen.add(url);
+    items.push({
+      id: url,
+      url,
+      title,
+      arTitle: '',
+      year: '',
+      status: '',
+      tags: ['fareeqx • الأشهر'],
+      coverUrl: makeProxyCover(rawCover, `${FAREEQX_BASE}/`),
+      source: 'fareeqx',
+      sourceLabel: 'fareeqx',
+    });
+  }
+
+  return {
+    source: 'fareeqx',
+    page: 1,
+    hasMore: true,
+    total: items.length,
+    items,
+  };
+}
+
+export async function listFareeqxCatalog({ page = 1, q = '', tag = '' } = {}) {
+  const safePage = Math.max(1, Number(page) || 1);
+
+  if (q && q.trim()) {
+    const res = await fetchText(`${FAREEQX_BASE}/ajax/search?keyword=${encodeURIComponent(q.trim())}`, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest', Referer: `${FAREEQX_BASE}/` },
+    });
+    if (!res.ok) throw new Error(`تعذر البحث في fareeqx.com (HTTP ${res.status})`);
+    const items = [];
+    const seen = new Set();
+    const re = /<a[^>]+href=["'](https?:\/\/(?:fareeqx|olympustaff)\.com\/series\/[^"'?#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+    let m;
+    while ((m = re.exec(res.text)) !== null) {
+      const url = normalizeFareeqxUrl(m[1]);
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const inner = m[2];
+      const imgMatch = /<img[^>]+src=["']([^"']+)["'][^>]*alt=["']([^"']*)["']/i.exec(inner)
+        || /<img[^>]+alt=["']([^"']*)["'][^>]*src=["']([^"']+)["']/i.exec(inner);
+      let rawCover = '';
+      let title = '';
+      if (imgMatch) {
+        if (/^https?:\/\//i.test(imgMatch[1])) {
+          rawCover = imgMatch[1];
+          title = decodeHtmlEntities(imgMatch[2]);
+        } else {
+          title = decodeHtmlEntities(imgMatch[1]);
+          rawCover = imgMatch[2];
+        }
+      }
+      if (!title) title = stripTags(inner).slice(0, 60);
+      if (!title) continue;
+      items.push({
+        id: url,
+        url,
+        title,
+        arTitle: '',
+        year: '',
+        status: '',
+        tags: ['fareeqx'],
+        coverUrl: makeProxyCover(rawCover, `${FAREEQX_BASE}/`),
+        source: 'fareeqx',
+        sourceLabel: 'fareeqx',
+      });
+    }
+    return { source: 'fareeqx', page: 1, hasMore: false, total: items.length, items };
+  }
+
+  // Page 1 without genre filter opens with the 50+ hottest popular & latest blockbusters from fareeqx.com homepage!
+  const arGenre = tag && FAREEQX_GENRE_AR[tag] ? FAREEQX_GENRE_AR[tag] : '';
+  if (safePage === 1 && !arGenre) {
+    return listFareeqxHomepage();
+  }
+
+  const seriesPage = arGenre ? safePage : Math.max(1, safePage - 1);
+  const params = new URLSearchParams();
+  if (arGenre) params.set('genre', arGenre);
+  params.set('page', String(seriesPage));
+  const res = await fetchText(`${FAREEQX_BASE}/series?${params.toString()}`);
+  if (!res.ok) throw new Error(`تعذر تحميل قائمة fareeqx.com (HTTP ${res.status})`);
+
+  const items = [];
+  const seen = new Set();
+  const blocks = res.text.split(/<div[^>]*class=["'][^"']*\bbsx\b[^"']*["'][^>]*>/gi).slice(1);
+  for (const rawBlock of blocks) {
+    const block = rawBlock.slice(0, 1800);
+    const linkMatch = /<a[^>]+href=["'](https?:\/\/(?:fareeqx|olympustaff)\.com\/series\/[^"'?#]+)["'][^>]*title=["']([^"']+)["']/i.exec(block)
+      || /<a[^>]+href=["'](https?:\/\/(?:fareeqx|olympustaff)\.com\/series\/[^"'?#]+)["'][^>]*>/i.exec(block);
+    if (!linkMatch) continue;
+    const url = normalizeFareeqxUrl(linkMatch[1]);
+    if (seen.has(url)) continue;
+    seen.add(url);
+
+    const imgMatch = /<img[^>]+src=["']([^"']+)["']/i.exec(block);
+    const titleMatch = /class=["'][^"']*\btt\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i.exec(block);
+    const title = decodeHtmlEntities(linkMatch[2] || (titleMatch ? stripTags(titleMatch[1]) : ''));
+    if (!title) continue;
+
+    const statusRaw = stripTags(/<span[^>]*class=["'][^"']*status[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(block)?.[1] || '');
+    const typeRaw = stripTags(/<span[^>]*class=["'][^"']*type[^"']*["'][^>]*>([\s\S]*?)<\/span>/i.exec(block)?.[1] || '');
+    const status = /مكتمل/.test(statusRaw) ? 'completed' : /مستمر/.test(statusRaw) ? 'ongoing' : '';
+
+    items.push({
+      id: url,
+      url,
+      title,
+      arTitle: '',
+      year: '',
+      status,
+      tags: [typeRaw || statusRaw || 'fareeqx'].filter(Boolean),
+      coverUrl: makeProxyCover(imgMatch?.[1] || '', `${FAREEQX_BASE}/`),
+      source: 'fareeqx',
+      sourceLabel: 'fareeqx',
+    });
+  }
+
+  const hasMore = new RegExp(`page=${seriesPage + 1}\\b`, 'i').test(res.text);
+  return {
+    source: 'fareeqx',
+    page: safePage,
+    hasMore: items.length > 0 && hasMore,
+    total: items.length,
+    items,
+  };
+}
+
+function parseFareeqxChapterPage(html, cleanSeries) {
+  const escaped = cleanSeries.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`<a[^>]+href=["'](${escaped}\\/[^"'?#]+)["'][^>]*>([\\s\\S]*?)<\\/a>`, 'gi');
+  const rows = [];
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const url = normalizeFareeqxUrl(m[1]);
+    const text = stripTags(m[2]);
+    // Skip top "الفصل الاول" / "فصل جديد" shortcut banner duplicates if text has no real chapter body or is redundant
+    const num = parseChapterNumber(text, url);
+    if (num === null) continue;
+    const cleanedTitle = text
+      .replace(/^(?:الفصل الاول|فصل جديد)\s*/i, '')
+      .replace(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?|minutes?)\s*ago\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const title = cleanedTitle || `الفصل ${num}`;
+    rows.push({
+      id: url,
+      url,
+      num,
+      chapter: String(num),
+      title,
+      pages: 0,
+      group: 'تيم إكس',
+      isShortcut: /^(?:الفصل الاول|فصل جديد)/i.test(text),
+    });
+  }
+  const pageNums = [...html.matchAll(/[?&]page=(\d+)/gi)].map((x) => Number(x[1]));
+  const maxPage = pageNums.length ? Math.max(...pageNums) : 1;
+  return { rows, maxPage };
+}
+
+export async function inspectFareeqxCompleteness(seriesUrl, status = '') {
+  const cleanSeries = normalizeFareeqxUrl(seriesUrl);
+  const first = await fetchText(cleanSeries);
+  if (!first.ok) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+  const p1 = parseFareeqxChapterPage(first.text, cleanSeries);
+  const p1Unique = Array.from(new Map(p1.rows.map((r) => [r.url, r])).values());
+  if (!p1Unique.length) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+
+  if (p1.maxPage <= 1) {
+    return evaluateChapterCompleteness(p1Unique, { status });
+  }
+
+  const lastRes = await fetchText(`${cleanSeries}?page=${p1.maxPage}`);
+  if (!lastRes.ok) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+  const pLast = parseFareeqxChapterPage(lastRes.text, cleanSeries);
+  const pLastUnique = Array.from(new Map(pLast.rows.map((r) => [r.url, r])).values());
+
+  // Non-shortcut count on page 1 gives accurate chapters-per-page (typically 40)
+  const perPage = Math.max(1, p1Unique.filter((r) => !r.isShortcut).length || p1Unique.length);
+  const lastCount = pLastUnique.filter((r) => !r.isShortcut).length || pLastUnique.length;
+  const combined = [...p1Unique, ...pLastUnique];
+  const nums = combined.map((c) => c.num).filter((n) => typeof n === 'number' && !Number.isNaN(n) && n >= 0 && n < 5000);
+  if (!nums.length) return { isComplete: false, chapterCount: 0, minChapter: null, maxChapter: null, coverage: 0 };
+
+  const minChapter = Math.min(...nums);
+  const maxChapter = Math.max(...nums);
+  const estimatedTotal = (p1.maxPage - 1) * perPage + lastCount;
+  return evaluateChapterCompleteness(combined, {
+    status,
+    estimatedTotal,
+    explicitMin: minChapter,
+    explicitMax: maxChapter,
+  });
+}
+
+export async function getFareeqxChapters(seriesUrl, seriesCacheDir, { maxPages = 150, forceRefresh = false } = {}) {
+  const cleanSeries = normalizeFareeqxUrl(seriesUrl);
+  const cachePath = path.join(seriesCacheDir, `fx_${hashKey(cleanSeries)}.json`);
+  if (!forceRefresh) {
+    try {
+      const stat = await fs.stat(cachePath);
+      if (Date.now() - stat.mtimeMs < 60 * 60 * 1000) {
+        const cached = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+        if (!cached.truncated || maxPages <= (cached.fetchedPages || 4)) {
+          return cached;
+        }
+      }
+    } catch {}
+  }
+
+  const first = await fetchText(cleanSeries);
+  if (!first.ok) throw new Error(`تعذر جلب فصول fareeqx (HTTP ${first.status})`);
+  const p1 = parseFareeqxChapterPage(first.text, cleanSeries);
+  const allRows = [...p1.rows];
+  const lastPage = Math.min(p1.maxPage, maxPages);
+
+  if (lastPage > 1) {
+    const restPages = Array.from({ length: lastPage - 1 }, (_, i) => i + 2);
+    const chunks = await mapWithConcurrency(restPages, 10, async (pg) => {
+      const r = await fetchText(`${cleanSeries}?page=${pg}`);
+      return r.ok ? parseFareeqxChapterPage(r.text, cleanSeries).rows : [];
+    });
+    for (const c of chunks) {
+      if (Array.isArray(c)) allRows.push(...c);
+    }
+  }
+
+  // Deduplicate by URL, preferring non-shortcut real chapter titles
+  const byUrl = new Map();
+  for (const row of allRows) {
+    const existing = byUrl.get(row.url);
+    if (!existing || (existing.isShortcut && !row.isShortcut)) {
+      byUrl.set(row.url, {
+        id: row.id,
+        url: row.url,
+        num: row.num,
+        chapter: row.chapter,
+        title: row.title,
+        pages: 0,
+        group: row.group,
+      });
+    }
+  }
+
+  const chapters = Array.from(byUrl.values()).sort((a, b) => a.num - b.num);
+  const payload = {
+    source: 'fareeqx',
+    mangaId: cleanSeries,
+    lang: 'ar',
+    total: chapters.length,
+    chapters,
+    truncated: p1.maxPage > lastPage,
+    fetchedPages: lastPage,
+    completeness: evaluateChapterCompleteness(chapters),
+  };
+  await fs.writeFile(cachePath, JSON.stringify(payload), 'utf8').catch(() => {});
+  return payload;
+}
+
+// ===================== SOURCE 3: AZORAFLY.COM / AZORANOV (أزورا مانجا) =====================
+
+const AZORA_BASE = 'https://azorafly.com';
+
+function normalizeAzoraUrl(u) {
+  const s = String(u || '').trim();
+  if (s.startsWith('/')) return `${AZORA_BASE}${s}`.replace(/\/+$/, '');
+  return s
+    .replace(/^https?:\/\/(?:www\.)?azoranov\.com/i, AZORA_BASE)
+    .replace(/\/+$/, '');
+}
+
+export async function listAzoraCatalog({ page = 1, q = '' } = {}) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const params = new URLSearchParams();
+  if (safePage > 1) params.set('page', String(safePage));
+  if (q && q.trim()) params.set('searchTerm', q.trim());
+  const qs = params.toString();
+  const url = `${AZORA_BASE}/series${qs ? `?${qs}` : ''}`;
+
+  const res = await fetchText(url);
+  if (!res.ok) throw new Error(`تعذر تحميل قائمة أزورا مانجا (HTTP ${res.status})`);
+
+  const items = [];
+  const seen = new Set();
+  const cardRe = /<a\b[^>]*href=["'](\/series\/[^"'/?#]+)["'][^>]*title=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = cardRe.exec(res.text)) !== null) {
+    const seriesUrl = normalizeAzoraUrl(m[1]);
+    if (seen.has(seriesUrl)) continue;
+    seen.add(seriesUrl);
+
+    const title = decodeHtmlEntities(m[2]);
+    const inner = m[3];
+    const imgMatch = /<img[^>]+src=["']([^"']+)["']/i.exec(inner);
+    const rawCover = imgMatch?.[1] && !/nocover/i.test(imgMatch[1]) ? imgMatch[1] : '';
+
+    items.push({
+      id: seriesUrl,
+      url: seriesUrl,
+      title,
+      arTitle: '',
+      year: '',
+      status: '',
+      tags: ['أزورا مانجا'],
+      coverUrl: makeProxyCover(rawCover, `${AZORA_BASE}/`),
+      source: 'azora',
+      sourceLabel: 'أزورا مانجا',
+    });
+  }
+
+  return {
+    source: 'azora',
+    page: safePage,
+    hasMore: items.length >= 16,
+    total: items.length,
+    items,
+  };
+}
+
+export async function getAzoraChapters(seriesUrl, seriesCacheDir, { forceRefresh = false } = {}) {
+  const cleanSeries = normalizeAzoraUrl(seriesUrl);
+  const cachePath = path.join(seriesCacheDir, `az_${hashKey(cleanSeries)}.json`);
+  if (!forceRefresh) {
+    try {
+      const stat = await fs.stat(cachePath);
+      if (Date.now() - stat.mtimeMs < 60 * 60 * 1000) {
+        const cached = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+        if (!cached.truncated || maxPages <= (cached.fetchedPages || 4)) {
+          return cached;
+        }
+      }
+    } catch {}
+  }
+
+  const res = await fetchText(cleanSeries);
+  if (!res.ok) throw new Error(`تعذر جلب فصول أزورا مانجا (HTTP ${res.status})`);
+
+  const bySlug = new Map();
+
+  // 1. Parse complete embedded RSC chapter objects: {id:...,slug:"chapter-342",number:342,title:"...",...,isLocked:!1}
+  const objRe = /\{[^{}]{0,220}slug:"([^"]+)",number:(\d+(?:\.\d+)?),title:(?:"((?:\\.|[^"\\])*)"|null)[^{}]{0,600}\}/g;
+  let m;
+  while ((m = objRe.exec(res.text)) !== null) {
+    const rawObj = m[0];
+    if (/isLocked:!0|isLocked:true|isPermanentlyLocked:!0/i.test(rawObj)) continue;
+    const slug = m[1];
+    const num = Number(m[2]);
+    let chTitle = '';
+    if (m[3]) {
+      try {
+        chTitle = JSON.parse(`"${m[3]}"`);
+      } catch {
+        chTitle = m[3];
+      }
+    }
+    const chUrl = `${cleanSeries}/${slug}`;
+    bySlug.set(slug, {
+      id: chUrl,
+      url: chUrl,
+      num,
+      chapter: String(num),
+      title: chTitle ? `الفصل ${num} — ${chTitle}` : `الفصل ${num}`,
+      pages: 0,
+      group: 'أزورا مانجا',
+    });
+  }
+
+  // 2. Fallback: parse <a href="/series/<slug>/<chSlug>"> links if RSC format differed
+  if (bySlug.size === 0) {
+    const seriesPath = new URL(cleanSeries).pathname.replace(/\/+$/, '');
+    const esc = seriesPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const aRe = new RegExp(`href=["'](${esc}\\/([^"'/?#]+))["']`, 'gi');
+    while ((m = aRe.exec(res.text)) !== null) {
+      const slug = m[2];
+      if (bySlug.has(slug)) continue;
+      const num = parseChapterNumber(slug, m[1]);
+      if (num === null) continue;
+      const chUrl = `${AZORA_BASE}${m[1]}`;
+      bySlug.set(slug, {
+        id: chUrl,
+        url: chUrl,
+        num,
+        chapter: String(num),
+        title: `الفصل ${num}`,
+        pages: 0,
+        group: 'أزورا مانجا',
+      });
+    }
+  }
+
+  const chapters = Array.from(bySlug.values()).sort((a, b) => a.num - b.num);
+  const payload = {
+    source: 'azora',
+    mangaId: cleanSeries,
+    lang: 'ar',
+    total: chapters.length,
+    chapters,
+    completeness: evaluateChapterCompleteness(chapters),
+  };
+  await fs.writeFile(cachePath, JSON.stringify(payload), 'utf8').catch(() => {});
+  return payload;
+}
+
+// ===================== CROSS-SOURCE CHAPTER MERGER & VERIFIED LANDING PAGE =====================
+
+let verifiedBuildInFlight = null;
+
+const SOURCE_PRIORITY = {
+  xsano: 5,
+  azora: 4,
+  fareeqx: 4,
+  '3asq': 3,
+  mangadex: 2,
+};
+
+const SOURCE_AR_NAMES = {
+  xsano: 'xsano-manga',
+  azora: 'أزورا مانجا',
+  fareeqx: 'fareeqx',
+  '3asq': 'مانجا العاشق',
+  mangadex: 'MangaDex عربي',
+};
+
+export function isForeignLanguageEdition(title = '') {
+  return /(?:\(|\[|\b)(?:english|french|spanish|raw|raws|eng|fr|es|pt-br|indonesia|turkish)(?:\)|\]|\b)/i.test(
+    String(title)
+  );
+}
+
+/**
+ * Strips ONLY known scanlation group tags and color-edition markers while keeping
+ * real sequel/spin-off words (Brotherfoot, :re, s2, s3, Hearts, Shippuden) intact!
+ */
+export function cleanDisplayTitle(title = '') {
+  return String(title)
+    .replace(/(?:\(|\[)\s*(?:wan|manga\s*origin|blue\s*hawk|rot|digital\s*colored|official\s*colored|colored|remake|uncensored|ar|arabic)\s*(?:\)|\])/gi, ' ')
+    .replace(/[–—-]\s*(?:digital\s*colored|official\s*colored|colored)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function canonicalMangaKey(title = '') {
+  const cleaned = cleanDisplayTitle(title)
+    .toLowerCase()
+    .replace(/【|】|\[|\]|\(|\)|[–—\-:!?.,'"’`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+}
+
+/**
+ * Merges chapter arrays from multiple sources/editions for the same manga.
+ * Picks the highest-priority / cleanest source for each chapter number and
+ * fills every missing chapter from the other sources seamlessly!
+ */
+export function mergeChapterLists(sourceEntries) {
+  const byNumKey = new Map();
+  const sourcesContribution = new Map();
+
+  for (const entry of sourceEntries) {
+    const src = entry.source || '3asq';
+    const label = entry.sourceLabel || SOURCE_AR_NAMES[src] || src;
+    const prio = SOURCE_PRIORITY[src] || 1;
+    const chapters = Array.isArray(entry.chapters) ? entry.chapters : [];
+
+    for (const ch of chapters) {
+      const num = typeof ch.num === 'number' && !Number.isNaN(ch.num) ? ch.num : parseChapterNumber(ch.title, ch.url);
+      if (num === null || num < 0 || num >= 5000) continue;
+
+      const key = String(Number(num.toFixed(2)));
+      const normalized = {
+        id: ch.url || ch.id,
+        url: ch.url,
+        num,
+        chapter: String(num),
+        title: ch.title || `الفصل ${num}`,
+        pages: ch.pages || 0,
+        group: ch.group && ch.group !== label ? `${label} • ${ch.group}` : label,
+        source: src,
+        _prio: prio,
+        _hasNamedTitle: Boolean(ch.title && /[-—]/.test(ch.title)),
+      };
+
+      const existing = byNumKey.get(key);
+      if (
+        !existing ||
+        normalized._prio > existing._prio ||
+        (normalized._prio === existing._prio && normalized._hasNamedTitle && !existing._hasNamedTitle)
+      ) {
+        byNumKey.set(key, normalized);
+      }
+    }
+  }
+
+  const merged = Array.from(byNumKey.values())
+    .sort((a, b) => a.num - b.num)
+    .map(({ _prio, _hasNamedTitle, ...rest }) => {
+      sourcesContribution.set(rest.source, (sourcesContribution.get(rest.source) || 0) + 1);
+      return rest;
+    });
+
+  const usedSources = Array.from(sourcesContribution.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([src, count]) => ({
+      source: src,
+      label: SOURCE_AR_NAMES[src] || src,
+      count,
+    }));
+
+  return { chapters: merged, usedSources };
+}
+
+async function fetchFullChaptersForItem(item, deps) {
+  const { seriesCacheDir, getXsanoChaptersByLabel, getMangaDexChapters } = deps;
+  let data = null;
+  if (item.source === '3asq') {
+    data = await get3asqChapters(item.url || item.id, seriesCacheDir, { maxPages: 80 });
+  } else if (item.source === 'fareeqx') {
+    data = await getFareeqxChapters(item.url || item.id, seriesCacheDir, { maxPages: 150 });
+  } else if (item.source === 'azora') {
+    data = await getAzoraChapters(item.url || item.id, seriesCacheDir);
+  } else if (item.source === 'xsano') {
+    data = await getXsanoChaptersByLabel(item.id);
+  } else if (item.source === 'mangadex') {
+    data = await getMangaDexChapters(item.id, 'ar');
+  }
+  return data?.chapters || [];
+}
+
+export async function getMergedChapters(mergedKey, seriesCacheDir, bundledDataDir = '') {
+  const safeKey = String(mergedKey || '').replace(/[^a-z0-9\u0600-\u06ff_-]/gi, '');
+  if (!safeKey) throw new Error('معرّف الدمج غير صالح');
+  const fileName = `merged_${hashKey(safeKey)}.json`;
+  const candidates = [path.join(seriesCacheDir, fileName)];
+  if (bundledDataDir) candidates.push(path.join(bundledDataDir, 'merged', fileName));
+  for (const p of candidates) {
+    try {
+      const data = JSON.parse(await fs.readFile(p, 'utf8'));
+      if (Array.isArray(data?.chapters)) return data;
+    } catch {}
+  }
+  throw new Error('انتهت صلاحية كاش الدمج — أعد تحميل القائمة الرئيسية');
+}
+
+/**
+ * On-demand cross-source chapter filler: given ANY manga title & current chapters,
+ * searches all 5 Arabic sources for exact canonical matches and stitches missing chapters in!
+ */
+export async function mergeChaptersAcrossAllSources({ title, currentItem, currentChapters = [], deps }) {
+  const cleanName = cleanDisplayTitle(title);
+  const targetKey = canonicalMangaKey(cleanName);
+  if (!cleanName || !targetKey) {
+    return { chapters: currentChapters, addedCount: 0, usedSources: [], completeness: evaluateChapterCompleteness(currentChapters) };
+  }
+
+  const { seriesCacheDir, getXsanoArabicSeries, searchMangaDex } = deps;
+  const [asqRes, fxRes, azRes, xsRes, mdRes] = await Promise.allSettled([
+    list3asqCatalog({ page: 1, q: cleanName }),
+    listFareeqxCatalog({ page: 1, q: cleanName }),
+    listAzoraCatalog({ page: 1, q: cleanName }),
+    getXsanoArabicSeries(),
+    searchMangaDex(cleanName, 'ar', { offset: 0, limit: 8 }),
+  ]);
+
+  const matchedItems = [];
+  const collect = (arr, forcedSource = null) => {
+    for (const raw of arr || []) {
+      const it = forcedSource ? { ...raw, source: forcedSource, sourceLabel: SOURCE_AR_NAMES[forcedSource] || forcedSource } : raw;
+      if (isForeignLanguageEdition(it.title)) continue;
+      if (canonicalMangaKey(it.title) === targetKey) {
+        matchedItems.push(it);
+      }
+    }
+  };
+
+  if (asqRes.status === 'fulfilled') collect(asqRes.value.items);
+  if (fxRes.status === 'fulfilled') collect(fxRes.value.items);
+  if (azRes.status === 'fulfilled') collect(azRes.value.items);
+  if (xsRes.status === 'fulfilled') collect(xsRes.value.items, 'xsano');
+  if (mdRes.status === 'fulfilled') collect(mdRes.value.items, 'mangadex');
+
+  // Include current source chapters as baseline so we never lose already-loaded chapters
+  const sourceEntries = [];
+  if (currentChapters.length && currentItem) {
+    sourceEntries.push({
+      source: currentItem.source || '3asq',
+      sourceLabel: currentItem.sourceLabel || SOURCE_AR_NAMES[currentItem.source] || 'عربي',
+      chapters: currentChapters,
+    });
+  }
+
+  // Deduplicate matched items by (source + id/url)
+  const seenIds = new Set();
+  const uniqueMatches = matchedItems.filter((it) => {
+    const k = `${it.source}::${it.url || it.id}`;
+    if (seenIds.has(k)) return false;
+    seenIds.add(k);
+    return true;
+  });
+
+  const fetched = await mapWithConcurrency(uniqueMatches, 5, async (it) => {
+    const chapters = await fetchFullChaptersForItem(it, deps);
+    return { source: it.source, sourceLabel: it.sourceLabel || SOURCE_AR_NAMES[it.source], chapters };
+  });
+
+  for (const f of fetched) {
+    if (f && f.chapters?.length) sourceEntries.push(f);
+  }
+
+  const { chapters: merged, usedSources } = mergeChapterLists(sourceEntries);
+  const completeness = evaluateChapterCompleteness(merged);
+  const addedCount = Math.max(0, merged.length - currentChapters.length);
+
+  const payload = {
+    source: 'merged',
+    mangaId: targetKey,
+    title: cleanName,
+    lang: 'ar',
+    total: merged.length,
+    addedCount,
+    usedSources,
+    chapters: merged,
+    completeness,
+  };
+  await fs.writeFile(path.join(seriesCacheDir, `merged_${hashKey(targetKey)}.json`), JSON.stringify(payload), 'utf8').catch(() => {});
+  return payload;
+}
+
+async function inspectAndMergeCanonicalGroups(candidates, deps, { allowSingleFastInspect = true } = {}) {
+  const { seriesCacheDir, getXsanoChaptersByLabel, getMangaDexChapters } = deps;
+
+  // 1. Filter out foreign editions and group candidates by strict canonical manga key
+  const groups = new Map();
+  for (let i = 0; i < candidates.length; i++) {
+    const item = candidates[i];
+    if (!item?.title || isForeignLanguageEdition(item.title)) continue;
+    const key = canonicalMangaKey(item.title);
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    const list = groups.get(key);
+    const idKey = `${item.source}::${item.url || item.id}`;
+    if (!list.some((x) => `${x.source}::${x.url || x.id}` === idKey)) {
+      list.push({ ...item, _rank: i });
+    }
+  }
+
+  const groupEntries = Array.from(groups.entries());
+
+  // 2. Process every canonical group in parallel:
+  //    - Multi-source / multi-edition groups: fetch full chapters of each & STITCH/MERGE missing chapters!
+  //    - Single-source groups: fast 2-page completeness check!
+  const evaluated = await mapWithConcurrency(groupEntries, 7, async ([key, items]) => {
+    const primaryStatus = items.find((x) => x.status)?.status || '';
+
+    if (items.length === 1 && allowSingleFastInspect) {
+      const item = items[0];
+      let comp = null;
+      if (item.source === '3asq') {
+        comp = await inspect3asqCompleteness(item.url || item.id, item.status);
+      } else if (item.source === 'fareeqx') {
+        comp = await inspectFareeqxCompleteness(item.url || item.id, item.status);
+      } else if (item.source === 'azora') {
+        const chData = await getAzoraChapters(item.url || item.id, seriesCacheDir);
+        comp = evaluateChapterCompleteness(chData?.chapters || [], { status: item.status });
+      } else if (item.source === 'xsano') {
+        const chData = await getXsanoChaptersByLabel(item.id);
+        comp = evaluateChapterCompleteness(chData?.chapters || [], { status: item.status });
+      } else if (item.source === 'mangadex') {
+        const chData = await getMangaDexChapters(item.id, 'ar');
+        comp = evaluateChapterCompleteness(chData?.chapters || [], { status: item.status });
+      }
+      if (!comp || !comp.isComplete) return null;
+      return {
+        ...item,
+        chapterCount: comp.chapterCount,
+        minChapter: comp.minChapter,
+        maxChapter: comp.maxChapter,
+        coverage: comp.coverage,
+      };
+    }
+
+    // MULTI-SOURCE / MULTI-EDITION GROUP -> STITCH MISSING CHAPTERS ACROSS SOURCES!
+    const fetchedEntries = await mapWithConcurrency(items, 4, async (it) => {
+      const chapters = await fetchFullChaptersForItem(it, deps);
+      return { item: it, source: it.source, sourceLabel: it.sourceLabel || SOURCE_AR_NAMES[it.source], chapters };
+    });
+
+    const validEntries = fetchedEntries.filter((e) => e && e.chapters.length > 0);
+    if (!validEntries.length) return null;
+
+    const { chapters: merged, usedSources } = mergeChapterLists(validEntries);
+    const comp = evaluateChapterCompleteness(merged, { status: primaryStatus });
+    if (!comp.isComplete) return null;
+
+    // Pick best representative metadata & cover (preferring cleaner title + highest chapter source cover)
+    const sortedByCount = [...validEntries].sort((a, b) => b.chapters.length - a.chapters.length);
+    const bestItem = sortedByCount.find((e) => e.item.coverUrl)?.item || sortedByCount[0].item;
+    const arTitle = items.find((x) => x.arTitle)?.arTitle || '';
+    const displayTitle = cleanDisplayTitle(bestItem.title) || bestItem.title;
+    const year = items.find((x) => x.year)?.year || '';
+    const tags = Array.from(new Set(items.flatMap((x) => x.tags || []))).slice(0, 2);
+
+    // Did merging actually combine chapters from 2+ entries/sources?
+    const trulyMerged = validEntries.length > 1 && merged.length > sortedByCount[0].chapters.length;
+    if (!trulyMerged) {
+      // Single winning edition already covers everything — no need for merged wrapper!
+      return {
+        ...sortedByCount[0].item,
+        title: displayTitle,
+        arTitle: arTitle || sortedByCount[0].item.arTitle,
+        chapterCount: comp.chapterCount,
+        minChapter: comp.minChapter,
+        maxChapter: comp.maxChapter,
+        coverage: comp.coverage,
+      };
+    }
+
+    const distinctSourceNames = Array.from(new Set(usedSources.map((u) => u.label)));
+    const mergedLabel =
+      distinctSourceNames.length > 1
+        ? `مدمج: ${distinctSourceNames.slice(0, 2).join(' + ')}`
+        : `مدمج (${distinctSourceNames[0] || 'عربي'})`;
+
+    const mergedPayload = {
+      source: 'merged',
+      mangaId: key,
+      title: displayTitle,
+      lang: 'ar',
+      total: merged.length,
+      usedSources,
+      chapters: merged,
+      completeness: comp,
+    };
+    await fs.writeFile(path.join(seriesCacheDir, `merged_${hashKey(key)}.json`), JSON.stringify(mergedPayload), 'utf8').catch(() => {});
+
+    return {
+      id: key,
+      url: key,
+      title: displayTitle,
+      arTitle,
+      year,
+      status: primaryStatus,
+      tags,
+      coverUrl: bestItem.coverUrl,
+      source: 'merged',
+      sourceLabel: mergedLabel,
+      mergedSourcesCount: validEntries.length,
+      usedSources,
+      chapterCount: comp.chapterCount,
+      minChapter: comp.minChapter,
+      maxChapter: comp.maxChapter,
+      coverage: comp.coverage,
+      _rank: Math.min(...items.map((x) => x._rank)),
+    };
+  });
+
+  const passed = evaluated.filter(Boolean);
+  return {
+    totalGroups: groupEntries.length,
+    passed,
+    mergedCount: passed.filter((x) => x.source === 'merged').length,
+  };
+}
+
+export async function getVerifiedCompleteCatalog({
+  seriesCacheDir,
+  bundledDataDir = '',
+  getXsanoArabicSeries,
+  getXsanoChaptersByLabel,
+  searchMangaDex,
+  getMangaDexChapters,
+  offset = 0,
+  limit = 36,
+  q = '',
+  forceRefresh = false,
+}) {
+  const deps = {
+    seriesCacheDir,
+    getXsanoArabicSeries,
+    getXsanoChaptersByLabel,
+    searchMangaDex,
+    getMangaDexChapters,
+  };
+  const safeOffset = Math.max(0, Number(offset) || 0);
+  const safeLimit = Math.min(60, Math.max(12, Number(limit) || 36));
+
+  // If user is searching across ALL Arabic sources on the "Complete" tab:
+  if (q && q.trim()) {
+    const term = q.trim();
+    const [asqRes, fxRes, azRes, xsRes, mdRes] = await Promise.allSettled([
+      list3asqCatalog({ page: 1, q: term }),
+      listFareeqxCatalog({ page: 1, q: term }),
+      listAzoraCatalog({ page: 1, q: term }),
+      getXsanoArabicSeries(),
+      searchMangaDex(term, 'ar', { offset: 0, limit: 12 }),
+    ]);
+
+    const rawCandidates = [];
+    if (asqRes.status === 'fulfilled') rawCandidates.push(...(asqRes.value.items || []).slice(0, 10));
+    if (fxRes.status === 'fulfilled') rawCandidates.push(...(fxRes.value.items || []).slice(0, 10));
+    if (azRes.status === 'fulfilled') rawCandidates.push(...(azRes.value.items || []).slice(0, 10));
+    if (xsRes.status === 'fulfilled') {
+      const xsMatched = (xsRes.value.items || [])
+        .filter((x) => `${x.title} ${x.id}`.toLowerCase().includes(term.toLowerCase()))
+        .map((x) => ({ ...x, source: 'xsano', sourceLabel: 'xsano-manga' }));
+      rawCandidates.push(...xsMatched);
+    }
+    if (mdRes.status === 'fulfilled') {
+      rawCandidates.push(
+        ...(mdRes.value.items || []).slice(0, 10).map((x) => ({
+          ...x,
+          source: 'mangadex',
+          sourceLabel: 'MangaDex عربي',
+        }))
+      );
+    }
+
+    const { totalGroups, passed, mergedCount } = await inspectAndMergeCanonicalGroups(rawCandidates, deps);
+    const sorted = passed.sort((a, b) => b.chapterCount - a.chapterCount).map(({ _rank, ...rest }) => rest);
+
+    const slice = sorted.slice(safeOffset, safeOffset + safeLimit);
+    return {
+      source: 'complete',
+      total: sorted.length,
+      inspectedCount: totalGroups,
+      excludedCount: Math.max(0, totalGroups - sorted.length),
+      mergedCount,
+      offset: safeOffset,
+      limit: safeLimit,
+      hasMore: safeOffset + slice.length < sorted.length,
+      items: slice,
+    };
+  }
+
+  // Landing page verified & cross-source-merged catalog (6-hour disk cache + bundled cold-start seed for Vercel!)
+  const cachePath = path.join(seriesCacheDir, 'verified_merged_ar_v5.json');
+  let cachedPayload = null;
+  if (!forceRefresh) {
+    try {
+      const stat = await fs.stat(cachePath);
+      if (Date.now() - stat.mtimeMs < 6 * 3600 * 1000) {
+        const parsed = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+        if (Array.isArray(parsed?.items) && parsed.items.length >= 10) {
+          cachedPayload = parsed;
+        }
+      }
+    } catch {}
+
+    // Instant cold-start seed from bundled data/verified_complete_ar.json (essential for <50ms Vercel cold starts!)
+    if (!cachedPayload && bundledDataDir) {
+      try {
+        const seedPath = path.join(bundledDataDir, 'verified_complete_ar.json');
+        const parsed = JSON.parse(await fs.readFile(seedPath, 'utf8'));
+        if (Array.isArray(parsed?.items) && parsed.items.length >= 10) {
+          cachedPayload = parsed;
+        }
+      } catch {}
+    }
+  }
+
+  if (!cachedPayload) {
+    if (!verifiedBuildInFlight) {
+      verifiedBuildInFlight = (async () => {
+        // Fetch rich candidate pool across ALL 5 Arabic sources in parallel (including fareeqx.com homepage 53 blockbusters!)
+        const [asq1, asq2, asq3, asq4, fxHome, fx2, fx3, az1, az2, xsList, mdList] = await Promise.allSettled([
+          list3asqCatalog({ page: 1, sort: 'popular' }),
+          list3asqCatalog({ page: 2, sort: 'popular' }),
+          list3asqCatalog({ page: 3, sort: 'popular' }),
+          list3asqCatalog({ page: 4, sort: 'popular' }),
+          listFareeqxHomepage(),
+          listFareeqxCatalog({ page: 2 }),
+          listFareeqxCatalog({ page: 3 }),
+          listAzoraCatalog({ page: 1 }),
+          listAzoraCatalog({ page: 2 }),
+          getXsanoArabicSeries(),
+          searchMangaDex('', 'ar', { offset: 0, limit: 24, sort: 'popular' }),
+        ]);
+
+        const candidates = [];
+        for (const r of [fxHome, asq1, asq2, asq3, asq4, fx2, fx3, az1, az2]) {
+          if (r.status === 'fulfilled') candidates.push(...(r.value.items || []));
+        }
+        if (xsList.status === 'fulfilled') {
+          candidates.push(
+            ...(xsList.value.items || []).map((x) => ({
+              ...x,
+              source: 'xsano',
+              sourceLabel: 'xsano-manga',
+            }))
+          );
+        }
+        if (mdList.status === 'fulfilled') {
+          candidates.push(
+            ...(mdList.value.items || []).map((x) => ({
+              ...x,
+              source: 'mangadex',
+              sourceLabel: 'MangaDex عربي',
+            }))
+          );
+        }
+
+        const { totalGroups, passed, mergedCount } = await inspectAndMergeCanonicalGroups(candidates, deps);
+
+        const finalItems = passed
+          .sort((a, b) => {
+            const bonus = (x) => (x.source === 'merged' ? 50 : x.source === '3asq' ? 30 : x.source === 'azora' ? 25 : x.source === 'xsano' ? 20 : 10);
+            const scoreA = Math.min(450, a.chapterCount) + bonus(a);
+            const scoreB = Math.min(450, b.chapterCount) + bonus(b);
+            return scoreB - scoreA;
+          })
+          .map(({ _rank, ...rest }) => rest);
+
+        const built = {
+          builtAt: new Date().toISOString(),
+          inspectedCount: totalGroups,
+          excludedCount: Math.max(0, totalGroups - finalItems.length),
+          mergedCount,
+          total: finalItems.length,
+          items: finalItems,
+        };
+        await fs.writeFile(cachePath, JSON.stringify(built), 'utf8').catch(() => {});
+        return built;
+      })().finally(() => {
+        verifiedBuildInFlight = null;
+      });
+    }
+    cachedPayload = await verifiedBuildInFlight;
+  }
+
+  const allItems = cachedPayload.items || [];
+  const slice = allItems.slice(safeOffset, safeOffset + safeLimit);
+  return {
+    source: 'complete',
+    total: allItems.length,
+    inspectedCount: cachedPayload.inspectedCount || allItems.length,
+    excludedCount: cachedPayload.excludedCount || 0,
+    mergedCount: cachedPayload.mergedCount || 0,
+    offset: safeOffset,
+    limit: safeLimit,
+    hasMore: safeOffset + slice.length < allItems.length,
+    items: slice,
+  };
+}
+
+/**
+ * Unified "الكل" (All Sources) catalog & search:
+ * Queries ALL 5 Arabic sources in parallel WITHOUT excluding incomplete manga,
+ * returning every result from every site clearly tagged with its source!
+ */
+export async function listAllSourcesCatalog({
+  getXsanoArabicSeries,
+  searchMangaDex,
+  page = 1,
+  q = '',
+  sort = 'popular',
+  lang = 'ar',
+}) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const term = String(q || '').trim();
+  const mdOffset = (safePage - 1) * 16;
+
+  const [asqRes, azRes, fxRes, xsRes, mdRes] = await Promise.allSettled([
+    list3asqCatalog({ page: safePage, q: term, sort }),
+    listAzoraCatalog({ page: safePage, q: term }),
+    term && safePage > 1 ? Promise.resolve({ items: [], hasMore: false }) : listFareeqxCatalog({ page: safePage, q: term }),
+    safePage === 1 ? getXsanoArabicSeries() : Promise.resolve({ items: [] }),
+    searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort }),
+  ]);
+
+  const buckets = [];
+  const countsBySource = {};
+
+  if (asqRes.status === 'fulfilled') {
+    const list = (asqRes.value.items || []).filter((x) => !isForeignLanguageEdition(x.title));
+    countsBySource['مانجا العاشق'] = list.length;
+    buckets.push(list);
+  }
+  if (azRes.status === 'fulfilled') {
+    const list = (azRes.value.items || []).filter((x) => !isForeignLanguageEdition(x.title));
+    countsBySource['أزورا مانجا'] = list.length;
+    buckets.push(list);
+  }
+  if (fxRes.status === 'fulfilled') {
+    const list = (fxRes.value.items || []).filter((x) => !isForeignLanguageEdition(x.title));
+    countsBySource['تيم إكس'] = list.length;
+    buckets.push(list);
+  }
+  if (xsRes.status === 'fulfilled') {
+    let list = (xsRes.value.items || []).map((x) => ({
+      ...x,
+      source: 'xsano',
+      sourceLabel: 'xsano-manga',
+    }));
+    if (term) {
+      const low = term.toLowerCase();
+      list = list.filter((x) => `${x.title} ${x.id}`.toLowerCase().includes(low));
+    }
+    countsBySource['xsano-manga'] = list.length;
+    buckets.push(list);
+  }
+  if (mdRes.status === 'fulfilled') {
+    const list = (mdRes.value.items || []).map((x) => ({
+      ...x,
+      source: 'mangadex',
+      sourceLabel: lang === 'en' ? 'MangaDex EN' : 'MangaDex عربي',
+    }));
+    countsBySource['MangaDex'] = list.length;
+    buckets.push(list);
+  }
+
+  // Interleave results round-robin across all 5 sources so every site appears prominently!
+  const items = [];
+  const seen = new Set();
+  const maxLen = Math.max(0, ...buckets.map((b) => b.length));
+  for (let i = 0; i < maxLen; i++) {
+    for (const bucket of buckets) {
+      const it = bucket[i];
+      if (!it) continue;
+      const key = `${it.source}::${it.url || it.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push(it);
+    }
+  }
+
+  const hasMore =
+    (asqRes.status === 'fulfilled' && Boolean(asqRes.value.hasMore)) ||
+    (azRes.status === 'fulfilled' && Boolean(azRes.value.hasMore)) ||
+    (fxRes.status === 'fulfilled' && Boolean(fxRes.value.hasMore)) ||
+    (mdRes.status === 'fulfilled' && Boolean(mdRes.value.hasMore));
+
+  return {
+    source: 'all',
+    page: safePage,
+    total: items.length,
+    countsBySource,
+    hasMore: items.length > 0 && hasMore,
+    items,
+  };
+}

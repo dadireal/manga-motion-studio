@@ -1,0 +1,4165 @@
+import { detectPanelsForImage, applySmartVisionDirectorToChapter, AMBIENCE_META } from './panelDetector.js';
+import { MangaAudioEngine } from './audioEngine.js';
+import { MangaCinemaRenderer } from './cinemaRenderer.js';
+
+const $ = (id) => document.getElementById(id);
+
+const ui = {
+  brandHomeBtn: $('brandHomeBtn'),
+  urlForm: $('urlForm'),
+  chapterUrlInput: $('chapterUrlInput'),
+  loadChapterBtn: $('loadChapterBtn'),
+  homeNavBtn: $('homeNavBtn'),
+  libraryNavBtn: $('libraryNavBtn'),
+  resumeReaderBtn: $('resumeReaderBtn'),
+  shareChapterBtn: $('shareChapterBtn'),
+  localFilesInput: $('localFilesInput'),
+  openDrawerBtn: $('openDrawerBtn'),
+  accountNavBtn: $('accountNavBtn'),
+  accountAvatar: $('accountAvatar'),
+  accountLabel: $('accountLabel'),
+  closeDrawerBtn: $('closeDrawerBtn'),
+  drawerBackdrop: $('drawerBackdrop'),
+  studioDrawer: $('studioDrawer'),
+
+  // Homepage full manga catalog
+  homeView: $('homeView'),
+  libraryView: $('libraryView'),
+  readerView: $('readerView'),
+  readerBackHomeBtn: $('readerBackHomeBtn'),
+  homeContinueBtn: $('homeContinueBtn'),
+  homeDemoBtn: $('homeDemoBtn'),
+  mdSourceTabs: $('mdSourceTabs'),
+  mdSearchForm: $('mdSearchForm'),
+  mdSearchInput: $('mdSearchInput'),
+  mdLangSelect: $('mdLangSelect'),
+  mdSortSelect: $('mdSortSelect'),
+  mdSearchBtn: $('mdSearchBtn'),
+  mdGenreChips: $('mdGenreChips'),
+  mdStatusBar: $('mdStatusBar'),
+  mdGridWrap: $('mdGridWrap'),
+  mdGrid: $('mdGrid'),
+  mdLoadMoreWrap: $('mdLoadMoreWrap'),
+  mdLoadMoreBtn: $('mdLoadMoreBtn'),
+  mdChaptersView: $('mdChaptersView'),
+  mdBackToGridBtn: $('mdBackToGridBtn'),
+  mdResumeSeriesBtn: $('mdResumeSeriesBtn'),
+  mdReadFirstBtn: $('mdReadFirstBtn'),
+  mdReadLatestBtn: $('mdReadLatestBtn'),
+  mdLibStatusSelect: $('mdLibStatusSelect'),
+  mdFavBtn: $('mdFavBtn'),
+  mdMergeSourcesBtn: $('mdMergeSourcesBtn'),
+  mdSwitchLangBtn: $('mdSwitchLangBtn'),
+  mdSelectedCover: $('mdSelectedCover'),
+  mdSelectedTitle: $('mdSelectedTitle'),
+  mdSelectedMeta: $('mdSelectedMeta'),
+  mdChapterFilter: $('mdChapterFilter'),
+  mdJumpChapterForm: $('mdJumpChapterForm'),
+  mdJumpChapterInput: $('mdJumpChapterInput'),
+  mdChapterSortBtn: $('mdChapterSortBtn'),
+  mdChapterRanges: $('mdChapterRanges'),
+  mdChaptersList: $('mdChaptersList'),
+  mdChaptersMoreWrap: $('mdChaptersMoreWrap'),
+  mdChaptersMoreBtn: $('mdChaptersMoreBtn'),
+
+  // Personal Library & Account Profile View
+  libProfileAvatar: $('libProfileAvatar'),
+  libProfileName: $('libProfileName'),
+  libSyncBadge: $('libSyncBadge'),
+  libProfileSub: $('libProfileSub'),
+  statLibraryCount: $('statLibraryCount'),
+  statReadCount: $('statReadCount'),
+  statReadingCount: $('statReadingCount'),
+  statFavCount: $('statFavCount'),
+  libAuthBtn: $('libAuthBtn'),
+  libExportBtn: $('libExportBtn'),
+  libImportInput: $('libImportInput'),
+  libLogoutBtn: $('libLogoutBtn'),
+  libContinueSection: $('libContinueSection'),
+  libContinueStrip: $('libContinueStrip'),
+  libShelfTabs: $('libShelfTabs'),
+  libGrid: $('libGrid'),
+
+  // Auth Sign-In / Sign-Up Modal
+  authModal: $('authModal'),
+  authModalTitle: $('authModalTitle'),
+  closeAuthModalBtn: $('closeAuthModalBtn'),
+  authTabLogin: $('authTabLogin'),
+  authTabRegister: $('authTabRegister'),
+  authForm: $('authForm'),
+  authUsernameInput: $('authUsernameInput'),
+  authDisplayNameField: $('authDisplayNameField'),
+  authDisplayNameInput: $('authDisplayNameInput'),
+  authPasswordInput: $('authPasswordInput'),
+  authErrorText: $('authErrorText'),
+  authSubmitBtn: $('authSubmitBtn'),
+
+  // Mobile native tab bar & bottom sheet
+  mobileTabBar: $('mobileTabBar'),
+  mobTabCatalog: $('mobTabCatalog'),
+  mobTabXsano: $('mobTabXsano'),
+  mobTabLibrary: $('mobTabLibrary'),
+  mobTabContinue: $('mobTabContinue'),
+  mobTabImport: $('mobTabImport'),
+  quickImportSheet: $('quickImportSheet'),
+  closeImportSheetBtn: $('closeImportSheetBtn'),
+  mobileUrlForm: $('mobileUrlForm'),
+  mobileChapterUrlInput: $('mobileChapterUrlInput'),
+  mobileLocalFilesBtn: $('mobileLocalFilesBtn'),
+
+  openAiModalBtn: $('openAiModalBtn'),
+
+  chapterTitle: $('chapterTitle'),
+  directorModeBadge: $('directorModeBadge'),
+  toggleCreditsBtn: $('toggleCreditsBtn'),
+  modeInteractiveBtn: $('modeInteractiveBtn'),
+  modeScrollBtn: $('modeScrollBtn'),
+  modeAutoBtn: $('modeAutoBtn'),
+  modeClassicBtn: $('modeClassicBtn'),
+  viewModeSelect: $('viewModeSelect'),
+  audioMoodSelect: $('audioMoodSelect'),
+  bubbleZoomBtn: $('bubbleZoomBtn'),
+
+  // Classic / Normal Manga Reader
+  classicReaderStage: $('classicReaderStage'),
+  classicLayoutStripBtn: $('classicLayoutStripBtn'),
+  classicLayoutSingleBtn: $('classicLayoutSingleBtn'),
+  classicFitSelect: $('classicFitSelect'),
+  classicGapCheck: $('classicGapCheck'),
+  classicPageBadge: $('classicPageBadge'),
+  classicPagesContainer: $('classicPagesContainer'),
+  classicSingleNav: $('classicSingleNav'),
+  classicPrevPageBtn: $('classicPrevPageBtn'),
+  classicPageSlider: $('classicPageSlider'),
+  classicNextPageBtn: $('classicNextPageBtn'),
+  classicEndBar: $('classicEndBar'),
+  classicPrevChBtn: $('classicPrevChBtn'),
+  classicTopBtn: $('classicTopBtn'),
+  classicNextChBtn: $('classicNextChBtn'),
+  classicFloatingPill: $('classicFloatingPill'),
+  chapterNavGroup: $('chapterNavGroup'),
+  prevChapterBtn: $('prevChapterBtn'),
+  chapterPickerSelect: $('chapterPickerSelect'),
+  nextChapterBtn: $('nextChapterBtn'),
+  muteBtn: $('muteBtn'),
+  fullscreenBtn: $('fullscreenBtn'),
+
+  scrollStageTrack: $('scrollStageTrack'),
+  canvasShell: $('canvasShell'),
+  canvas: $('cinemaCanvas'),
+  navNextZone: $('navNextZone'),
+  navPrevZone: $('navPrevZone'),
+  scrollModeHint: $('scrollModeHint'),
+  loadingBadge: $('loadingBadge'),
+  loadingBadgeText: $('loadingBadgeText'),
+  startOverlay: $('startOverlay'),
+  bigStartBtn: $('bigStartBtn'),
+  overlaySubtitle: $('overlaySubtitle'),
+
+  // Cinematic Fullscreen HUD
+  fsHud: $('fsHud'),
+  fsExitTopBtn: $('fsExitTopBtn'),
+  fsChapterTitle: $('fsChapterTitle'),
+  fsProgressMeta: $('fsProgressMeta'),
+  fsPrevChapterBtn: $('fsPrevChapterBtn'),
+  fsNextChapterBtn: $('fsNextChapterBtn'),
+  fsTimeCounter: $('fsTimeCounter'),
+  fsTimelineSlider: $('fsTimelineSlider'),
+  fsPageCounter: $('fsPageCounter'),
+  fsPrevPanelBtn: $('fsPrevPanelBtn'),
+  fsPlayPauseBtn: $('fsPlayPauseBtn'),
+  fsNextPanelBtn: $('fsNextPanelBtn'),
+  fsSpeedBtn: $('fsSpeedBtn'),
+  fsBubbleZoomBtn: $('fsBubbleZoomBtn'),
+  fsMuteBtn: $('fsMuteBtn'),
+  fsExitBtn: $('fsExitBtn'),
+
+  chapterEndOverlay: $('chapterEndOverlay'),
+  endOverlayTitle: $('endOverlayTitle'),
+  endOverlayNextName: $('endOverlayNextName'),
+  endCountdownWrap: $('endCountdownWrap'),
+  endCountdownFill: $('endCountdownFill'),
+  endCountdownText: $('endCountdownText'),
+  endGoNextBtn: $('endGoNextBtn'),
+  endCancelAutoBtn: $('endCancelAutoBtn'),
+  endReplayBtn: $('endReplayBtn'),
+  endCloseBtn: $('endCloseBtn'),
+  toggleAutoNextChapter: $('toggleAutoNextChapter'),
+
+  timelineCounter: $('timelineCounter'),
+  timelineSlider: $('timelineSlider'),
+  pageCounter: $('pageCounter'),
+  prevPageBtn: $('prevPageBtn'),
+  prevPanelBtn: $('prevPanelBtn'),
+  playPauseBtn: $('playPauseBtn'),
+  nextPanelBtn: $('nextPanelBtn'),
+  nextPageBtn: $('nextPageBtn'),
+  speedSelect: $('speedSelect'),
+  exportVideoBtn: $('exportVideoBtn'),
+  exportScopeSelect: $('exportScopeSelect'),
+
+  detectedSummary: $('detectedSummary'),
+  pagesStrip: $('pagesStrip'),
+  panelsChips: $('panelsChips'),
+
+  // Drawer audio & settings
+  testSfxBtn: $('testSfxBtn'),
+  sfxVol: $('sfxVol'),
+  sfxVolVal: $('sfxVolVal'),
+  ambVol: $('ambVol'),
+  ambVolVal: $('ambVolVal'),
+  togglePageTurn: $('togglePageTurn'),
+  toggleHaptics: $('toggleHaptics'),
+  toggleVfx: $('toggleVfx'),
+  toggleSfxText: $('toggleSfxText'),
+  toggleHud: $('toggleHud'),
+
+  activePanelBadge: $('activePanelBadge'),
+  panelEventInput: $('panelEventInput'),
+  panelAmbienceSelect: $('panelAmbienceSelect'),
+  panelSfxSelect: $('panelSfxSelect'),
+  panelAtmoSelect: $('panelAtmoSelect'),
+  panelCameraSelect: $('panelCameraSelect'),
+  panelEntranceSelect: $('panelEntranceSelect'),
+  panelDurationInput: $('panelDurationInput'),
+  panelDurationLabel: $('panelDurationLabel'),
+  panelShakeCheck: $('panelShakeCheck'),
+  panelCaptionInput: $('panelCaptionInput'),
+  saveScriptBtn: $('saveScriptBtn'),
+
+  aspectSelect: $('aspectSelect'),
+  readingOrderSelect: $('readingOrderSelect'),
+
+  // AI modal
+  aiModal: $('aiModal'),
+  closeAiModalBtn: $('closeAiModalBtn'),
+  aiProviderSelect: $('aiProviderSelect'),
+  aiModelInput: $('aiModelInput'),
+  aiBaseUrlField: $('aiBaseUrlField'),
+  aiBaseUrlInput: $('aiBaseUrlInput'),
+  aiApiKeyInput: $('aiApiKeyInput'),
+  aiDirectPageBtn: $('aiDirectPageBtn'),
+  aiDirectFullChapterBtn: $('aiDirectFullChapterBtn'),
+  aiProgressWrap: $('aiProgressWrap'),
+  aiProgressFill: $('aiProgressFill'),
+  aiStatusText: $('aiStatusText'),
+
+  toast: $('toast'),
+};
+
+const audio = new MangaAudioEngine();
+const renderer = new MangaCinemaRenderer(ui.canvas);
+
+const SCROLL_PX_PER_PANEL = 460;
+
+const DEMO_CHAPTER_URL = 'https://www.xsano-manga.com/2023/03/207-ao-ashi.html';
+
+const state = {
+  activeView: 'home', // 'home' | 'library' | 'reader'
+  chapterTitle: '',
+  sourceUrl: '',
+  seriesGenre: 'action',
+  hasServerAi: false,
+  navigation: null,
+  activeSeriesChapters: null,
+  activeSeriesItem: null,
+  nextChapterPrefetched: false,
+  chapterAnalysisDone: false,
+  storyScript: null,
+  pages: [],
+  hideCreditPages: true,
+  timeline: [],
+  currentIdx: 0,
+  bubbleZoomIdx: -1,
+  readingMode: 'auto', // 'auto' (default) | 'interactive' | 'scroll' | 'classic'
+  classic: {
+    layout: localStorage.getItem('mm_classic_layout') || 'strip', // 'strip' | 'single'
+    fit: localStorage.getItem('mm_classic_fit') || 'comfortable', // 'comfortable' | 'width' | 'height'
+    gap: localStorage.getItem('mm_classic_gap') === '1',
+    currentPagePos: 0,
+    observer: null,
+  },
+  isFullscreen: false,
+  fsHideTimer: null,
+  scroll: {
+    targetPos: 0,
+    smoothPos: 0,
+    velocity: 0,
+    lastIdx: 0,
+    lastAudioFireTs: 0,
+    endShown: false,
+    pxPerPanel: SCROLL_PX_PER_PANEL,
+  },
+  autoNextChapter: localStorage.getItem('mm_auto_next') !== '0',
+  endCountdownTimer: null,
+  sessionStarted: false,
+  isAutoPlaying: false,
+  speed: 1.0,
+  panelElapsed: 0,
+  totalTime: 0,
+  lastFrameTs: 0,
+  isRecording: false,
+  recorder: null,
+  recordedChunks: [],
+  recordingStopIdx: null,
+  loadToken: 0,
+  aiAbort: false,
+};
+
+function getSavedLastChapter() {
+  try {
+    const raw = localStorage.getItem('mm_last_chapter');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.url && /^https?:\/\//i.test(parsed.url)) return parsed;
+  } catch {}
+  return null;
+}
+
+function saveLastChapter(url, title) {
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  try {
+    localStorage.setItem('mm_last_chapter', JSON.stringify({ url, title: title || 'آخر فصل', ts: Date.now() }));
+  } catch {}
+  refreshContinueButtons();
+}
+
+function refreshContinueButtons() {
+  const saved = getSavedLastChapter();
+  const activeUrl = state.sourceUrl && !state.sourceUrl.startsWith('local://') ? state.sourceUrl : null;
+  const activeTitle = state.chapterTitle || saved?.title || 'آخر فصل';
+  const hasResume = Boolean(state.pages.length || saved);
+
+  if (ui.resumeReaderBtn) {
+    ui.resumeReaderBtn.classList.toggle('hidden', state.activeView === 'reader' || !hasResume);
+  }
+  if (ui.homeContinueBtn) {
+    if (hasResume) {
+      const label = (activeUrl ? activeTitle : saved?.title || activeTitle).slice(0, 34);
+      ui.homeContinueBtn.textContent = `متابعة: ${label}`;
+      ui.homeContinueBtn.classList.remove('hidden');
+    } else {
+      ui.homeContinueBtn.classList.add('hidden');
+    }
+  }
+}
+
+function syncMobileTabHighlight() {
+  if (!ui.mobileTabBar) return;
+  const isHome = state.activeView === 'home';
+  const isLibrary = state.activeView === 'library';
+  const showBar = isHome || isLibrary;
+  ui.mobileTabBar.classList.toggle('hidden', !showBar);
+  if (showBar) {
+    ui.mobTabCatalog?.classList.toggle('active', isHome && mdCatalog.source === 'complete');
+    ui.mobTabXsano?.classList.toggle('active', isHome && mdCatalog.source === 'all');
+    ui.mobTabLibrary?.classList.toggle('active', isLibrary);
+    ui.mobTabContinue?.classList.remove('active');
+    ui.mobTabImport?.classList.remove('active');
+  }
+}
+
+function setActiveView(view, { pushHistory = true } = {}) {
+  const prevView = state.activeView;
+  state.activeView = view;
+  const isHome = view === 'home';
+  const isLibrary = view === 'library';
+  const isReader = view === 'reader';
+
+  ui.homeView.classList.toggle('hidden', !isHome);
+  ui.libraryView.classList.toggle('hidden', !isLibrary);
+  ui.readerView.classList.toggle('hidden', !isReader);
+  ui.shareChapterBtn.classList.toggle('hidden', !isReader);
+  ui.openDrawerBtn.classList.toggle('hidden', !isReader);
+  ui.homeNavBtn.classList.toggle('btn-primary', isHome);
+  ui.libraryNavBtn.classList.toggle('btn-primary', isLibrary);
+
+  if (!isReader) {
+    state.isAutoPlaying = false;
+    audio.stopSoundscape();
+    if (state.isFullscreen) toggleCinemaFullscreen();
+    openDrawer(false);
+    hideChapterEndOverlay();
+    if (state.bubbleZoomIdx >= 0) {
+      state.bubbleZoomIdx = -1;
+      renderer.setBubbleZoomIndex(-1);
+    }
+    if (pushHistory && (window.location.search.includes('chapter=') || window.location.search.includes('view='))) {
+      try {
+        window.history.pushState({ view }, '', isLibrary ? '/?view=library' : '/');
+      } catch {}
+    } else if (pushHistory && isLibrary && !window.location.search.includes('view=library')) {
+      try {
+        window.history.pushState({ view: 'library' }, '', '/?view=library');
+      } catch {}
+    }
+    if (prevView !== view) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    if (isHome && !mdCatalog.loadedOnce) {
+      syncCatalogControlsVisibility();
+      loadCatalogPage({ reset: true });
+    }
+    if (isLibrary) {
+      renderLibraryView();
+    }
+  } else {
+    ui.quickImportSheet?.classList.add('hidden');
+    if (prevView !== 'reader') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    updateScrollTrackHeight();
+  }
+
+  refreshContinueButtons();
+  syncMobileTabHighlight();
+}
+
+function syncUrlBarToChapter(chapterUrl) {
+  if (!chapterUrl || !/^https?:\/\//i.test(chapterUrl)) return;
+  try {
+    const nextUrl = new URL(window.location.href);
+    const hadChapter = nextUrl.searchParams.has('chapter');
+    nextUrl.searchParams.set('chapter', chapterUrl);
+    if (!hadChapter) {
+      window.history.pushState({ view: 'reader', chapter: chapterUrl }, '', nextUrl.toString());
+    } else {
+      window.history.replaceState({ view: 'reader', chapter: chapterUrl }, '', nextUrl.toString());
+    }
+  } catch {}
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {}
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function prewarmUpcomingSfx(fromIdx) {
+  const upcoming = state.timeline[fromIdx + 1];
+  if (upcoming?.sfx && upcoming.sfx !== 'none') {
+    audio.prewarmPanelSfx?.(upcoming.sfx);
+  }
+}
+
+function saveProgressAndPrefetch(idx) {
+  if (state.sourceUrl) {
+    try {
+      localStorage.setItem(`mm_prog_${state.sourceUrl}`, JSON.stringify({ idx, ts: Date.now() }));
+    } catch {}
+    recordChapterProgress({
+      chapterUrl: state.sourceUrl,
+      chapterTitle: state.chapterTitle,
+      panelIdx: idx,
+      totalPanels: Math.max(1, state.timeline.length),
+      silent: true,
+    });
+  }
+  if (!state.nextChapterPrefetched && state.navigation?.nextUrl && state.timeline.length > 5 && idx >= state.timeline.length * 0.8) {
+    state.nextChapterPrefetched = true;
+    fetch(`/api/extract?url=${encodeURIComponent(state.navigation.nextUrl)}`).catch(() => {});
+  }
+}
+
+function getStickyStageTop() {
+  return window.innerWidth <= 768 ? 8 : 12;
+}
+
+function updateScrollTrackHeight() {
+  if (!ui.scrollStageTrack || !ui.canvasShell) return;
+  if (state.readingMode !== 'scroll') {
+    ui.scrollStageTrack.style.height = '';
+    return;
+  }
+  const total = Math.max(1, state.timeline.length);
+  const stageH = ui.canvasShell.offsetHeight || Math.round(window.innerHeight * 0.72);
+  const scrollablePx = total * state.scroll.pxPerPanel;
+  ui.scrollStageTrack.style.height = `${Math.round(stageH + scrollablePx)}px`;
+}
+
+function scrollWindowToPanel(idx, smooth = false) {
+  if (state.readingMode !== 'scroll' || !ui.scrollStageTrack) return;
+  const rect = ui.scrollStageTrack.getBoundingClientRect();
+  const trackDocTop = rect.top + window.scrollY;
+  const targetY = Math.max(0, trackDocTop - getStickyStageTop() + idx * state.scroll.pxPerPanel);
+  window.scrollTo({ top: targetY, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+function readScrollTargetFromWindow() {
+  if (state.activeView !== 'reader' || state.readingMode !== 'scroll' || !ui.scrollStageTrack || !state.timeline.length) return;
+  const rect = ui.scrollStageTrack.getBoundingClientRect();
+  const stickyTop = getStickyStageTop();
+  const scrolledIntoTrack = stickyTop - rect.top;
+  const maxIdx = Math.max(0, state.timeline.length - 1);
+  const maxPos = maxIdx + 0.99;
+  const rawPos = scrolledIntoTrack / state.scroll.pxPerPanel;
+  state.scroll.targetPos = Math.max(0, Math.min(maxPos, rawPos));
+
+  if (ui.scrollModeHint && scrolledIntoTrack > 55) {
+    ui.scrollModeHint.classList.add('hidden');
+  }
+
+  if (!state.sessionStarted && scrolledIntoTrack > 45 && state.timeline.length > 0) {
+    state.sessionStarted = true;
+    ui.startOverlay.classList.add('hidden');
+    const curPanel = getCurrentPanel();
+    audio.startSoundscape(curPanel?.ambience || 'silence');
+    prewarmUpcomingSfx(state.currentIdx);
+  }
+}
+
+let toastTimer = null;
+function showToast(msg, isError = false) {
+  ui.toast.textContent = msg;
+  ui.toast.classList.toggle('error', isError);
+  ui.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ui.toast.classList.remove('show'), 3600);
+}
+
+function setLoading(visible, text = '') {
+  ui.loadingBadge.classList.toggle('hidden', !visible);
+  if (text) ui.loadingBadgeText.textContent = text;
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('تعذر تحميل الصورة'));
+    img.src = src;
+  });
+}
+
+function getVisiblePages() {
+  return state.pages.filter((p) => !(state.hideCreditPages && p.isCreditPage));
+}
+
+function getDisplayPageInfo(pageIndex) {
+  const visible = getVisiblePages();
+  const pos = visible.findIndex((p) => p.index === pageIndex);
+  return {
+    displayPageNum: pos >= 0 ? pos + 1 : pageIndex + 1,
+    displayTotalPages: Math.max(1, visible.length),
+  };
+}
+
+function rebuildTimeline(keepPanelId = null) {
+  const flat = [];
+  for (const page of getVisiblePages()) {
+    if (!page.panels?.length) continue;
+    for (const panel of page.panels) {
+      flat.push(panel);
+    }
+  }
+  state.timeline = flat;
+
+  if (keepPanelId) {
+    const found = flat.findIndex((p) => p.id === keepPanelId);
+    state.currentIdx = found >= 0 ? found : Math.min(state.currentIdx, Math.max(0, flat.length - 1));
+  } else {
+    state.currentIdx = Math.min(state.currentIdx, Math.max(0, flat.length - 1));
+  }
+
+  ui.timelineSlider.max = String(Math.max(0, flat.length - 1));
+  ui.timelineSlider.value = String(state.currentIdx);
+  if (ui.fsTimelineSlider) {
+    ui.fsTimelineSlider.max = String(Math.max(0, flat.length - 1));
+    ui.fsTimelineSlider.value = String(state.currentIdx);
+  }
+  updateScrollTrackHeight();
+  updateCreditToggleBadge();
+  updateDirectorBadge();
+  updateDetectedSummary();
+  updateTransportButtons();
+}
+
+function updateCreditToggleBadge() {
+  const creditCount = state.pages.filter((p) => p.isCreditPage).length;
+  if (creditCount > 0) {
+    ui.toggleCreditsBtn.style.display = 'inline-flex';
+    ui.toggleCreditsBtn.textContent = state.hideCreditPages
+      ? `تم تخطي ${creditCount} صفحات فريق ترجمة (إظهار)`
+      : `إخفاء ${creditCount} صفحات فريق ترجمة`;
+  } else {
+    ui.toggleCreditsBtn.style.display = 'none';
+  }
+}
+
+function updateDirectorBadge() {
+  const directedPanels = state.timeline.filter((p) => p.directed).length;
+  const smartPanels = state.timeline.filter((p) => p.smartVision).length;
+  if (directedPanels > 0) {
+    ui.directorModeBadge.className = 'badge badge-synced';
+    ui.directorModeBadge.textContent = '🎬 إخراج سينمائي مطابق للأحداث';
+  } else if (smartPanels > 0) {
+    ui.directorModeBadge.className = 'badge badge-synced';
+    ui.directorModeBadge.textContent = '⚡ إخراج بصري تلقائي (بدون API)';
+  } else if (state.timeline.length > 0) {
+    ui.directorModeBadge.className = 'badge badge-neutral';
+    ui.directorModeBadge.textContent = '📖 جاهز للقراءة';
+  } else {
+    ui.directorModeBadge.className = 'badge';
+    ui.directorModeBadge.textContent = 'بانتظار التحميل';
+  }
+}
+
+function renderChapterNavigation() {
+  const nav = state.navigation;
+  const chapters = nav?.chapters || [];
+  const hasAnyNav = Boolean(nav?.prevUrl || nav?.nextUrl || chapters.length > 1);
+
+  ui.chapterNavGroup.style.display = hasAnyNav ? 'inline-flex' : 'none';
+  if (!hasAnyNav) return;
+
+  ui.prevChapterBtn.disabled = !nav.prevUrl;
+  ui.prevChapterBtn.title = nav.prevTitle || 'الفصل السابق';
+  if (ui.fsPrevChapterBtn) {
+    ui.fsPrevChapterBtn.disabled = !nav.prevUrl;
+    ui.fsPrevChapterBtn.title = nav.prevTitle || 'الفصل السابق';
+  }
+  if (ui.classicPrevChBtn) ui.classicPrevChBtn.disabled = !nav.prevUrl;
+
+  ui.nextChapterBtn.disabled = !nav.nextUrl;
+  ui.nextChapterBtn.title = nav.nextTitle || 'الفصل التالي';
+  if (ui.fsNextChapterBtn) {
+    ui.fsNextChapterBtn.disabled = !nav.nextUrl;
+    ui.fsNextChapterBtn.title = nav.nextTitle || 'الفصل التالي';
+  }
+  if (ui.classicNextChBtn) ui.classicNextChBtn.disabled = !nav.nextUrl;
+
+  ui.chapterPickerSelect.innerHTML = '';
+  if (chapters.length > 0) {
+    ui.chapterPickerSelect.style.display = 'inline-block';
+    for (const ch of chapters) {
+      const opt = document.createElement('option');
+      opt.value = ch.url;
+      opt.textContent = ch.title || `الفصل ${ch.num}`;
+      if (ch.url === state.sourceUrl) opt.selected = true;
+      ui.chapterPickerSelect.appendChild(opt);
+    }
+  } else {
+    ui.chapterPickerSelect.style.display = 'none';
+  }
+}
+
+function hideChapterEndOverlay() {
+  if (state.endCountdownTimer) {
+    clearInterval(state.endCountdownTimer);
+    state.endCountdownTimer = null;
+  }
+  ui.chapterEndOverlay.classList.add('hidden');
+}
+
+function showChapterEndOverlay() {
+  hideChapterEndOverlay();
+  state.isAutoPlaying = false;
+  updateTransportButtons();
+
+  ui.endOverlayTitle.textContent = `انتهى: ${state.chapterTitle || 'الفصل'}`;
+  const hasNext = Boolean(state.navigation?.nextUrl);
+
+  ui.endGoNextBtn.style.display = hasNext ? 'inline-flex' : 'none';
+  ui.endOverlayNextName.textContent = hasNext
+    ? `الفصل التالي: ${state.navigation.nextTitle || 'التالي'}`
+    : 'وصلت إلى آخر فصل متاح حالياً 🎉';
+
+  ui.chapterEndOverlay.classList.remove('hidden');
+
+  if (hasNext && state.autoNextChapter) {
+    const totalMs = 4200;
+    const startTs = performance.now();
+    ui.endCountdownWrap.style.display = 'block';
+    ui.endCancelAutoBtn.style.display = 'inline-flex';
+    ui.endCountdownFill.style.width = '100%';
+
+    state.endCountdownTimer = setInterval(() => {
+      const elapsed = performance.now() - startTs;
+      const rem = Math.max(0, totalMs - elapsed);
+      const sec = Math.ceil(rem / 1000);
+      ui.endCountdownFill.style.width = `${Math.max(0, (rem / totalMs) * 100)}%`;
+      ui.endCountdownText.textContent = `الانتقال تلقائياً خلال ${sec} ثوانٍ...`;
+
+      if (rem <= 0) {
+        hideChapterEndOverlay();
+        navigateToChapter(state.navigation.nextUrl, true);
+      }
+    }, 80);
+  } else {
+    ui.endCountdownWrap.style.display = 'none';
+    ui.endCancelAutoBtn.style.display = 'none';
+    ui.endCountdownText.textContent = hasNext ? 'اضغط للانتقال إلى الفصل التالي متى شئت' : '';
+  }
+}
+
+function navigateToChapter(url, keepSessionActive = true) {
+  if (!url) return;
+  hideChapterEndOverlay();
+  ui.chapterUrlInput.value = url;
+  loadChapterFromUrl(url, { continueSession: keepSessionActive });
+}
+
+function updateDetectedSummary() {
+  const visible = getVisiblePages();
+  const analyzed = visible.filter((p) => p.analyzed).length;
+  ui.detectedSummary.textContent = `${analyzed}/${visible.length} صفحة مانغا • ${state.timeline.length} مشهد`;
+}
+
+function updateTransportButtons() {
+  const hasItems = state.timeline.length > 0;
+  ui.playPauseBtn.disabled = !hasItems;
+  ui.prevPanelBtn.disabled = !hasItems || state.currentIdx <= 0;
+  ui.nextPanelBtn.disabled = !hasItems || state.currentIdx >= state.timeline.length - 1;
+  ui.prevPageBtn.disabled = !hasItems;
+  ui.nextPageBtn.disabled = !hasItems;
+  ui.exportVideoBtn.disabled = !hasItems;
+
+  ui.playPauseBtn.textContent = state.isAutoPlaying ? '⏸ إيقاف التلقائي' : '▶ تشغيل تلقائي';
+  ui.modeInteractiveBtn.classList.toggle('active', state.readingMode === 'interactive');
+  ui.modeScrollBtn.classList.toggle('active', state.readingMode === 'scroll');
+  ui.modeAutoBtn.classList.toggle('active', state.readingMode === 'auto');
+  ui.modeClassicBtn.classList.toggle('active', state.readingMode === 'classic');
+
+  if (ui.fsPlayPauseBtn) {
+    ui.fsPlayPauseBtn.disabled = !hasItems;
+    ui.fsPlayPauseBtn.textContent = state.isAutoPlaying ? '⏸ إيقاف' : '▶ تشغيل';
+    ui.fsPrevPanelBtn.disabled = !hasItems || state.currentIdx <= 0;
+    ui.fsNextPanelBtn.disabled = !hasItems || state.currentIdx >= state.timeline.length - 1;
+    ui.fsSpeedBtn.textContent = `${state.speed}x`;
+    ui.fsMuteBtn.textContent = audio.muted ? '🔇' : '🔊';
+  }
+}
+
+function getCurrentPanel() {
+  return state.timeline[state.currentIdx] || null;
+}
+
+function getCurrentPage() {
+  const panel = getCurrentPanel();
+  return panel ? state.pages[panel.pageIndex] || null : null;
+}
+
+function startReaderSession(autoMode = false) {
+  if (!state.timeline.length) return;
+  state.sessionStarted = true;
+  ui.startOverlay.classList.add('hidden');
+
+  const panel = getCurrentPanel();
+  const panelX = panel ? (panel.focal?.x ?? panel.rect.x + panel.rect.w * 0.5) : 0.5;
+  audio.startSoundscape(panel?.ambience || 'silence');
+  if (panel?.sfx && panel.sfx !== 'none') {
+    audio.playSfx(panel.sfx, { panelX });
+  }
+  prewarmUpcomingSfx(state.currentIdx);
+
+  if (autoMode) {
+    setReadingMode('auto');
+    state.isAutoPlaying = true;
+  } else {
+    state.isAutoPlaying = state.readingMode === 'auto';
+  }
+  updateTransportButtons();
+}
+
+function renderClassicReader() {
+  const pages = getVisiblePages();
+  const total = pages.length;
+  const container = ui.classicPagesContainer;
+  if (state.classic.observer) {
+    state.classic.observer.disconnect();
+    state.classic.observer = null;
+  }
+
+  const isSingle = state.classic.layout === 'single';
+  ui.classicLayoutStripBtn.classList.toggle('active', !isSingle);
+  ui.classicLayoutSingleBtn.classList.toggle('active', isSingle);
+  ui.classicSingleNav.classList.toggle('hidden', !isSingle || total === 0);
+  ui.classicFloatingPill.classList.toggle('hidden', isSingle || total === 0 || state.readingMode !== 'classic');
+
+  container.className = `classic-pages ${isSingle ? 'layout-single' : 'layout-strip'} fit-${state.classic.fit}${state.classic.gap && !isSingle ? ' with-gap' : ''}`;
+  container.innerHTML = '';
+
+  if (!total) {
+    ui.classicPageBadge.textContent = 'جارٍ التحميل…';
+    container.innerHTML = '<div style="padding:48px 16px; color:var(--text-3);">جارٍ تحميل صفحات الفصل…</div>';
+    return;
+  }
+
+  state.classic.currentPagePos = Math.max(0, Math.min(total - 1, state.classic.currentPagePos));
+  ui.classicPageSlider.max = String(Math.max(0, total - 1));
+  ui.classicPageSlider.value = String(state.classic.currentPagePos);
+  updateClassicPageIndicators(state.classic.currentPagePos, total);
+
+  if (isSingle) {
+    const p = pages[state.classic.currentPagePos];
+    const wrap = document.createElement('div');
+    wrap.className = 'classic-page-wrap';
+    const img = document.createElement('img');
+    img.className = 'classic-page-img';
+    img.src = p.src;
+    img.alt = `صفحة ${state.classic.currentPagePos + 1}`;
+    img.decoding = 'async';
+    wrap.appendChild(img);
+    container.appendChild(wrap);
+    ui.classicPrevPageBtn.disabled = state.classic.currentPagePos <= 0;
+    ui.classicNextPageBtn.disabled = state.classic.currentPagePos >= total - 1;
+    // Preload next page cleanly for instant flip!
+    if (pages[state.classic.currentPagePos + 1]) {
+      const pre = new Image();
+      pre.src = pages[state.classic.currentPagePos + 1].src;
+    }
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  pages.forEach((p, idx) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'classic-page-wrap';
+    wrap.dataset.pos = String(idx);
+    const img = document.createElement('img');
+    img.className = 'classic-page-img';
+    img.src = p.src;
+    img.alt = `صفحة ${idx + 1}`;
+    img.loading = idx < 3 ? 'eager' : 'lazy';
+    img.decoding = 'async';
+    wrap.appendChild(img);
+    frag.appendChild(wrap);
+  });
+  container.appendChild(frag);
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    state.classic.observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            const pos = Number(entry.target.dataset.pos || 0);
+            state.classic.currentPagePos = pos;
+            updateClassicPageIndicators(pos, total);
+          }
+        }
+      },
+      { rootMargin: '-35% 0px -35% 0px', threshold: 0.01 }
+    );
+    container.querySelectorAll('.classic-page-wrap').forEach((el) => state.classic.observer.observe(el));
+  }
+}
+
+function updateClassicPageIndicators(pos, total) {
+  const txt = `صفحة ${pos + 1} / ${total}`;
+  ui.classicPageBadge.textContent = txt;
+  ui.classicFloatingPill.textContent = `${pos + 1} / ${total}`;
+  ui.classicPageSlider.value = String(pos);
+  if (state.sourceUrl && total > 0) {
+    recordChapterProgress({
+      chapterUrl: state.sourceUrl,
+      chapterTitle: state.chapterTitle,
+      panelIdx: pos,
+      totalPanels: total,
+      silent: true,
+    });
+  }
+}
+
+function stepClassicSinglePage(delta) {
+  const pages = getVisiblePages();
+  if (!pages.length) return;
+  const nextPos = state.classic.currentPagePos + delta;
+  if (nextPos < 0) return;
+  if (nextPos >= pages.length) {
+    if (state.navigation?.nextUrl) {
+      navigateToChapter(state.navigation.nextUrl, false);
+    } else {
+      showToast('وصلت إلى آخر صفحة في الفصل');
+    }
+    return;
+  }
+  state.classic.currentPagePos = nextPos;
+  if (audio.pageTurnEnabled && !audio.muted) {
+    audio.playSfx('pageTurn');
+  }
+  audio.triggerHaptic?.('page');
+  renderClassicReader();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function setReadingMode(mode) {
+  const prevMode = state.readingMode;
+  const nextMode =
+    mode === 'auto' ? 'auto' : mode === 'scroll' ? 'scroll' : mode === 'classic' ? 'classic' : 'interactive';
+  state.readingMode = nextMode;
+
+  const isScroll = nextMode === 'scroll';
+  const isClassic = nextMode === 'classic';
+  document.body.classList.toggle('scroll-mode', isScroll);
+  ui.scrollStageTrack?.classList.toggle('scroll-active', isScroll);
+
+  // Toggle Cinema Stage vs Classic Manga Reader cleanly!
+  ui.classicReaderStage.classList.toggle('hidden', !isClassic);
+  ui.scrollStageTrack.classList.toggle('hidden', isClassic);
+  document.querySelector('.transport-bar')?.classList.toggle('hidden', isClassic);
+  document.querySelector('.filmstrip-card')?.classList.toggle('hidden', isClassic);
+  ui.viewModeSelect.style.display = isClassic ? 'none' : '';
+  ui.bubbleZoomBtn.style.display = isClassic ? 'none' : '';
+  ui.fullscreenBtn.style.display = isClassic ? 'none' : '';
+
+  if (isClassic) {
+    state.isAutoPlaying = false;
+    if (state.isFullscreen) toggleCinemaFullscreen();
+    // Sync classic reader to exact page currently open in Cinema mode
+    const curPanel = getCurrentPanel();
+    const visible = getVisiblePages();
+    if (curPanel && visible.length) {
+      const pos = visible.findIndex((p) => p.index === curPanel.pageIndex);
+      if (pos >= 0) state.classic.currentPagePos = pos;
+    }
+    renderClassicReader();
+    updateTransportButtons();
+    return;
+  }
+
+  ui.classicFloatingPill.classList.add('hidden');
+  if (prevMode === 'classic') {
+    // Sync cinema mode back to exact page the reader reached in Classic mode!
+    const visible = getVisiblePages();
+    const pageObj = visible[state.classic.currentPagePos];
+    if (pageObj) {
+      const tlIdx = state.timeline.findIndex((p) => p.pageIndex === pageObj.index);
+      if (tlIdx >= 0) goToTimelineIndex(tlIdx, { triggerAudio: false, capturePrev: false });
+    }
+  }
+
+  if (nextMode === 'auto') {
+    if (state.sessionStarted) state.isAutoPlaying = true;
+  } else {
+    state.isAutoPlaying = false;
+  }
+
+  if (isScroll) {
+    renderer.prevCam = null;
+    const curPanel = getCurrentPanel();
+    if (curPanel) renderer.lastPageIndex = curPanel.pageIndex;
+    state.scroll.targetPos = state.currentIdx;
+    state.scroll.smoothPos = state.currentIdx;
+    state.scroll.velocity = 0;
+    state.scroll.lastIdx = state.currentIdx;
+    state.scroll.endShown = false;
+    updateScrollTrackHeight();
+    if (ui.scrollModeHint) ui.scrollModeHint.classList.remove('hidden');
+    if (prevMode !== 'scroll') {
+      requestAnimationFrame(() => {
+        updateScrollTrackHeight();
+        scrollWindowToPanel(state.currentIdx, false);
+      });
+    }
+  } else {
+    updateScrollTrackHeight();
+    if (ui.scrollModeHint) ui.scrollModeHint.classList.add('hidden');
+    if (prevMode === 'scroll') {
+      hideChapterEndOverlay();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      state.panelElapsed = 0;
+    }
+  }
+
+  updateTransportButtons();
+}
+
+function goToTimelineIndex(idx, { triggerAudio = true, capturePrev = true } = {}) {
+  if (!state.timeline.length) return;
+  const clamped = Math.max(0, Math.min(state.timeline.length - 1, idx));
+
+  const prevPanel = getCurrentPanel();
+  const prevPage = prevPanel ? state.pages[prevPanel.pageIndex] : null;
+  if (capturePrev && prevPanel && prevPage?.img && state.readingMode !== 'scroll') {
+    const prevDur = Math.max(0.6, prevPanel.duration / state.speed);
+    renderer.captureCameraSnapshot(prevPage.img, prevPanel, Math.min(1, state.panelElapsed / prevDur), state.panelElapsed);
+  }
+
+  const prevPageIdx = prevPanel ? prevPanel.pageIndex : -1;
+  state.currentIdx = clamped;
+  state.panelElapsed = 0;
+  state.bubbleZoomIdx = -1;
+  renderer.setBubbleZoomIndex(-1);
+
+  if (state.readingMode === 'scroll') {
+    state.scroll.targetPos = clamped;
+    state.scroll.smoothPos = clamped;
+    state.scroll.velocity = 0;
+    state.scroll.lastIdx = clamped;
+    state.scroll.endShown = false;
+    renderer.prevCam = null;
+    scrollWindowToPanel(clamped, false);
+  }
+
+  const nextPanel = getCurrentPanel();
+  if (!nextPanel) return;
+
+  saveProgressAndPrefetch(clamped);
+
+  if (triggerAudio && state.sessionStarted) {
+    const panelX = nextPanel.focal?.x ?? (nextPanel.rect.x + nextPanel.rect.w * 0.5);
+    const isPageChange = prevPageIdx !== -1 && prevPageIdx !== nextPanel.pageIndex;
+    audio.transitionToPanel({
+      ambience: nextPanel.ambience || 'silence',
+      sfx: nextPanel.sfx || 'none',
+      panelX,
+      pageTurn: isPageChange,
+      haptic: nextPanel.haptic || 'none',
+      directed: Boolean(nextPanel.directed),
+    });
+  }
+
+  prewarmUpcomingSfx(clamped);
+  syncUiToCurrentPanel();
+}
+
+function cycleBubbleZoom() {
+  const panel = getCurrentPanel();
+  const bubbles = panel?.bubbles || [];
+  if (!bubbles.length) {
+    showToast('لا توجد فقاعات حوار صغيرة مكتشفة في هذا المشهد');
+    return;
+  }
+  state.bubbleZoomIdx++;
+  if (state.bubbleZoomIdx >= bubbles.length) {
+    state.bubbleZoomIdx = -1;
+  }
+  renderer.setBubbleZoomIndex(state.bubbleZoomIdx);
+}
+
+function syncUiToCurrentPanel() {
+  const panel = getCurrentPanel();
+  ui.timelineSlider.value = String(state.currentIdx);
+  ui.timelineCounter.textContent = state.timeline.length
+    ? `${state.currentIdx + 1} / ${state.timeline.length}`
+    : '0 / 0';
+
+  if (!panel) {
+    ui.pageCounter.textContent = 'صفحة 0/0';
+    return;
+  }
+
+  const { displayPageNum, displayTotalPages } = getDisplayPageInfo(panel.pageIndex);
+  ui.pageCounter.textContent = `صفحة ${displayPageNum}/${displayTotalPages}`;
+  ui.activePanelBadge.textContent = `ص${displayPageNum} • مشهد ${panel.panelIndex + 1}`;
+  if (ui.fsTimelineSlider) {
+    ui.fsChapterTitle.textContent = state.chapterTitle || 'مانغا موشن';
+    ui.fsProgressMeta.textContent = `صفحة ${displayPageNum}/${displayTotalPages} • مشهد ${state.currentIdx + 1}/${state.timeline.length}`;
+    ui.fsTimeCounter.textContent = `${state.currentIdx + 1} / ${state.timeline.length}`;
+    ui.fsPageCounter.textContent = `ص ${displayPageNum}/${displayTotalPages}`;
+    ui.fsTimelineSlider.max = String(Math.max(0, state.timeline.length - 1));
+    ui.fsTimelineSlider.value = String(state.currentIdx);
+  }
+
+  // Sync studio drawer fields
+  ui.panelEventInput.value = panel.eventLabel || '';
+  ui.panelAmbienceSelect.value = panel.ambience || 'silence';
+  ui.panelSfxSelect.value = panel.sfx || 'none';
+  ui.panelAtmoSelect.value = panel.atmosphere || 'none';
+  ui.panelCameraSelect.value = panel.cameraMove || 'steady';
+  ui.panelEntranceSelect.value = panel.entrance || 'popOut';
+  ui.panelDurationInput.value = String(panel.duration || 4.0);
+  ui.panelDurationLabel.textContent = `${Number(panel.duration || 4.0).toFixed(1)}s`;
+  ui.panelShakeCheck.checked = Boolean(panel.shake);
+  ui.panelCaptionInput.value = panel.caption || '';
+
+  // Highlight active page thumb
+  const thumbs = ui.pagesStrip.querySelectorAll('.page-thumb');
+  thumbs.forEach((el) => {
+    const pIdx = Number(el.dataset.pageIndex);
+    el.classList.toggle('active', pIdx === panel.pageIndex);
+  });
+  const activeThumb = ui.pagesStrip.querySelector(`.page-thumb[data-page-index="${panel.pageIndex}"]`);
+  if (activeThumb && state.readingMode !== 'scroll') {
+    activeThumb.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+  }
+
+  renderPanelChipsForPage(panel.pageIndex, panel.id);
+  updateTransportButtons();
+}
+
+function renderPagesStrip() {
+  ui.pagesStrip.innerHTML = '';
+  const pagesToShow = getVisiblePages();
+  pagesToShow.forEach((p, displayIdx) => {
+    const div = document.createElement('div');
+    div.className = `page-thumb ${p.isCreditPage ? 'credit-page' : ''}`;
+    div.dataset.pageIndex = String(p.index);
+    div.innerHTML = `
+      <img src="${p.src}" alt="صفحة ${displayIdx + 1}" loading="lazy" />
+      <div class="page-thumb-label">${p.isCreditPage ? 'فريق' : `ص ${displayIdx + 1}`}</div>
+    `;
+    div.addEventListener('click', () => jumpToPage(p.index));
+    ui.pagesStrip.appendChild(div);
+  });
+}
+
+function renderPanelChipsForPage(pageIndex, activePanelId) {
+  const page = state.pages[pageIndex];
+  ui.panelsChips.innerHTML = '';
+  if (!page || !page.panels?.length) return;
+
+  page.panels.forEach((panel, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `panel-chip ${panel.id === activePanelId ? 'active' : ''}`;
+    const envMeta = AMBIENCE_META[panel.ambience] || AMBIENCE_META.silence;
+    const label = panel.eventLabel ? panel.eventLabel.slice(0, 26) : `مشهد ${i + 1}`;
+    const sfxTag = panel.sfx && panel.sfx !== 'none' ? ' 🔊' : '';
+    btn.textContent = `${envMeta.icon} ${i + 1}. ${label}${sfxTag}`;
+    btn.addEventListener('click', () => {
+      const globalIdx = state.timeline.findIndex((p) => p.id === panel.id);
+      if (globalIdx >= 0) {
+        if (!state.sessionStarted) startReaderSession(false);
+        goToTimelineIndex(globalIdx);
+      }
+    });
+    ui.panelsChips.appendChild(btn);
+  });
+}
+
+function jumpToPage(pageIndex) {
+  const idx = state.timeline.findIndex((p) => p.pageIndex === pageIndex);
+  if (idx >= 0) {
+    if (!state.sessionStarted) startReaderSession(false);
+    goToTimelineIndex(idx);
+  } else {
+    showToast('هذه الصفحة قيد التحليل...');
+  }
+}
+
+function stepPage(delta) {
+  const cur = getCurrentPanel();
+  if (!cur) return;
+  const visible = getVisiblePages();
+  const pos = visible.findIndex((p) => p.index === cur.pageIndex);
+  const nextPos = Math.max(0, Math.min(visible.length - 1, pos + delta));
+  if (visible[nextPos]) jumpToPage(visible[nextPos].index);
+}
+
+async function analyzePagesProgressively(token, continueSession = false) {
+  const readingOrder = ui.readingOrderSelect.value;
+  const scriptPages = state.storyScript?.pages || {};
+
+  const orderedIndices = [
+    ...state.pages.filter((p) => !p.serverLikelyCredit && !scriptPages[String(p.index)]?.isCreditPage).map((p) => p.index),
+    ...state.pages.filter((p) => p.serverLikelyCredit || scriptPages[String(p.index)]?.isCreditPage).map((p) => p.index),
+  ];
+
+  let firstReadyShown = false;
+
+  for (let step = 0; step < orderedIndices.length; step++) {
+    if (token !== state.loadToken) return;
+    const i = orderedIndices[step];
+    const page = state.pages[i];
+    setLoading(true, `جارٍ تحضير الصفحة ${step + 1} من ${orderedIndices.length}...`);
+
+    try {
+      if (!page.img) {
+        page.img = await loadImage(page.src);
+      }
+      if (token !== state.loadToken) return;
+
+      const scriptPage = scriptPages[String(i)] || null;
+      const detected = detectPanelsForImage(page.img, {
+        readingOrder,
+        pageIndex: i,
+        scriptPage,
+        serverLikelyCredit: page.serverLikelyCredit,
+      });
+
+      page.panels = detected.panels;
+      page.isCreditPage = detected.isCreditPage;
+      page.pageSummary = detected.pageSummary || '';
+      page.analyzed = true;
+
+      // Apply Zero-API Smart Vision Director incrementally so Page 1 immediately has non-random cinema cues!
+      if (!state.storyScript) {
+        applySmartVisionDirectorToChapter(state.pages, {
+          seriesGenre: state.seriesGenre,
+          chapterTitle: state.chapterTitle,
+        });
+      }
+
+      const currentId = getCurrentPanel()?.id || null;
+      rebuildTimeline(currentId);
+      renderPagesStrip();
+
+      if (!firstReadyShown && !page.isCreditPage && page.panels.length > 0) {
+        firstReadyShown = true;
+        const firstP = state.timeline[0];
+        if (firstP?.sfx && firstP.sfx !== 'none') {
+          audio.prewarmPanelSfx?.(firstP.sfx);
+        }
+        goToTimelineIndex(0, { triggerAudio: continueSession, capturePrev: false });
+        if (continueSession) {
+          startReaderSession(state.readingMode === 'auto');
+        }
+      } else {
+        syncUiToCurrentPanel();
+      }
+    } catch (err) {
+      console.warn(`Failed page ${i + 1}:`, err);
+    }
+
+    await new Promise((r) => setTimeout(r, 15));
+  }
+
+  if (token === state.loadToken) {
+    state.chapterAnalysisDone = true;
+    setLoading(false);
+    if (!state.storyScript) {
+      applySmartVisionDirectorToChapter(state.pages, {
+        seriesGenre: state.seriesGenre,
+        chapterTitle: state.chapterTitle,
+      });
+      rebuildTimeline(getCurrentPanel()?.id || null);
+    } else {
+      updateScrollTrackHeight();
+    }
+    renderPagesStrip();
+    syncUiToCurrentPanel();
+
+    // If the site owner configured an invisible server-side AI key in .env, silently enrich & cache!
+    if (!state.storyScript && state.hasServerAi) {
+      runSilentServerAiEnrichment(token);
+    }
+
+    const skipped = state.pages.filter((p) => p.isCreditPage).length;
+    const msg = state.storyScript
+      ? `الفصل جاهز بإخراج سينمائي مطابق للأحداث (${state.timeline.length} مشهد${skipped ? `، وتخطي ${skipped} صفحات فريق` : ''})`
+      : `الفصل جاهز بالإخراج البصري التلقائي (${state.timeline.length} مشهد بدون أي إعدادات!)`;
+    showToast(msg);
+  }
+}
+
+async function runSilentServerAiEnrichment(token) {
+  const targets = getVisiblePages();
+  let prevSummary = 'بداية الفصل';
+  let lastEnv = 'silence';
+  for (const page of targets) {
+    if (token !== state.loadToken) return;
+    try {
+      const out = await aiDirectOnePage(page, prevSummary, lastEnv, true);
+      prevSummary = out.summary;
+      lastEnv = out.lastEnv;
+      rebuildTimeline(getCurrentPanel()?.id || null);
+      syncUiToCurrentPanel();
+    } catch {
+      return; // Fall back silently to Smart Vision Director
+    }
+  }
+  if (token === state.loadToken) {
+    await saveCurrentChapterScript(true);
+  }
+}
+
+async function loadChapterFromUrl(url, { continueSession = false, seriesChapters = undefined, seriesItem = undefined } = {}) {
+  if (seriesChapters !== undefined) {
+    state.activeSeriesChapters = Array.isArray(seriesChapters) && seriesChapters.length > 1 ? seriesChapters : null;
+  }
+  if (seriesItem !== undefined) {
+    state.activeSeriesItem = seriesItem;
+  } else if (seriesChapters === null) {
+    state.activeSeriesItem = null;
+  }
+  setActiveView('reader', { pushHistory: false });
+  const token = ++state.loadToken;
+  hideChapterEndOverlay();
+  if (!continueSession) {
+    state.sessionStarted = false;
+    state.isAutoPlaying = false;
+    audio.stopSoundscape();
+    ui.startOverlay.classList.remove('hidden');
+  } else {
+    state.isAutoPlaying = false;
+    audio.fadeOutInterruptibleSfx(0.18);
+    ui.startOverlay.classList.add('hidden');
+  }
+
+  ui.loadChapterBtn.disabled = true;
+  setLoading(true, 'جارٍ استخراج صفحات الفصل...');
+
+  try {
+    const res = await fetch(`/api/extract?url=${encodeURIComponent(url)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'فشل استخراج الفصل');
+    if (token !== state.loadToken) return;
+
+    state.storyScript = data.storyScript || null;
+    state.seriesGenre = data.seriesGenre || 'action';
+    state.hasServerAi = Boolean(data.hasServerAi);
+    state.navigation = data.navigation || null;
+    // If reading from a cross-source merged chapter list, stitch Prev/Next/Picker seamlessly across ALL sites!
+    if (Array.isArray(state.activeSeriesChapters) && state.activeSeriesChapters.length > 1) {
+      const normUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
+      const targetNorm = normUrl(data.sourceUrl || url);
+      const mIdx = state.activeSeriesChapters.findIndex((c) => normUrl(c.url) === targetNorm);
+      if (mIdx >= 0) {
+        const list = state.activeSeriesChapters;
+        state.navigation = {
+          prevUrl: mIdx > 0 ? list[mIdx - 1].url : null,
+          prevTitle: mIdx > 0 ? list[mIdx - 1].title : null,
+          nextUrl: mIdx < list.length - 1 ? list[mIdx + 1].url : null,
+          nextTitle: mIdx < list.length - 1 ? list[mIdx + 1].title : null,
+          chapters: list.map((c) => ({
+            url: c.url,
+            title: c.group ? `${c.title} (${c.group})` : c.title,
+            num: c.num,
+          })),
+        };
+      } else {
+        state.activeSeriesChapters = null;
+      }
+    }
+    state.nextChapterPrefetched = false;
+    state.chapterAnalysisDone = false;
+    state.chapterTitle = state.storyScript?.title || data.title || 'فصل مانغا';
+    state.sourceUrl = data.sourceUrl || url;
+    ui.chapterTitle.textContent = state.chapterTitle;
+    ui.chapterUrlInput.value = state.sourceUrl;
+    syncUrlBarToChapter(state.sourceUrl);
+    saveLastChapter(state.sourceUrl, state.chapterTitle);
+    recordChapterProgress({
+      chapterUrl: state.sourceUrl,
+      chapterTitle: state.chapterTitle,
+      panelIdx: 0,
+      totalPanels: Math.max(1, data.pages?.length || 1),
+      silent: false,
+    });
+
+    renderChapterNavigation();
+
+    state.pages = data.pages.map((p, idx) => ({
+      index: idx,
+      src: p.proxyUrl,
+      remoteUrl: p.url,
+      img: null,
+      analyzed: false,
+      serverLikelyCredit: Boolean(p.likelyCredit),
+      isCreditPage: Boolean(p.likelyCredit || state.storyScript?.pages?.[String(idx)]?.isCreditPage),
+      pageSummary: '',
+      panels: [],
+    }));
+    state.timeline = [];
+    state.currentIdx = 0;
+    state.panelElapsed = 0;
+    state.scroll.targetPos = 0;
+    state.scroll.smoothPos = 0;
+    state.scroll.velocity = 0;
+    state.scroll.lastIdx = 0;
+    state.scroll.endShown = false;
+    renderer.prevCam = null;
+    renderer.lastPageIndex = -1;
+    renderer.resetAtmospheres?.();
+    updateScrollTrackHeight();
+
+    renderPagesStrip();
+    updateDirectorBadge();
+    if (state.readingMode === 'classic') {
+      state.classic.currentPagePos = 0;
+      renderClassicReader();
+    }
+    analyzePagesProgressively(token, continueSession);
+  } catch (err) {
+    setLoading(false);
+    showToast(err.message || 'حدث خطأ أثناء تحميل الرابط', true);
+  } finally {
+    ui.loadChapterBtn.disabled = false;
+  }
+}
+
+async function loadLocalFiles(fileList) {
+  const files = Array.from(fileList)
+    .filter((f) => f.type.startsWith('image/'))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+  if (!files.length) {
+    showToast('يرجى اختيار ملفات صور (JPG / PNG / WebP)', true);
+    return;
+  }
+
+  const token = ++state.loadToken;
+  setActiveView('reader', { pushHistory: false });
+  state.sessionStarted = false;
+  state.isAutoPlaying = false;
+  audio.stopSoundscape();
+  ui.startOverlay.classList.remove('hidden');
+  state.storyScript = null;
+  state.navigation = null;
+  renderChapterNavigation();
+  hideChapterEndOverlay();
+  state.sourceUrl = `local://${files[0].name}_${files.length}`;
+  state.chapterTitle = `فصل محلي (${files.length} صفحة)`;
+  ui.chapterTitle.textContent = state.chapterTitle;
+
+  state.pages = files.map((file, idx) => ({
+    index: idx,
+    src: URL.createObjectURL(file),
+    img: null,
+    analyzed: false,
+    serverLikelyCredit: false,
+    isCreditPage: false,
+    pageSummary: '',
+    panels: [],
+  }));
+  state.timeline = [];
+  state.currentIdx = 0;
+  state.panelElapsed = 0;
+  state.chapterAnalysisDone = false;
+  state.scroll.targetPos = 0;
+  state.scroll.smoothPos = 0;
+  state.scroll.velocity = 0;
+  state.scroll.lastIdx = 0;
+  state.scroll.endShown = false;
+  renderer.prevCam = null;
+  renderer.lastPageIndex = -1;
+  updateScrollTrackHeight();
+
+  renderPagesStrip();
+  analyzePagesProgressively(token);
+}
+
+function buildCurrentScriptPayload() {
+  const pagesObj = {};
+  for (const page of state.pages) {
+    if (page.isCreditPage) {
+      pagesObj[String(page.index)] = { isCreditPage: true, pageSummary: page.pageSummary || 'صفحة فريق ترجمة' };
+    } else if (page.panels?.length) {
+      pagesObj[String(page.index)] = {
+        isCreditPage: false,
+        pageSummary: page.pageSummary || '',
+        panels: page.panels.map((p) => ({
+          rect: p.rect,
+          eventLabel: p.eventLabel || '',
+          ambience: p.ambience || 'silence',
+          sfx: p.sfx || 'none',
+          atmosphere: p.atmosphere || 'none',
+          entrance: p.entrance || 'popOut',
+          shake: Boolean(p.shake),
+          cameraMove: p.cameraMove || 'steady',
+          readingSeconds: p.duration || 4.0,
+          caption: p.caption || '',
+        })),
+      };
+    }
+  }
+  return {
+    title: state.chapterTitle,
+    directorType: 'story-matched',
+    pages: pagesObj,
+  };
+}
+
+async function saveCurrentChapterScript(silent = false) {
+  if (!state.sourceUrl) return;
+  try {
+    const res = await fetch('/api/script', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sourceUrl: state.sourceUrl,
+        script: buildCurrentScriptPayload(),
+      }),
+    });
+    if (!res.ok) throw new Error('فشل حفظ الإخراج');
+    if (!silent) showToast('تم حفظ إخراج الفصل بنجاح! سيتم تحميله تلقائياً في المرة القادمة 💾');
+  } catch (err) {
+    if (!silent) showToast(err.message, true);
+  }
+}
+
+// ===================== AI STORY DIRECTOR (SINGLE PAGE & FULL CHAPTER) =====================
+
+function encodePageImageToBase64(img) {
+  const maxDim = 1024;
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+  const tmp = document.createElement('canvas');
+  tmp.width = Math.max(64, Math.round((img.naturalWidth || 800) * scale));
+  tmp.height = Math.max(64, Math.round((img.naturalHeight || 1200) * scale));
+  tmp.getContext('2d').drawImage(img, 0, 0, tmp.width, tmp.height);
+  return tmp.toDataURL('image/jpeg', 0.82).split(',')[1];
+}
+
+async function aiDirectOnePage(page, previousSummary, currentEnv, useServerKey = false) {
+  const provider = useServerKey ? undefined : ui.aiProviderSelect.value;
+  const apiKey = useServerKey ? '' : ui.aiApiKeyInput.value.trim();
+  const model = useServerKey ? '' : ui.aiModelInput.value.trim();
+  const baseUrl = useServerKey ? '' : ui.aiBaseUrlInput.value.trim();
+
+  if (!page.img) page.img = await loadImage(page.src);
+  if (!page.panels?.length) {
+    const det = detectPanelsForImage(page.img, {
+      readingOrder: ui.readingOrderSelect.value,
+      pageIndex: page.index,
+      serverLikelyCredit: page.serverLikelyCredit,
+    });
+    page.panels = det.panels;
+    page.isCreditPage = det.isCreditPage;
+    page.analyzed = true;
+  }
+
+  const res = await fetch('/api/ai-direct', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      provider,
+      apiKey,
+      model,
+      baseUrl,
+      imageBase64: encodePageImageToBase64(page.img),
+      mimeType: 'image/jpeg',
+      panelCount: page.panels.length,
+      panelRects: page.panels.map((p) => p.rect),
+      mangaTitle: state.chapterTitle,
+      previousSummary,
+      currentEnv,
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'فشل تحليل الذكاء الاصطناعي');
+
+  if (data.isCreditPage) {
+    page.isCreditPage = true;
+    page.pageSummary = data.pageSummary || 'صفحة فريق ترجمة';
+    return { summary: previousSummary, lastEnv: currentEnv };
+  }
+
+  page.pageSummary = data.pageSummary || '';
+  const aiPanels = Array.isArray(data.panels) ? data.panels : [];
+  let lastEnv = currentEnv;
+
+  page.panels.forEach((panel, idx) => {
+    const ai = aiPanels[idx];
+    if (!ai) return;
+    panel.eventLabel = ai.eventLabel || panel.eventLabel;
+    panel.ambience = ai.ambience || 'silence';
+    panel.sfx = ai.sfx || 'none';
+    panel.atmosphere = ai.atmosphere || 'none';
+    if (ai.entrance) panel.entrance = ai.entrance;
+    if (typeof ai.sfxText === 'string') panel.sfxText = ai.sfxText;
+    panel.shake = Boolean(ai.shake);
+    panel.cameraMove = ai.cameraMove || panel.cameraMove;
+    if (ai.readingSeconds) panel.duration = Number(ai.readingSeconds);
+    if (typeof ai.caption === 'string') panel.caption = ai.caption;
+    panel.directed = true;
+    lastEnv = panel.ambience;
+  });
+
+  return { summary: page.pageSummary || previousSummary, lastEnv };
+}
+
+function saveAiSettings() {
+  localStorage.setItem('mm_ai_provider', ui.aiProviderSelect.value);
+  localStorage.setItem('mm_ai_key', ui.aiApiKeyInput.value.trim());
+  localStorage.setItem('mm_ai_model', ui.aiModelInput.value.trim());
+  localStorage.setItem('mm_ai_baseurl', ui.aiBaseUrlInput.value.trim());
+}
+
+async function runAiDirector(fullChapter = false) {
+  const apiKey = ui.aiApiKeyInput.value.trim();
+  if (!apiKey) {
+    ui.aiStatusText.textContent = 'يرجى إدخال مفتاح API أولاً.';
+    return;
+  }
+  saveAiSettings();
+
+  ui.aiDirectPageBtn.disabled = true;
+  ui.aiDirectFullChapterBtn.disabled = true;
+
+  try {
+    if (!fullChapter) {
+      const page = getCurrentPage();
+      if (!page) throw new Error('حمّل فصلاً أولاً');
+      ui.aiStatusText.textContent = `جارٍ قراءة وتحليل الصفحة الحالية بالذكاء الاصطناعي...`;
+      await aiDirectOnePage(page, '', getCurrentPanel()?.ambience || 'silence');
+      rebuildTimeline(getCurrentPanel()?.id);
+      syncUiToCurrentPanel();
+      await saveCurrentChapterScript(true);
+      ui.aiStatusText.textContent = `✅ تم إخراج الصفحة وحفظها! ${page.pageSummary || ''}`;
+      showToast('تم ربط أصوات وأجواء الصفحة بالأحداث الفعلية ✨');
+    } else {
+      const targets = getVisiblePages();
+      if (!targets.length) throw new Error('لا توجد صفحات لتحليلها');
+      ui.aiProgressWrap.style.display = 'block';
+      ui.aiProgressFill.style.width = '0%';
+
+      let prevSummary = 'بداية الفصل';
+      let lastEnv = 'silence';
+
+      for (let i = 0; i < targets.length; i++) {
+        const page = targets[i];
+        ui.aiStatusText.textContent = `جارٍ تحليل الصفحة ${i + 1} من ${targets.length} مع تتبّع سياق القصة...`;
+        const out = await aiDirectOnePage(page, prevSummary, lastEnv);
+        prevSummary = out.summary;
+        lastEnv = out.lastEnv;
+
+        const pct = Math.round(((i + 1) / targets.length) * 100);
+        ui.aiProgressFill.style.width = `${pct}%`;
+        rebuildTimeline(getCurrentPanel()?.id);
+        renderPagesStrip();
+        syncUiToCurrentPanel();
+      }
+
+      await saveCurrentChapterScript(true);
+      ui.aiStatusText.textContent = `✅ اكتمل إخراج الفصل بالكامل (${targets.length} صفحة) وتم حفظه تلقائياً!`;
+      showToast('اكتمل إخراج الفصل بالكامل وربط الأصوات بالأحداث! ✨');
+    }
+  } catch (err) {
+    ui.aiStatusText.textContent = `❌ ${err.message}`;
+    showToast(err.message, true);
+  } finally {
+    ui.aiDirectPageBtn.disabled = false;
+    ui.aiDirectFullChapterBtn.disabled = false;
+  }
+}
+
+// ===================== VIDEO EXPORT (WEBM) =====================
+
+function startOrStopRecording() {
+  if (state.isRecording) {
+    stopRecording();
+    return;
+  }
+  if (!state.timeline.length) return;
+
+  const scope = ui.exportScopeSelect.value;
+  const cur = getCurrentPanel();
+  let startIdx = state.currentIdx;
+  let stopIdx = state.timeline.length - 1;
+
+  if (scope === 'page' && cur) {
+    const pageIndices = state.timeline
+      .map((p, idx) => ({ p, idx }))
+      .filter((x) => x.p.pageIndex === cur.pageIndex);
+    if (pageIndices.length) {
+      startIdx = pageIndices[0].idx;
+      stopIdx = pageIndices[pageIndices.length - 1].idx;
+    }
+  }
+
+  audio.ensureContext();
+  const canvasStream = ui.canvas.captureStream(30);
+  const audioStream = audio.getAudioStream();
+  const tracks = [...canvasStream.getVideoTracks()];
+  if (audioStream) tracks.push(...audioStream.getAudioTracks());
+
+  const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+
+  try {
+    state.recordedChunks = [];
+    state.recorder = new MediaRecorder(
+      new MediaStream(tracks),
+      mimeType ? { mimeType, videoBitsPerSecond: 4500000 } : undefined
+    );
+  } catch {
+    showToast('المتصفح لا يدعم التسجيل المباشر', true);
+    return;
+  }
+
+  state.recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
+  };
+  state.recorder.onstop = () => {
+    const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeTitle = (state.chapterTitle || 'manga-motion').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40);
+    a.href = url;
+    a.download = `${safeTitle}_${renderer.aspect.replace(':', 'x')}.webm`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('تم حفظ الفيديو بنجاح 🎬');
+  };
+
+  state.isRecording = true;
+  state.recordingStopIdx = stopIdx;
+  ui.exportVideoBtn.classList.add('btn-recording');
+  ui.exportVideoBtn.textContent = '⏹ إيقاف وحفظ';
+
+  startReaderSession(true);
+  goToTimelineIndex(startIdx, { triggerAudio: true, capturePrev: false });
+  state.recorder.start(250);
+  showToast('بدأ تسجيل الفيديو مع أصوات الأحداث...');
+}
+
+function stopRecording() {
+  if (!state.isRecording) return;
+  state.isRecording = false;
+  state.recordingStopIdx = null;
+  state.isAutoPlaying = false;
+  ui.exportVideoBtn.classList.remove('btn-recording');
+  ui.exportVideoBtn.textContent = '🎬 تصدير فيديو';
+  updateTransportButtons();
+  if (state.recorder && state.recorder.state !== 'inactive') {
+    state.recorder.stop();
+  }
+}
+
+// ===================== 60 FPS RENDER LOOP =====================
+
+function tick(ts) {
+  if (state.activeView !== 'reader' || state.readingMode === 'classic') {
+    state.lastFrameTs = ts;
+    requestAnimationFrame(tick);
+    return;
+  }
+  if (!state.lastFrameTs) state.lastFrameTs = ts;
+  const dt = Math.min(0.08, (ts - state.lastFrameTs) / 1000);
+  state.lastFrameTs = ts;
+  state.totalTime += dt;
+
+  let activePanel = getCurrentPanel();
+  let activePage = getCurrentPage();
+  let renderProgress = 0;
+  let renderElapsed = state.panelElapsed;
+  let nextPanel = null;
+  let nextImg = null;
+  let transitionBlend = 0;
+
+  if (state.readingMode === 'scroll' && state.timeline.length > 0) {
+    readScrollTargetFromWindow();
+
+    const maxIdx = Math.max(0, state.timeline.length - 1);
+    const maxPos = maxIdx + 0.99;
+
+    // Critically damped spring inertia for velvety Webtoon Cinema Scrub
+    const stepDt = Math.min(0.033, dt);
+    const stiffness = 76;
+    const damping = 17.5;
+    const diff = state.scroll.targetPos - state.scroll.smoothPos;
+    const accel = stiffness * diff - damping * state.scroll.velocity;
+    state.scroll.velocity += accel * stepDt;
+    state.scroll.smoothPos += state.scroll.velocity * stepDt;
+
+    if (state.scroll.smoothPos < 0) {
+      state.scroll.smoothPos = 0;
+      state.scroll.velocity = 0;
+    } else if (state.scroll.smoothPos > maxPos) {
+      state.scroll.smoothPos = maxPos;
+      state.scroll.velocity = 0;
+    }
+    if (Math.abs(state.scroll.targetPos - state.scroll.smoothPos) < 0.0005 && Math.abs(state.scroll.velocity) < 0.0005) {
+      state.scroll.smoothPos = state.scroll.targetPos;
+      state.scroll.velocity = 0;
+    }
+
+    const idx = Math.min(maxIdx, Math.floor(state.scroll.smoothPos));
+    const frac = Math.max(0, state.scroll.smoothPos - idx);
+
+    activePanel = state.timeline[idx] || null;
+    activePage = activePanel ? state.pages[activePanel.pageIndex] || null : null;
+
+    // Continuous scrub mode: disable discrete previous-panel jump transitions
+    renderer.prevCam = null;
+    if (activePanel) renderer.lastPageIndex = activePanel.pageIndex;
+
+    const activeDur = activePanel ? Math.max(1.2, (activePanel.duration || 4.0) / state.speed) : 4.0;
+    if (frac <= 0.78) {
+      renderProgress = frac / 0.78;
+      transitionBlend = 0;
+      nextPanel = null;
+      nextImg = null;
+    } else {
+      renderProgress = 1;
+      const candidateNext = state.timeline[idx + 1] || null;
+      if (candidateNext) {
+        nextPanel = candidateNext;
+        nextImg = state.pages[candidateNext.pageIndex]?.img || null;
+        transitionBlend = Math.max(0, Math.min(1, (frac - 0.78) / 0.22));
+      } else {
+        nextPanel = null;
+        nextImg = null;
+        transitionBlend = 0;
+      }
+    }
+    renderElapsed = Math.min(activeDur, 0.24 + renderProgress * activeDur);
+
+    if (idx !== state.scroll.lastIdx) {
+      const prevIdx = state.scroll.lastIdx;
+      const prevPanel = state.timeline[prevIdx] || null;
+      state.scroll.lastIdx = idx;
+      state.currentIdx = idx;
+      state.bubbleZoomIdx = -1;
+      renderer.setBubbleZoomIndex(-1);
+
+      prewarmUpcomingSfx(idx);
+      saveProgressAndPrefetch(idx);
+
+      // Edge-triggered audio: fire ONLY when idx increments forward (260ms debounce)
+      if (idx > prevIdx && state.sessionStarted && activePanel) {
+        const now = performance.now();
+        if (now - state.scroll.lastAudioFireTs >= 260) {
+          state.scroll.lastAudioFireTs = now;
+          const panelX = activePanel.focal?.x ?? (activePanel.rect.x + activePanel.rect.w * 0.5);
+          const isPageChange = Boolean(prevPanel && prevPanel.pageIndex !== activePanel.pageIndex);
+          audio.transitionToPanel({
+            ambience: activePanel.ambience || 'silence',
+            sfx: activePanel.sfx || 'none',
+            panelX,
+            pageTurn: isPageChange,
+            haptic: activePanel.haptic || 'none',
+            directed: Boolean(activePanel.directed),
+          });
+        }
+      }
+
+      syncUiToCurrentPanel();
+    }
+
+    // Show chapter-end overlay cleanly at bottom of track; hide if user scrolls back up
+    if (state.chapterAnalysisDone) {
+      const atEnd = state.scroll.targetPos >= maxIdx + 0.86 && state.scroll.smoothPos >= maxIdx + 0.76;
+      if (atEnd && !state.scroll.endShown) {
+        state.scroll.endShown = true;
+        showChapterEndOverlay();
+      } else if (state.scroll.targetPos < maxIdx + 0.68 && state.scroll.endShown) {
+        state.scroll.endShown = false;
+        hideChapterEndOverlay();
+      }
+    }
+  } else {
+    if (activePanel && activePage?.img) {
+      // Always smoothly animate subtle camera entrance & atmosphere even in Interactive Mode!
+      const targetDuration = Math.max(1.2, (activePanel.duration || 4.0) / state.speed);
+
+      if (state.isAutoPlaying) {
+        state.panelElapsed += dt;
+        if (state.panelElapsed >= targetDuration) {
+          if (state.isRecording && state.recordingStopIdx !== null && state.currentIdx >= state.recordingStopIdx) {
+            stopRecording();
+          } else if (state.currentIdx < state.timeline.length - 1) {
+            goToTimelineIndex(state.currentIdx + 1, { triggerAudio: true, capturePrev: true });
+          } else {
+            showChapterEndOverlay();
+          }
+        }
+      } else if (state.sessionStarted) {
+        // Gentle entrance glide then calm living hold while the reader reads at their own pace
+        state.panelElapsed = Math.min(targetDuration, state.panelElapsed + dt);
+      }
+    }
+
+    activePanel = getCurrentPanel();
+    activePage = getCurrentPage();
+    const activeDur = activePanel ? Math.max(1.2, (activePanel.duration || 4.0) / state.speed) : 4.0;
+    renderProgress = activePanel ? Math.min(1, state.panelElapsed / activeDur) : 0;
+    renderElapsed = state.panelElapsed;
+  }
+
+  const pageMeta = activePanel ? getDisplayPageInfo(activePanel.pageIndex) : { displayPageNum: 0, displayTotalPages: 0 };
+
+  renderer.render({
+    img: activePage?.img || null,
+    panel: activePanel,
+    pagePanels: activePage?.panels || [],
+    progress: renderProgress,
+    elapsedSec: renderElapsed,
+    timeSec: state.totalTime,
+    dt,
+    pageMeta,
+    panelGlobalIdx: state.currentIdx,
+    totalGlobalPanels: state.timeline.length,
+    readingMode: state.readingMode,
+    nextPanel,
+    nextImg,
+    transitionBlend,
+    statusText: state.pages.length ? 'جارٍ تحضير الصفحة الأولى...' : 'الصق رابط فصل مانغا للبدء',
+  });
+
+  requestAnimationFrame(tick);
+}
+
+// ===================== DRAWER & INTERACTION BINDINGS =====================
+
+function openDrawer(open) {
+  ui.studioDrawer.classList.toggle('closed', !open);
+  ui.drawerBackdrop.classList.toggle('hidden', !open);
+}
+
+ui.openDrawerBtn.addEventListener('click', () => openDrawer(true));
+ui.closeDrawerBtn.addEventListener('click', () => openDrawer(false));
+ui.drawerBackdrop.addEventListener('click', () => openDrawer(false));
+
+ui.urlForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = ui.chapterUrlInput.value.trim();
+  if (url) loadChapterFromUrl(url, { seriesChapters: null });
+});
+
+ui.shareChapterBtn.addEventListener('click', async () => {
+  const urlToShare = state.sourceUrl || ui.chapterUrlInput.value.trim();
+  if (!urlToShare || urlToShare.startsWith('local://')) {
+    showToast('لا يمكن مشاركة الصور المحلية — حمّل رابط فصل أونلاين أولاً', true);
+    return;
+  }
+  const shareUrl = `${window.location.origin}/?chapter=${encodeURIComponent(urlToShare)}`;
+  const copied = await copyTextToClipboard(shareUrl);
+  if (copied) {
+    showToast('تم نسخ رابط الفصل لمشاركته مع أصدقائك!');
+  } else {
+    showToast('تعذر النسخ التلقائي — يمكنك نسخ الرابط من شريط العنوان', true);
+  }
+});
+
+ui.localFilesInput.addEventListener('change', (e) => {
+  if (e.target.files?.length) loadLocalFiles(e.target.files);
+});
+
+ui.bigStartBtn.addEventListener('click', () => startReaderSession(state.readingMode === 'auto'));
+
+ui.modeInteractiveBtn.addEventListener('click', () => {
+  setReadingMode('interactive');
+  showToast('وضع القراءة اليدوية: تنقّل بالنقر أو السحب أو ← بوتيرتك الخاصة');
+});
+
+ui.modeScrollBtn.addEventListener('click', () => {
+  setReadingMode('scroll');
+  if (!state.sessionStarted && state.timeline.length > 0) {
+    startReaderSession(false);
+  }
+  showToast('وضع التمرير السينمائي: مرّر للأسفل بسلاسة للتحكم بحركة المشاهد 📜');
+});
+
+ui.modeAutoBtn.addEventListener('click', () => {
+  if (!state.sessionStarted) startReaderSession(true);
+  else setReadingMode('auto');
+});
+
+ui.modeClassicBtn.addEventListener('click', () => {
+  setReadingMode('classic');
+  showToast('وضع القراءة العادي: صفحات كاملة بجودة أصلية (عمودي متصل أو صفحة بصفحة)');
+});
+
+// Classic Manga Reader bindings
+ui.classicFitSelect.value = state.classic.fit;
+ui.classicGapCheck.checked = state.classic.gap;
+
+ui.classicLayoutStripBtn.addEventListener('click', () => {
+  state.classic.layout = 'strip';
+  localStorage.setItem('mm_classic_layout', 'strip');
+  renderClassicReader();
+});
+ui.classicLayoutSingleBtn.addEventListener('click', () => {
+  state.classic.layout = 'single';
+  localStorage.setItem('mm_classic_layout', 'single');
+  renderClassicReader();
+});
+ui.classicFitSelect.addEventListener('change', (e) => {
+  state.classic.fit = e.target.value;
+  localStorage.setItem('mm_classic_fit', state.classic.fit);
+  renderClassicReader();
+});
+ui.classicGapCheck.addEventListener('change', (e) => {
+  state.classic.gap = e.target.checked;
+  localStorage.setItem('mm_classic_gap', state.classic.gap ? '1' : '0');
+  renderClassicReader();
+});
+ui.classicPrevPageBtn.addEventListener('click', () => stepClassicSinglePage(-1));
+ui.classicNextPageBtn.addEventListener('click', () => stepClassicSinglePage(1));
+ui.classicPageSlider.addEventListener('input', (e) => {
+  state.classic.currentPagePos = Number(e.target.value);
+  renderClassicReader();
+});
+ui.classicPagesContainer.addEventListener('click', (e) => {
+  if (state.classic.layout !== 'single') return;
+  const rect = ui.classicPagesContainer.getBoundingClientRect();
+  const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+  if (relX < 0.55) stepClassicSinglePage(1);
+  else stepClassicSinglePage(-1);
+});
+ui.classicPrevChBtn.addEventListener('click', () => navigateToChapter(state.navigation?.prevUrl, false));
+ui.classicNextChBtn.addEventListener('click', () => navigateToChapter(state.navigation?.nextUrl, false));
+ui.classicTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+// Audio Mood Picker & Haptics bindings
+const savedMood = localStorage.getItem('mm_audio_mood') || 'paper_only';
+ui.audioMoodSelect.value = savedMood;
+audio.setMoodOverride(savedMood);
+
+ui.audioMoodSelect.addEventListener('change', (e) => {
+  const mood = e.target.value || 'paper_only';
+  localStorage.setItem('mm_audio_mood', mood);
+  audio.ensureContext();
+  if (mood !== 'paper_only' && audio.muted) {
+    audio.setMuted(false);
+    ui.muteBtn.textContent = '🔊';
+    if (ui.fsMuteBtn) ui.fsMuteBtn.textContent = '🔊';
+  }
+  audio.setMoodOverride(mood);
+  if (mood !== 'paper_only' && !audio.isActive) {
+    audio.startSoundscape(mood === 'story' ? 'silence' : mood);
+  }
+});
+
+ui.toggleHaptics.addEventListener('change', (e) => {
+  audio.hapticsEnabled = e.target.checked;
+});
+
+ui.playPauseBtn.addEventListener('click', () => {
+  if (!state.sessionStarted) {
+    startReaderSession(true);
+    return;
+  }
+  if (state.isAutoPlaying) {
+    setReadingMode('interactive');
+  } else {
+    setReadingMode('auto');
+  }
+});
+
+const advancePanel = (delta) => {
+  if (!state.timeline.length) return;
+  if (!state.sessionStarted) startReaderSession(false);
+  if (delta > 0 && state.currentIdx >= state.timeline.length - 1) {
+    showChapterEndOverlay();
+    return;
+  }
+  hideChapterEndOverlay();
+  goToTimelineIndex(state.currentIdx + delta);
+};
+
+ui.nextPanelBtn.addEventListener('click', () => advancePanel(1));
+ui.prevPanelBtn.addEventListener('click', () => advancePanel(-1));
+ui.navNextZone.addEventListener('click', () => advancePanel(1));
+ui.navPrevZone.addEventListener('click', () => advancePanel(-1));
+ui.nextPageBtn.addEventListener('click', () => stepPage(1));
+ui.prevPageBtn.addEventListener('click', () => stepPage(-1));
+
+// Interactive subtle 2.5D pointer parallax on the cinema stage
+ui.canvasShell.addEventListener('pointermove', (e) => {
+  const rect = ui.canvasShell.getBoundingClientRect();
+  const nx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+  const ny = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+  renderer.setPointerNormalized(nx, ny);
+});
+ui.canvasShell.addEventListener('pointerleave', () => {
+  renderer.setPointerNormalized(0, 0);
+});
+
+// Touch swipe navigation on #cinemaCanvas in interactive mode (RTL: right-to-left = next, left-to-right = prev; ignores vertical scrolls)
+let touchStartX = 0;
+let touchStartY = 0;
+let touchStartTs = 0;
+let touchActive = false;
+let lastTouchSwipeTs = 0;
+
+ui.canvas.addEventListener(
+  'touchstart',
+  (e) => {
+    if (state.readingMode !== 'interactive' || e.touches.length !== 1) {
+      touchActive = false;
+      return;
+    }
+    const t = e.touches[0];
+    touchStartX = t.clientX;
+    touchStartY = t.clientY;
+    touchStartTs = performance.now();
+    touchActive = true;
+  },
+  { passive: true }
+);
+
+ui.canvas.addEventListener(
+  'touchcancel',
+  () => {
+    touchActive = false;
+  },
+  { passive: true }
+);
+
+ui.canvas.addEventListener(
+  'touchend',
+  (e) => {
+    if (!touchActive || state.readingMode !== 'interactive') return;
+    touchActive = false;
+    if (!e.changedTouches.length) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touchStartX;
+    const dy = t.clientY - touchStartY;
+    const dtMs = performance.now() - touchStartTs;
+
+    if (dtMs > 750) return;
+    if (Math.abs(dx) < 44) return;
+    if (Math.abs(dx) <= Math.abs(dy) * 1.35) return;
+
+    lastTouchSwipeTs = performance.now();
+    if (state.bubbleZoomIdx >= 0) {
+      state.bubbleZoomIdx = -1;
+      renderer.setBubbleZoomIndex(-1);
+    }
+    if (dx < 0) advancePanel(1);
+    else advancePanel(-1);
+  },
+  { passive: true }
+);
+
+// Click directly on canvas: if Bubble Zoom is open, cycle/close it; in Fullscreen tap shows HUD; left/right edges navigate panels; center in auto mode pauses/resumes
+ui.canvas.addEventListener('click', (e) => {
+  if (performance.now() - lastTouchSwipeTs < 350) return;
+  if (state.isFullscreen) showFsHudTemporarily();
+  if (state.bubbleZoomIdx >= 0) {
+    cycleBubbleZoom();
+    return;
+  }
+  if (state.readingMode === 'scroll') {
+    if (!state.sessionStarted && state.timeline.length) startReaderSession(false);
+    return;
+  }
+  const rect = ui.canvas.getBoundingClientRect();
+  const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+  if (state.readingMode === 'auto' && relX >= 0.28 && relX <= 0.72) {
+    if (!state.sessionStarted) startReaderSession(true);
+    else {
+      state.isAutoPlaying = !state.isAutoPlaying;
+      updateTransportButtons();
+      if (state.isFullscreen) showFsHudTemporarily();
+    }
+    return;
+  }
+  if (relX < 0.5) advancePanel(1);
+  else advancePanel(-1);
+});
+
+ui.canvas.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+  toggleCinemaFullscreen();
+});
+
+// Mouse wheel smooth panel navigation on the stage (debounced; bypassed in scroll mode so native vertical scroll drives scrubbing)
+let lastWheelTs = 0;
+ui.canvasShell.addEventListener(
+  'wheel',
+  (e) => {
+    if (state.readingMode === 'scroll') return;
+    if (!state.timeline.length) return;
+    const now = performance.now();
+    if (now - lastWheelTs < 340) return;
+    if (Math.abs(e.deltaY) < 12) return;
+    e.preventDefault();
+    lastWheelTs = now;
+    advancePanel(e.deltaY > 0 ? 1 : -1);
+  },
+  { passive: false }
+);
+
+window.addEventListener('scroll', readScrollTargetFromWindow, { passive: true });
+window.addEventListener('resize', () => {
+  if (state.readingMode === 'scroll') updateScrollTrackHeight();
+});
+
+ui.timelineSlider.addEventListener('input', (e) => {
+  if (!state.sessionStarted) startReaderSession(false);
+  goToTimelineIndex(Number(e.target.value), { triggerAudio: true, capturePrev: false });
+});
+
+ui.toggleCreditsBtn.addEventListener('click', () => {
+  state.hideCreditPages = !state.hideCreditPages;
+  rebuildTimeline();
+  renderPagesStrip();
+  goToTimelineIndex(0, { triggerAudio: false, capturePrev: false });
+});
+
+ui.speedSelect.addEventListener('change', (e) => { state.speed = Number(e.target.value) || 1.0; });
+ui.viewModeSelect.addEventListener('change', (e) => renderer.setViewMode(e.target.value));
+ui.aspectSelect.addEventListener('change', (e) => renderer.setAspect(e.target.value));
+ui.readingOrderSelect.addEventListener('change', () => {
+  const readingOrder = ui.readingOrderSelect.value;
+  for (const page of state.pages) {
+    if (page.img) {
+      const det = detectPanelsForImage(page.img, { readingOrder, pageIndex: page.index, serverLikelyCredit: page.serverLikelyCredit });
+      page.panels = det.panels;
+    }
+  }
+  if (!state.storyScript) {
+    applySmartVisionDirectorToChapter(state.pages, {
+      seriesGenre: state.seriesGenre,
+      chapterTitle: state.chapterTitle,
+    });
+  }
+  rebuildTimeline();
+  goToTimelineIndex(0, { triggerAudio: false, capturePrev: false });
+});
+
+// ===================== ENHANCED CINEMA FULLSCREEN (NATIVE + IOS FALLBACK + AUTO-HIDE HUD) =====================
+
+let fsHoveringControls = false;
+
+function scheduleFsHudAutoHide() {
+  clearTimeout(state.fsHideTimer);
+  if (!state.isFullscreen) return;
+  if (!state.isAutoPlaying || fsHoveringControls) return;
+  state.fsHideTimer = setTimeout(() => {
+    if (state.isFullscreen && state.isAutoPlaying && !fsHoveringControls) {
+      ui.canvasShell.classList.remove('fs-controls-visible');
+      ui.canvasShell.classList.add('fs-idle');
+    }
+  }, 2600);
+}
+
+function showFsHudTemporarily() {
+  if (!state.isFullscreen) return;
+  ui.canvasShell.classList.add('fs-controls-visible');
+  ui.canvasShell.classList.remove('fs-idle');
+  scheduleFsHudAutoHide();
+}
+
+function applyFullscreenVisualState(active, isPseudo = false) {
+  state.isFullscreen = active;
+  ui.canvasShell.classList.toggle('is-fullscreen', active);
+  ui.canvasShell.classList.toggle('is-pseudo-fullscreen', active && isPseudo);
+  ui.fullscreenBtn.textContent = active ? '✕' : '⛶';
+  ui.fullscreenBtn.title = active ? 'خروج من ملء الشاشة (Esc)' : 'ملء الشاشة السينمائي (F)';
+
+  if (active) {
+    document.body.style.overflow = isPseudo ? 'hidden' : '';
+    syncUiToCurrentPanel();
+    showFsHudTemporarily();
+  } else {
+    clearTimeout(state.fsHideTimer);
+    document.body.style.overflow = '';
+    ui.canvasShell.classList.remove('fs-controls-visible', 'fs-idle');
+  }
+}
+
+async function toggleCinemaFullscreen() {
+  const nativeEl = document.fullscreenElement || document.webkitFullscreenElement;
+  if (nativeEl) {
+    await (document.exitFullscreen?.() || document.webkitExitFullscreen?.())?.catch?.(() => {});
+    applyFullscreenVisualState(false, false);
+    return;
+  }
+  if (state.isFullscreen && ui.canvasShell.classList.contains('is-pseudo-fullscreen')) {
+    applyFullscreenVisualState(false, false);
+    return;
+  }
+
+  // Exit scroll-mode stickiness cleanly if entering fullscreen
+  const reqFs = ui.canvasShell.requestFullscreen || ui.canvasShell.webkitRequestFullscreen;
+  if (reqFs) {
+    try {
+      await reqFs.call(ui.canvasShell);
+      applyFullscreenVisualState(true, false);
+      return;
+    } catch {
+      // Fall back to mobile/iOS pseudo-fullscreen!
+    }
+  }
+  applyFullscreenVisualState(true, true);
+}
+
+document.addEventListener('fullscreenchange', () => {
+  const isNativeFs = Boolean(document.fullscreenElement);
+  if (!isNativeFs && !ui.canvasShell.classList.contains('is-pseudo-fullscreen')) {
+    applyFullscreenVisualState(false, false);
+  } else if (isNativeFs) {
+    applyFullscreenVisualState(true, false);
+  }
+});
+
+ui.canvasShell.addEventListener('pointermove', (e) => {
+  if (!state.isFullscreen) return;
+  fsHoveringControls = Boolean(e.target?.closest?.('.fs-top-bar, .fs-bottom-bar'));
+  showFsHudTemporarily();
+});
+ui.canvasShell.addEventListener('pointerleave', () => {
+  fsHoveringControls = false;
+  if (state.isFullscreen) scheduleFsHudAutoHide();
+});
+
+ui.fullscreenBtn.addEventListener('click', toggleCinemaFullscreen);
+ui.fsExitBtn.addEventListener('click', toggleCinemaFullscreen);
+ui.fsExitTopBtn.addEventListener('click', toggleCinemaFullscreen);
+ui.fsPlayPauseBtn.addEventListener('click', () => {
+  ui.playPauseBtn.click();
+  showFsHudTemporarily();
+});
+ui.fsPrevPanelBtn.addEventListener('click', () => {
+  advancePanel(-1);
+  showFsHudTemporarily();
+});
+ui.fsNextPanelBtn.addEventListener('click', () => {
+  advancePanel(1);
+  showFsHudTemporarily();
+});
+ui.fsPrevChapterBtn.addEventListener('click', () => navigateToChapter(state.navigation?.prevUrl, true));
+ui.fsNextChapterBtn.addEventListener('click', () => navigateToChapter(state.navigation?.nextUrl, true));
+ui.fsTimelineSlider.addEventListener('input', (e) => {
+  if (!state.sessionStarted) startReaderSession(state.readingMode === 'auto');
+  goToTimelineIndex(Number(e.target.value), { triggerAudio: true, capturePrev: false });
+  showFsHudTemporarily();
+});
+const FS_SPEEDS = [0.75, 1, 1.25, 1.5];
+ui.fsSpeedBtn.addEventListener('click', () => {
+  const idx = FS_SPEEDS.indexOf(state.speed);
+  const next = FS_SPEEDS[(idx + 1) % FS_SPEEDS.length];
+  state.speed = next;
+  if (ui.speedSelect.querySelector(`option[value="${next}"]`)) {
+    ui.speedSelect.value = String(next);
+  }
+  ui.fsSpeedBtn.textContent = `${next}x`;
+  showFsHudTemporarily();
+});
+ui.fsBubbleZoomBtn.addEventListener('click', () => {
+  cycleBubbleZoom();
+  showFsHudTemporarily();
+});
+ui.fsMuteBtn.addEventListener('click', () => {
+  ui.muteBtn.click();
+  showFsHudTemporarily();
+});
+
+// Audio mixer bindings
+ui.muteBtn.addEventListener('click', () => {
+  audio.setMuted(!audio.muted);
+  const icon = audio.muted ? '🔇' : '🔊';
+  ui.muteBtn.textContent = icon;
+  if (ui.fsMuteBtn) ui.fsMuteBtn.textContent = icon;
+});
+
+ui.sfxVol.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  audio.setVolume('sfx', v);
+  ui.sfxVolVal.textContent = `${Math.round(v * 100)}%`;
+});
+
+ui.ambVol.addEventListener('input', (e) => {
+  const v = Number(e.target.value);
+  audio.setVolume('ambience', v);
+  ui.ambVolVal.textContent = `${Math.round(v * 100)}%`;
+});
+
+ui.testSfxBtn.addEventListener('click', () => {
+  audio.ensureContext();
+  audio.playSfx(ui.panelSfxSelect.value === 'none' ? 'doorKnock' : ui.panelSfxSelect.value);
+});
+
+ui.togglePageTurn.addEventListener('change', (e) => { audio.pageTurnEnabled = e.target.checked; });
+ui.toggleVfx.addEventListener('change', (e) => { renderer.showVfx = e.target.checked; });
+ui.toggleSfxText.addEventListener('change', (e) => { renderer.showSfxText = e.target.checked; });
+ui.toggleHud.addEventListener('change', (e) => { renderer.showHud = e.target.checked; });
+
+ui.bubbleZoomBtn.addEventListener('click', cycleBubbleZoom);
+ui.prevChapterBtn.addEventListener('click', () => navigateToChapter(state.navigation?.prevUrl, state.sessionStarted));
+ui.nextChapterBtn.addEventListener('click', () => navigateToChapter(state.navigation?.nextUrl, state.sessionStarted));
+ui.chapterPickerSelect.addEventListener('change', (e) => {
+  if (e.target.value && e.target.value !== state.sourceUrl) {
+    navigateToChapter(e.target.value, state.sessionStarted);
+  }
+});
+
+// Chapter End Overlay bindings
+ui.toggleAutoNextChapter.checked = state.autoNextChapter;
+ui.toggleAutoNextChapter.addEventListener('change', (e) => {
+  state.autoNextChapter = e.target.checked;
+  localStorage.setItem('mm_auto_next', state.autoNextChapter ? '1' : '0');
+});
+ui.endGoNextBtn.addEventListener('click', () => navigateToChapter(state.navigation?.nextUrl, true));
+ui.endCancelAutoBtn.addEventListener('click', () => {
+  if (state.endCountdownTimer) {
+    clearInterval(state.endCountdownTimer);
+    state.endCountdownTimer = null;
+  }
+  ui.endCountdownWrap.style.display = 'none';
+  ui.endCancelAutoBtn.style.display = 'none';
+  ui.endCountdownText.textContent = 'تم إيقاف العدّ التنازلي';
+});
+ui.endReplayBtn.addEventListener('click', () => {
+  hideChapterEndOverlay();
+  state.scroll.endShown = false;
+  goToTimelineIndex(0, { triggerAudio: true, capturePrev: false });
+  if (state.readingMode === 'auto') state.isAutoPlaying = true;
+  updateTransportButtons();
+});
+ui.endCloseBtn.addEventListener('click', hideChapterEndOverlay);
+
+// Active Panel live editing
+function bindEdit(el, evt, fn) {
+  el.addEventListener(evt, () => {
+    const panel = getCurrentPanel();
+    if (!panel) return;
+    fn(panel);
+    panel.directed = true;
+    updateDirectorBadge();
+    renderPanelChipsForPage(panel.pageIndex, panel.id);
+  });
+}
+
+bindEdit(ui.panelEventInput, 'input', (p) => { p.eventLabel = ui.panelEventInput.value; });
+bindEdit(ui.panelAmbienceSelect, 'change', (p) => {
+  p.ambience = ui.panelAmbienceSelect.value;
+  if (state.sessionStarted) audio.setAmbience(p.ambience);
+});
+bindEdit(ui.panelSfxSelect, 'change', (p) => {
+  p.sfx = ui.panelSfxSelect.value;
+  audio.ensureContext();
+  audio.playSfx(p.sfx);
+});
+bindEdit(ui.panelAtmoSelect, 'change', (p) => { p.atmosphere = ui.panelAtmoSelect.value; });
+bindEdit(ui.panelCameraSelect, 'change', (p) => { p.cameraMove = ui.panelCameraSelect.value; });
+bindEdit(ui.panelEntranceSelect, 'change', (p) => { p.entrance = ui.panelEntranceSelect.value; });
+bindEdit(ui.panelDurationInput, 'input', (p) => {
+  p.duration = Number(ui.panelDurationInput.value);
+  ui.panelDurationLabel.textContent = `${p.duration.toFixed(1)}s`;
+});
+bindEdit(ui.panelShakeCheck, 'change', (p) => { p.shake = ui.panelShakeCheck.checked; });
+bindEdit(ui.panelCaptionInput, 'input', (p) => { p.caption = ui.panelCaptionInput.value; });
+
+ui.saveScriptBtn.addEventListener('click', () => saveCurrentChapterScript(false));
+ui.exportVideoBtn.addEventListener('click', startOrStopRecording);
+
+// AI Modal bindings
+ui.aiProviderSelect.value = localStorage.getItem('mm_ai_provider') || 'gemini';
+ui.aiApiKeyInput.value = localStorage.getItem('mm_ai_key') || '';
+ui.aiModelInput.value = localStorage.getItem('mm_ai_model') || '';
+ui.aiBaseUrlInput.value = localStorage.getItem('mm_ai_baseurl') || '';
+
+const syncProviderFields = () => {
+  const isOpenAi = ui.aiProviderSelect.value === 'openai';
+  ui.aiBaseUrlField.style.display = isOpenAi ? 'flex' : 'none';
+  ui.aiModelInput.placeholder = isOpenAi ? 'gpt-4o-mini' : 'gemini-2.5-flash';
+};
+syncProviderFields();
+ui.aiProviderSelect.addEventListener('change', syncProviderFields);
+
+ui.openAiModalBtn.addEventListener('click', () => ui.aiModal.classList.remove('hidden'));
+ui.closeAiModalBtn.addEventListener('click', () => ui.aiModal.classList.add('hidden'));
+ui.aiModal.addEventListener('click', (e) => {
+  if (e.target === ui.aiModal) ui.aiModal.classList.add('hidden');
+});
+ui.aiDirectPageBtn.addEventListener('click', () => runAiDirector(false));
+ui.aiDirectFullChapterBtn.addEventListener('click', () => runAiDirector(true));
+
+// ===================== FULL MANGA CATALOG (HOMEPAGE — MULTI-SOURCE VERIFIED ARABIC) =====================
+
+const mdCatalog = {
+  loadedOnce: false,
+  source: 'complete', // 'complete' | '3asq' | 'azora' | 'fareeqx' | 'xsano' | 'mangadex'
+  page: 1,
+  offset: 0,
+  limit: 36,
+  total: 0,
+  shownCount: 0,
+  hasMore: false,
+  loading: false,
+  tag: '',
+  requestToken: 0,
+  lastGridStatus: '',
+  currentChapters: [],
+  chapterSort: 'asc', // 'asc' | 'desc'
+  chapterBuckets: [],
+  activeBucketIdx: 0, // -1 means 'all'
+  chapterVisibleLimit: 200,
+  selectedItem: null,
+  selectedLang: 'ar',
+};
+
+const MD_STATUS_AR = {
+  ongoing: 'مستمرة',
+  completed: 'مكتملة',
+  hiatus: 'متوقفة',
+  cancelled: 'ملغاة',
+};
+
+const SOURCE_LABELS = {
+  complete: 'فصول كاملة عربي',
+  all: 'كل المواقع',
+  merged: 'مدمج من عدة مصادر',
+  '3asq': 'مانجا العاشق',
+  azora: 'أزورا مانجا',
+  fareeqx: 'fareeqx (تيم إكس)',
+  xsano: 'xsano-manga',
+  mangadex: 'MangaDex',
+};
+
+const numFmt = new Intl.NumberFormat('en-US');
+
+function syncCatalogControlsVisibility() {
+  const src = mdCatalog.source;
+  const isMd = src === 'mangadex';
+  const hasGenres = src === 'mangadex' || src === 'fareeqx';
+  const hasSort = src === 'mangadex' || src === '3asq' || src === 'all';
+
+  ui.mdLangSelect.style.display = isMd ? '' : 'none';
+  ui.mdSortSelect.style.display = hasSort ? '' : 'none';
+  ui.mdGenreChips.classList.toggle('hidden', !hasGenres);
+
+  const placeholders = {
+    complete: 'ابحث في المانغا العربية الكاملة (Naruto, Eleceed, Demonic Emperor, Kingdom)…',
+    all: 'ابحث في كل المواقع معاً بدون استبعاد (One Piece, Bleach, Eleceed, Solo)…',
+    '3asq': 'ابحث في مانجا العاشق (One Piece, Berserk, Kingdom, Naruto)…',
+    azora: 'ابحث في أزورا مانجا (Nano Machine, Omniscient Reader, Swordmaster)…',
+    fareeqx: 'ابحث في fareeqx.com (Eleceed, Demonic Emperor, Martial Peak, Solo)…',
+    xsano: 'ابحث في سلاسل xsano-manga (Ao Ashi, Vinland Saga, Frieren)…',
+    mangadex: 'ابحث في MangaDex (Berserk, Frieren, Solo Leveling)…',
+  };
+  ui.mdSearchInput.placeholder = placeholders[src] || placeholders.complete;
+
+  ui.mdSourceTabs.querySelectorAll('.md-tab').forEach((t) => {
+    const active = t.dataset.source === src;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  syncMobileTabHighlight();
+}
+
+function renderCatalogSkeletons(count = 12) {
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const sk = document.createElement('div');
+    sk.className = 'md-skeleton-card';
+    sk.setAttribute('aria-hidden', 'true');
+    sk.innerHTML = '<div class="md-skeleton-poster"></div><div class="md-skeleton-lines"><div class="md-skeleton-line"></div><div class="md-skeleton-line short"></div></div>';
+    frag.appendChild(sk);
+  }
+  ui.mdGrid.innerHTML = '';
+  ui.mdGrid.appendChild(frag);
+}
+
+function buildChapterBuckets(chapters) {
+  const total = chapters.length;
+  if (total <= 120) return [];
+  const step = total > 1200 ? 200 : 100;
+  const buckets = [];
+  for (let start = 0; start < total; start += step) {
+    const end = Math.min(total, start + step);
+    const firstCh = chapters[start];
+    const lastCh = chapters[end - 1];
+    const a = firstCh?.num !== null && firstCh?.num !== undefined ? Math.floor(firstCh.num) : start + 1;
+    const b = lastCh?.num !== null && lastCh?.num !== undefined ? Math.floor(lastCh.num) : end;
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    buckets.push({
+      start,
+      end,
+      label: `${numFmt.format(lo)} – ${numFmt.format(hi)}`,
+    });
+  }
+  return buckets;
+}
+
+function renderChapterRangeBar() {
+  const buckets = mdCatalog.chapterBuckets;
+  const hasFilter = Boolean(ui.mdChapterFilter.value.trim());
+  if (!buckets.length || hasFilter) {
+    ui.mdChapterRanges.classList.add('hidden');
+    ui.mdChapterRanges.innerHTML = '';
+    return;
+  }
+
+  ui.mdChapterRanges.classList.remove('hidden');
+  ui.mdChapterRanges.innerHTML = '';
+  const frag = document.createDocumentFragment();
+
+  const orderIndices = buckets.map((_, idx) => idx);
+  if (mdCatalog.chapterSort === 'desc') orderIndices.reverse();
+
+  for (const idx of orderIndices) {
+    const b = buckets[idx];
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.role = 'tab';
+    const isActive = mdCatalog.activeBucketIdx === idx;
+    chip.className = isActive ? 'chapter-range-chip active' : 'chapter-range-chip';
+    chip.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    chip.textContent = b.label;
+    chip.addEventListener('click', () => {
+      mdCatalog.activeBucketIdx = idx;
+      mdCatalog.chapterVisibleLimit = 250;
+      renderChapterRangeBar();
+      renderMdChapters(ui.mdChapterFilter.value);
+    });
+    frag.appendChild(chip);
+  }
+
+  // Optional "الكل" chip at end (loads progressively in chunks of 200!)
+  const allChip = document.createElement('button');
+  allChip.type = 'button';
+  allChip.role = 'tab';
+  const allActive = mdCatalog.activeBucketIdx === -1;
+  allChip.className = allActive ? 'chapter-range-chip active' : 'chapter-range-chip';
+  allChip.setAttribute('aria-selected', allActive ? 'true' : 'false');
+  allChip.textContent = `الكل (${numFmt.format(mdCatalog.currentChapters.length)})`;
+  allChip.addEventListener('click', () => {
+    mdCatalog.activeBucketIdx = -1;
+    mdCatalog.chapterVisibleLimit = 200;
+    renderChapterRangeBar();
+    renderMdChapters(ui.mdChapterFilter.value);
+  });
+  frag.appendChild(allChip);
+
+  ui.mdChapterRanges.appendChild(frag);
+}
+
+function isChapterPreviouslyRead(chUrl) {
+  if (!chUrl) return false;
+  if (userState?.data?.readChapters?.[chUrl]) return true;
+  try {
+    return Boolean(localStorage.getItem(`mm_prog_${chUrl}`));
+  } catch {
+    return false;
+  }
+}
+
+function renderMdChapters(filterText = '') {
+  const q = filterText.trim().toLowerCase();
+  let list;
+  if (q) {
+    list = mdCatalog.currentChapters.filter((c) => `${c.chapter} ${c.title} ${c.group}`.toLowerCase().includes(q));
+    if (mdCatalog.chapterSort === 'desc') list = [...list].reverse();
+  } else if (mdCatalog.chapterBuckets.length && mdCatalog.activeBucketIdx >= 0) {
+    const b = mdCatalog.chapterBuckets[mdCatalog.activeBucketIdx] || mdCatalog.chapterBuckets[0];
+    list = mdCatalog.currentChapters.slice(b.start, b.end);
+    if (mdCatalog.chapterSort === 'desc') list = [...list].reverse();
+  } else {
+    list = mdCatalog.chapterSort === 'desc' ? [...mdCatalog.currentChapters].reverse() : mdCatalog.currentChapters;
+  }
+
+  ui.mdChaptersList.innerHTML = '';
+  if (!list.length) {
+    ui.mdChaptersMoreWrap.classList.add('hidden');
+    ui.mdChaptersList.innerHTML = '<div class="md-empty-state">لا توجد فصول مطابقة لهذا البحث.</div>';
+    return;
+  }
+
+  const limit = mdCatalog.chapterVisibleLimit;
+  const visibleSlice = list.slice(0, limit);
+  const frag = document.createDocumentFragment();
+  for (const ch of visibleSlice) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const wasRead = isChapterPreviouslyRead(ch.url);
+    btn.className = wasRead ? 'md-chapter-btn is-read' : 'md-chapter-btn';
+    const strong = document.createElement('strong');
+    strong.textContent = wasRead ? `✓ ${ch.title}` : ch.title;
+    const span = document.createElement('span');
+    const metaParts = [];
+    if (ch.pages > 0) metaParts.push(`${ch.pages} صفحة`);
+    if (ch.group) metaParts.push(ch.group);
+    span.textContent = metaParts.join(' • ') || 'فصل متاح';
+    btn.append(strong, span);
+    btn.addEventListener('click', () => {
+      const mergedList = mdCatalog.currentChapters.length > 1 ? mdCatalog.currentChapters : null;
+      loadChapterFromUrl(ch.url, {
+        continueSession: false,
+        seriesChapters: mergedList,
+        seriesItem: mdCatalog.selectedItem,
+      });
+    });
+    frag.appendChild(btn);
+  }
+  ui.mdChaptersList.appendChild(frag);
+
+  const hasMoreCh = list.length > visibleSlice.length;
+  ui.mdChaptersMoreWrap.classList.toggle('hidden', !hasMoreCh);
+  if (hasMoreCh) {
+    const rem = list.length - visibleSlice.length;
+    ui.mdChaptersMoreBtn.textContent = `عرض المزيد من الفصول (متبقي ${numFmt.format(rem)})`;
+  }
+}
+
+function setupLoadedChaptersUi() {
+  mdCatalog.chapterBuckets = buildChapterBuckets(mdCatalog.currentChapters);
+  mdCatalog.chapterVisibleLimit = 250;
+  mdCatalog.activeBucketIdx = mdCatalog.chapterBuckets.length
+    ? (mdCatalog.chapterSort === 'desc' ? mdCatalog.chapterBuckets.length - 1 : 0)
+    : -1;
+  ui.mdChapterSortBtn.textContent = mdCatalog.chapterSort === 'desc' ? 'الأحدث أولاً ↓' : 'الأقدم أولاً ↑';
+  renderChapterRangeBar();
+  renderMdChapters(ui.mdChapterFilter.value);
+}
+
+async function openCatalogChapters(item, overrideLang = null) {
+  const itemSource = item.source || (mdCatalog.source === 'complete' ? 'mangadex' : mdCatalog.source);
+  const lang = overrideLang || (itemSource === 'mangadex' ? (ui.mdLangSelect.value || 'ar') : 'ar');
+  mdCatalog.selectedItem = item;
+  mdCatalog.selectedLang = lang;
+
+  ui.mdGridWrap.classList.add('hidden');
+  ui.mdChaptersView.classList.remove('hidden');
+  ui.mdSelectedTitle.textContent = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
+  const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status], ...(item.tags || [])].filter(Boolean);
+  ui.mdSelectedMeta.textContent = metaParts.join(' • ');
+
+  if (item.coverUrl) {
+    ui.mdSelectedCover.src = item.coverUrl;
+    ui.mdSelectedCover.alt = item.arTitle || item.title;
+    ui.mdSelectedCover.classList.remove('hidden');
+  } else {
+    ui.mdSelectedCover.classList.add('hidden');
+  }
+
+  ui.mdResumeSeriesBtn.classList.add('hidden');
+  ui.mdReadFirstBtn.classList.add('hidden');
+  ui.mdReadLatestBtn.classList.add('hidden');
+  ui.mdMergeSourcesBtn.classList.add('hidden');
+  ui.mdSwitchLangBtn.classList.add('hidden');
+  syncSeriesLibraryControls(item);
+  ui.mdChapterRanges.classList.add('hidden');
+  ui.mdChaptersMoreWrap.classList.add('hidden');
+  ui.mdChapterFilter.value = '';
+  ui.mdJumpChapterInput.value = '';
+  ui.mdChaptersList.innerHTML = '<div style="color:var(--text-2); padding:14px;">جارٍ جلب جميع الفصول المتاحة…</div>';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  try {
+    const idVal = item.url || item.id;
+    const endpoint = `/api/catalog/chapters?source=${encodeURIComponent(itemSource)}&id=${encodeURIComponent(idVal)}&lang=${encodeURIComponent(lang)}`;
+    const res = await fetch(endpoint);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'فشل جلب الفصول');
+    mdCatalog.currentChapters = data.chapters || [];
+
+    const usedDesc = Array.isArray(data.usedSources) && data.usedSources.length > 1
+      ? data.usedSources.map((u) => `${u.label} (${u.count})`).join(' + ')
+      : '';
+    const sourceTag = usedDesc
+      || (itemSource === 'mangadex'
+        ? (lang === 'ar' ? 'MangaDex بالعربية' : 'MangaDex EN')
+        : (item.sourceLabel || SOURCE_LABELS[itemSource] || 'عربي'));
+    ui.mdStatusBar.textContent = `${item.arTitle || item.title} — ${numFmt.format(mdCatalog.currentChapters.length)} فصل متاح (${sourceTag})`;
+    if (usedDesc) {
+      ui.mdSelectedMeta.textContent = `مدمج تلقائياً: ${usedDesc}`;
+    }
+
+    if (mdCatalog.currentChapters.length > 0) {
+      ui.mdReadFirstBtn.classList.remove('hidden');
+      if (mdCatalog.currentChapters.length > 1) {
+        ui.mdReadLatestBtn.classList.remove('hidden');
+      }
+    }
+
+    // Show on-demand cross-source merge button on any non-merged Arabic series so users can stitch missing chapters anytime!
+    if (itemSource !== 'merged' && lang === 'ar') {
+      ui.mdMergeSourcesBtn.disabled = false;
+      ui.mdMergeSourcesBtn.textContent = 'دمج الفصول الناقصة من المصادر';
+      ui.mdMergeSourcesBtn.classList.remove('hidden');
+    }
+
+    // 1-click AR <-> EN switch for MangaDex titles (especially when AR only has a few chapters!)
+    if (itemSource === 'mangadex') {
+      if (lang === 'ar' && data.altLangCount?.count) {
+        ui.mdSwitchLangBtn.textContent = `عرض ${numFmt.format(data.altLangCount.count)} فصل بالإنجليزية (EN)`;
+        ui.mdSwitchLangBtn.classList.remove('hidden');
+      } else {
+        ui.mdSwitchLangBtn.textContent = lang === 'ar' ? 'التبديل للإنجليزية (EN)' : 'التبديل للعربية (AR)';
+        ui.mdSwitchLangBtn.classList.remove('hidden');
+      }
+    }
+
+    setupLoadedChaptersUi();
+    syncSeriesLibraryControls(item);
+  } catch (err) {
+    ui.mdChaptersList.innerHTML = `<div style="color:#fda4af; padding:14px;">${err.message}</div>`;
+  }
+}
+
+function createCatalogCard(item) {
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'md-card';
+
+  const displayTitle = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
+  const sourceBadge = item.sourceLabel || SOURCE_LABELS[item.source] || MD_STATUS_AR[item.status] || '';
+  const metaParts = [item.year, ...(item.tags || []).slice(0, 2)].filter(Boolean);
+  const meta = metaParts.join(' • ');
+
+  const coverWrap = document.createElement('div');
+  coverWrap.className = item.coverUrl ? 'md-cover-wrap' : 'md-cover-wrap no-img';
+
+  if (item.coverUrl) {
+    const img = document.createElement('img');
+    img.src = item.coverUrl;
+    img.alt = displayTitle;
+    img.width = 256;
+    img.height = 384;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+      coverWrap.classList.add('no-img');
+    });
+    coverWrap.appendChild(img);
+  }
+
+  const fallback = document.createElement('div');
+  fallback.className = 'md-cover-fallback';
+  fallback.textContent = item.arTitle || item.title;
+  coverWrap.appendChild(fallback);
+
+  if (sourceBadge) {
+    const badge = document.createElement('span');
+    badge.className = item.source === 'merged' ? 'md-card-badge merged' : 'md-card-badge';
+    badge.textContent = sourceBadge;
+    coverWrap.appendChild(badge);
+  }
+
+  if (item.chapterCount > 0) {
+    const chBadge = document.createElement('span');
+    chBadge.className = 'md-card-ch-badge';
+    if (item.minChapter !== null && item.minChapter !== undefined && item.maxChapter) {
+      chBadge.textContent = `ف ${item.minChapter} ← ${numFmt.format(item.maxChapter)}`;
+    } else {
+      chBadge.textContent = `${numFmt.format(item.chapterCount)} فصل`;
+    }
+    coverWrap.appendChild(chBadge);
+  }
+
+  const body = document.createElement('div');
+  body.className = 'md-card-body';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'md-card-title';
+  titleEl.textContent = displayTitle;
+
+  const metaEl = document.createElement('div');
+  metaEl.className = 'md-card-meta';
+  metaEl.textContent = meta || sourceBadge || 'عربي';
+
+  body.append(titleEl, metaEl);
+  card.append(coverWrap, body);
+  card.addEventListener('click', () => openCatalogChapters(item));
+  return card;
+}
+
+function updateLoadMoreUi() {
+  const showMore = mdCatalog.hasMore;
+  ui.mdLoadMoreWrap.classList.toggle('hidden', !showMore);
+  if (showMore) {
+    ui.mdLoadMoreBtn.disabled = mdCatalog.loading;
+    if (mdCatalog.loading) {
+      ui.mdLoadMoreBtn.textContent = 'جارٍ تحميل المزيد…';
+    } else if (mdCatalog.source === 'mangadex' || mdCatalog.source === 'complete') {
+      const remaining = Math.max(0, Math.min(mdCatalog.total, 10000) - mdCatalog.shownCount);
+      ui.mdLoadMoreBtn.textContent = remaining > 0
+        ? `عرض المزيد من المانغا (متبقي ${numFmt.format(remaining)})`
+        : 'عرض المزيد من المانغا';
+    } else {
+      ui.mdLoadMoreBtn.textContent = 'عرض المزيد من المانغا';
+    }
+  }
+}
+
+async function loadCatalogPage({ reset = true } = {}) {
+  if (!reset && (mdCatalog.loading || !mdCatalog.hasMore)) {
+    return;
+  }
+
+  const token = reset ? ++mdCatalog.requestToken : mdCatalog.requestToken;
+  const src = mdCatalog.source;
+  const q = ui.mdSearchInput.value.trim();
+  const lang = ui.mdLangSelect.value || 'ar';
+  const sort = ui.mdSortSelect.value || 'popular';
+
+  ui.mdChaptersView.classList.add('hidden');
+  ui.mdGridWrap.classList.remove('hidden');
+
+  if (reset) {
+    mdCatalog.page = 1;
+    mdCatalog.offset = 0;
+    mdCatalog.shownCount = 0;
+    mdCatalog.total = 0;
+    mdCatalog.hasMore = false;
+    ui.mdLoadMoreWrap.classList.add('hidden');
+    renderCatalogSkeletons(src === 'xsano' ? 7 : 12);
+    ui.mdStatusBar.textContent =
+      src === 'complete'
+        ? (q ? `جارٍ البحث وفحص اكتمال الفصول لـ «${q}» عبر كل المصادر…` : 'جارٍ فحص الفصول وتجهيز المانغا العربية الكاملة…')
+        : src === 'all'
+          ? (q ? `جارٍ جلب كل نتائج «${q}» من جميع المواقع…` : 'جارٍ تحميل المانغا من جميع المواقع…')
+          : (q ? `جارٍ البحث عن «${q}»…` : `جارٍ تحميل قائمة ${SOURCE_LABELS[src] || src}…`);
+  }
+
+  mdCatalog.loading = true;
+  ui.mdSearchBtn.disabled = true;
+  updateLoadMoreUi();
+
+  try {
+    const params = new URLSearchParams({
+      source: src,
+      q,
+      lang,
+      sort,
+      tag: mdCatalog.tag,
+      page: String(mdCatalog.page),
+      offset: String(mdCatalog.offset),
+      limit: String(mdCatalog.limit),
+    });
+
+    const res = await fetch(`/api/catalog?${params.toString()}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'فشل تحميل القائمة');
+    if (token !== mdCatalog.requestToken) return;
+
+    const items = data.items || [];
+    mdCatalog.total = data.total || items.length;
+    mdCatalog.offset = (data.offset || mdCatalog.offset) + items.length;
+    mdCatalog.page += 1;
+    mdCatalog.shownCount += items.length;
+    mdCatalog.hasMore = Boolean(data.hasMore);
+
+    if (src === 'complete') {
+      const mergedNote = data.mergedCount > 0 ? ` • ${numFmt.format(data.mergedCount)} مدمجة من عدة مصادر` : '';
+      const inspectedNote = data.excludedCount > 0
+        ? ` (تم فحص ${numFmt.format(data.inspectedCount)} واستبعاد ${numFmt.format(data.excludedCount)} ناقصة${mergedNote})`
+        : mergedNote;
+      mdCatalog.lastGridStatus = q
+        ? `نتائج «${q}» بفصول كاملة — ${numFmt.format(mdCatalog.total)} مانغا${inspectedNote}`
+        : `مانغا عربية بفصول كاملة ومفحوصة — عرض ${numFmt.format(mdCatalog.shownCount)} من أصل ${numFmt.format(mdCatalog.total)}${inspectedNote}`;
+    } else if (src === 'all') {
+      const breakdown = Object.entries(data.countsBySource || {})
+        .filter(([, count]) => count > 0)
+        .map(([label, count]) => `${label}: ${count}`)
+        .join(' • ');
+      const suffix = breakdown ? ` (${breakdown})` : '';
+      mdCatalog.lastGridStatus = q
+        ? `كل نتائج «${q}» من جميع المواقع — ${numFmt.format(mdCatalog.shownCount)} نتيجة${suffix}`
+        : `كل المواقع — عرض ${numFmt.format(mdCatalog.shownCount)} مانغا${suffix}`;
+    } else if (src === 'mangadex') {
+      const langLabel = lang === 'ar' ? 'بالعربية' : 'بالإنجليزية';
+      mdCatalog.lastGridStatus = q
+        ? `MangaDex «${q}» — عرض ${numFmt.format(mdCatalog.shownCount)} من أصل ${numFmt.format(mdCatalog.total)} (${langLabel})`
+        : `MangaDex — عرض ${numFmt.format(mdCatalog.shownCount)} من أصل ${numFmt.format(mdCatalog.total)} مانغا ${langLabel}`;
+    } else {
+      mdCatalog.lastGridStatus = q
+        ? `${SOURCE_LABELS[src]}: ${numFmt.format(mdCatalog.shownCount)} نتيجة لـ «${q}»`
+        : `${SOURCE_LABELS[src]} — تم عرض ${numFmt.format(mdCatalog.shownCount)} مانغا عربية`;
+    }
+    ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
+
+    if (reset) ui.mdGrid.innerHTML = '';
+
+    if (reset && !items.length) {
+      const emptyBox = document.createElement('div');
+      emptyBox.className = 'md-empty-state';
+      const p = document.createElement('p');
+      p.textContent =
+        src === 'complete' && q
+          ? `لم نجد نسخة كاملة 100% من الفصل 1 لـ «${q}»، لكن قد تتوفر فصولها في أحد المواقع.`
+          : 'لا توجد نتائج مطابقة هنا — جرّب كتابة الاسم بشكل مختلف أو التبديل لتبويب آخر.';
+      emptyBox.appendChild(p);
+      if (src !== 'all' && q) {
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'btn btn-primary';
+        allBtn.textContent = `عرض كل نتائج «${q}» من جميع المواقع`;
+        allBtn.addEventListener('click', () => switchCatalogSource('all'));
+        emptyBox.appendChild(allBtn);
+      }
+      ui.mdGrid.appendChild(emptyBox);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const item of items) frag.appendChild(createCatalogCard(item));
+    ui.mdGrid.appendChild(frag);
+    mdCatalog.loadedOnce = true;
+  } catch (err) {
+    if (token === mdCatalog.requestToken) {
+      if (reset) ui.mdGrid.innerHTML = '';
+      ui.mdStatusBar.textContent = `تعذر التحميل: ${err.message}`;
+    }
+  } finally {
+    if (token === mdCatalog.requestToken) {
+      mdCatalog.loading = false;
+      ui.mdSearchBtn.disabled = false;
+      updateLoadMoreUi();
+    }
+  }
+}
+
+function switchCatalogSource(source) {
+  if (state.activeView !== 'home') {
+    setActiveView('home');
+  }
+  if (source === mdCatalog.source && !ui.mdGridWrap.classList.contains('hidden') && mdCatalog.loadedOnce) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  mdCatalog.source = source;
+  syncCatalogControlsVisibility();
+  loadCatalogPage({ reset: true });
+}
+
+function resumeLastOrActiveChapter() {
+  if (state.pages.length > 0) {
+    setActiveView('reader');
+    if (state.sourceUrl && /^https?:\/\//i.test(state.sourceUrl)) {
+      syncUrlBarToChapter(state.sourceUrl);
+    }
+    return;
+  }
+  const saved = getSavedLastChapter();
+  if (saved?.url) {
+    loadChapterFromUrl(saved.url);
+  } else {
+    loadChapterFromUrl(DEMO_CHAPTER_URL);
+  }
+}
+
+// Homepage & Reader navigation bindings
+ui.brandHomeBtn.addEventListener('click', () => {
+  setActiveView('home');
+  ui.mdChaptersView.classList.add('hidden');
+  ui.mdGridWrap.classList.remove('hidden');
+  if (mdCatalog.lastGridStatus) ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
+});
+
+ui.homeNavBtn.addEventListener('click', () => {
+  setActiveView('home');
+  ui.mdChaptersView.classList.add('hidden');
+  ui.mdGridWrap.classList.remove('hidden');
+  if (mdCatalog.lastGridStatus) ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
+});
+
+ui.readerBackHomeBtn.addEventListener('click', () => setActiveView('home'));
+ui.resumeReaderBtn.addEventListener('click', resumeLastOrActiveChapter);
+ui.homeContinueBtn.addEventListener('click', resumeLastOrActiveChapter);
+ui.homeDemoBtn.addEventListener('click', () => loadChapterFromUrl(DEMO_CHAPTER_URL));
+
+ui.mdSourceTabs.addEventListener('click', (e) => {
+  const btn = e.target.closest('.md-tab');
+  if (!btn || !btn.dataset.source) return;
+  switchCatalogSource(btn.dataset.source);
+});
+
+ui.mdGenreChips.addEventListener('click', (e) => {
+  const chip = e.target.closest('.md-genre-chip');
+  if (!chip) return;
+  const tag = chip.dataset.tag || '';
+  if (tag === mdCatalog.tag && !ui.mdGridWrap.classList.contains('hidden')) return;
+  mdCatalog.tag = tag;
+  ui.mdGenreChips.querySelectorAll('.md-genre-chip').forEach((c) => {
+    c.classList.toggle('active', c === chip);
+  });
+  loadCatalogPage({ reset: true });
+});
+
+ui.mdSearchForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadCatalogPage({ reset: true });
+});
+ui.mdLangSelect.addEventListener('change', () => loadCatalogPage({ reset: true }));
+ui.mdSortSelect.addEventListener('change', () => loadCatalogPage({ reset: true }));
+ui.mdLoadMoreBtn.addEventListener('click', () => loadCatalogPage({ reset: false }));
+
+ui.mdBackToGridBtn.addEventListener('click', () => {
+  ui.mdChaptersView.classList.add('hidden');
+  ui.mdGridWrap.classList.remove('hidden');
+  if (mdCatalog.lastGridStatus) {
+    ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
+  }
+});
+ui.mdReadFirstBtn.addEventListener('click', () => {
+  if (mdCatalog.currentChapters[0]?.url) {
+    loadChapterFromUrl(mdCatalog.currentChapters[0].url, {
+      seriesChapters: mdCatalog.currentChapters,
+      seriesItem: mdCatalog.selectedItem,
+    });
+  }
+});
+ui.mdReadLatestBtn.addEventListener('click', () => {
+  const last = mdCatalog.currentChapters[mdCatalog.currentChapters.length - 1];
+  if (last?.url) {
+    loadChapterFromUrl(last.url, {
+      seriesChapters: mdCatalog.currentChapters,
+      seriesItem: mdCatalog.selectedItem,
+    });
+  }
+});
+ui.mdMergeSourcesBtn.addEventListener('click', async () => {
+  if (!mdCatalog.selectedItem) return;
+  ui.mdMergeSourcesBtn.disabled = true;
+  ui.mdMergeSourcesBtn.textContent = 'جارٍ فحص ودمج باقي المصادر…';
+  try {
+    const res = await fetch('/api/catalog/merge-chapters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: mdCatalog.selectedItem.title,
+        currentItem: mdCatalog.selectedItem,
+        currentChapters: mdCatalog.currentChapters,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'تعذر دمج المصادر');
+    mdCatalog.currentChapters = data.chapters || mdCatalog.currentChapters;
+    const usedDesc = (data.usedSources || []).map((u) => `${u.label} (${u.count})`).join(' + ');
+    if (usedDesc) ui.mdSelectedMeta.textContent = `مدمج من: ${usedDesc}`;
+    ui.mdStatusBar.textContent = `${mdCatalog.selectedItem.arTitle || mdCatalog.selectedItem.title} — ${numFmt.format(mdCatalog.currentChapters.length)} فصل مدمج`;
+    if (mdCatalog.currentChapters.length > 0) {
+      ui.mdReadFirstBtn.classList.remove('hidden');
+      if (mdCatalog.currentChapters.length > 1) ui.mdReadLatestBtn.classList.remove('hidden');
+    }
+    setupLoadedChaptersUi();
+    if (data.addedCount > 0) {
+      showToast(`تم لصق ${numFmt.format(data.addedCount)} فصلاً ناقصاً من باقي المصادر بنجاح!`);
+      ui.mdMergeSourcesBtn.classList.add('hidden');
+    } else {
+      showToast('تم فحص باقي المصادر — كل الفصول المتاحة مدمجة بالفعل');
+      ui.mdMergeSourcesBtn.textContent = 'تم الفحص والدمج';
+    }
+  } catch (err) {
+    showToast(err.message, true);
+    ui.mdMergeSourcesBtn.disabled = false;
+    ui.mdMergeSourcesBtn.textContent = 'دمج الفصول الناقصة من المصادر';
+  }
+});
+ui.mdSwitchLangBtn.addEventListener('click', () => {
+  if (!mdCatalog.selectedItem) return;
+  const nextLang = mdCatalog.selectedLang === 'ar' ? 'en' : 'ar';
+  openCatalogChapters(mdCatalog.selectedItem, nextLang);
+});
+ui.mdChapterFilter.addEventListener('input', (e) => {
+  mdCatalog.chapterVisibleLimit = 250;
+  renderChapterRangeBar();
+  renderMdChapters(e.target.value);
+});
+
+ui.mdChapterSortBtn.addEventListener('click', () => {
+  mdCatalog.chapterSort = mdCatalog.chapterSort === 'asc' ? 'desc' : 'asc';
+  ui.mdChapterSortBtn.textContent = mdCatalog.chapterSort === 'desc' ? 'الأحدث أولاً ↓' : 'الأقدم أولاً ↑';
+  if (mdCatalog.chapterBuckets.length && mdCatalog.activeBucketIdx >= 0) {
+    mdCatalog.activeBucketIdx = mdCatalog.chapterSort === 'desc' ? mdCatalog.chapterBuckets.length - 1 : 0;
+  }
+  renderChapterRangeBar();
+  renderMdChapters(ui.mdChapterFilter.value);
+});
+
+ui.mdChaptersMoreBtn.addEventListener('click', () => {
+  mdCatalog.chapterVisibleLimit += 250;
+  renderMdChapters(ui.mdChapterFilter.value);
+});
+
+ui.mdJumpChapterForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const raw = ui.mdJumpChapterInput.value.trim();
+  if (!raw || !mdCatalog.currentChapters.length) return;
+  const targetNum = Number(raw);
+  if (Number.isNaN(targetNum)) return;
+
+  // Find exact match first, otherwise closest chapter number
+  let match = mdCatalog.currentChapters.find((c) => c.num === targetNum || String(c.chapter) === raw);
+  if (!match) {
+    let bestDiff = Infinity;
+    for (const c of mdCatalog.currentChapters) {
+      if (typeof c.num !== 'number' || Number.isNaN(c.num)) continue;
+      const d = Math.abs(c.num - targetNum);
+      if (d < bestDiff) {
+        bestDiff = d;
+        match = c;
+      }
+    }
+  }
+  if (!match?.url) {
+    showToast(`لم يتم العثور على الفصل ${raw}`, true);
+    return;
+  }
+  if (match.num !== targetNum) {
+    showToast(`أقرب فصل متاح هو ${match.title}`);
+  }
+  loadChapterFromUrl(match.url, {
+    continueSession: false,
+    seriesChapters: mdCatalog.currentChapters,
+    seriesItem: mdCatalog.selectedItem,
+  });
+});
+
+// Window infinite scroll on Homepage Manga Grid
+window.addEventListener(
+  'scroll',
+  () => {
+    if (state.activeView !== 'home') return;
+    if (ui.mdGridWrap.classList.contains('hidden')) return;
+    if (mdCatalog.loading || !mdCatalog.hasMore) return;
+    const remainPx = document.documentElement.scrollHeight - window.scrollY - window.innerHeight;
+    if (remainPx < 420) {
+      loadCatalogPage({ reset: false });
+    }
+  },
+  { passive: true }
+);
+
+// Mobile Bottom Tab Bar & Quick Import Bottom Sheet bindings
+ui.mobTabCatalog.addEventListener('click', () => switchCatalogSource('complete'));
+ui.mobTabXsano.addEventListener('click', () => switchCatalogSource('all'));
+ui.mobTabLibrary.addEventListener('click', () => setActiveView('library'));
+ui.mobTabContinue.addEventListener('click', resumeLastOrActiveChapter);
+ui.mobTabImport.addEventListener('click', () => {
+  ui.quickImportSheet.classList.remove('hidden');
+});
+ui.closeImportSheetBtn.addEventListener('click', () => {
+  ui.quickImportSheet.classList.add('hidden');
+});
+ui.quickImportSheet.addEventListener('click', (e) => {
+  if (e.target === ui.quickImportSheet) ui.quickImportSheet.classList.add('hidden');
+});
+ui.mobileUrlForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = ui.mobileChapterUrlInput.value.trim();
+  if (!url) return;
+  ui.quickImportSheet.classList.add('hidden');
+  ui.chapterUrlInput.value = url;
+  loadChapterFromUrl(url);
+});
+ui.mobileLocalFilesBtn.addEventListener('click', () => {
+  ui.quickImportSheet.classList.add('hidden');
+  ui.localFilesInput.click();
+});
+
+// Browser Back / Forward history sync
+window.addEventListener('popstate', () => {
+  const params = new URLSearchParams(window.location.search);
+  const ch = params.get('chapter')?.trim();
+  const v = params.get('view')?.trim();
+  if (ch && /^https?:\/\//i.test(ch)) {
+    if (state.sourceUrl === ch && state.pages.length > 0) {
+      setActiveView('reader', { pushHistory: false });
+    } else {
+      loadChapterFromUrl(ch);
+    }
+  } else if (v === 'library') {
+    setActiveView('library', { pushHistory: false });
+  } else {
+    setActiveView('home', { pushHistory: false });
+  }
+});
+
+// Keyboard navigation (Reader shortcuts active only in Reader View)
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (state.isFullscreen && ui.canvasShell.classList.contains('is-pseudo-fullscreen')) {
+      applyFullscreenVisualState(false, false);
+      return;
+    }
+    if (state.bubbleZoomIdx >= 0) {
+      state.bubbleZoomIdx = -1;
+      renderer.setBubbleZoomIndex(-1);
+    }
+    openDrawer(false);
+    ui.aiModal.classList.add('hidden');
+    ui.authModal.classList.add('hidden');
+    ui.quickImportSheet.classList.add('hidden');
+    return;
+  }
+  if (state.activeView !== 'reader') return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  if (state.readingMode === 'classic') {
+    if (state.classic.layout === 'single') {
+      if (e.code === 'ArrowLeft') { e.preventDefault(); stepClassicSinglePage(1); }
+      else if (e.code === 'ArrowRight') { e.preventDefault(); stepClassicSinglePage(-1); }
+    }
+    return;
+  }
+  if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    advancePanel(1);
+  } else if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    advancePanel(-1);
+  } else if (e.code === 'Space') {
+    if (state.readingMode === 'scroll') return;
+    e.preventDefault();
+    if (!state.sessionStarted) startReaderSession(state.readingMode === 'auto');
+    else if (state.readingMode === 'interactive') advancePanel(1);
+    else {
+      state.isAutoPlaying = !state.isAutoPlaying;
+      updateTransportButtons();
+      if (state.isFullscreen) showFsHudTemporarily();
+    }
+  } else if (e.key === 'z' || e.key === 'Z') {
+    e.preventDefault();
+    cycleBubbleZoom();
+  } else if (e.key === 'f' || e.key === 'F') {
+    ui.fullscreenBtn.click();
+  }
+});
+
+// ===================== ACCOUNTS, PERSONAL LIBRARY & READING PROGRESS SYNC =====================
+
+const USER_DATA_STORAGE_KEY = 'mm_user_data_v1';
+
+const SHELF_LABELS = {
+  all: 'كل المكتبة',
+  reading: 'أقرؤها الآن',
+  plan: 'للقراءة لاحقاً',
+  completed: 'مكتملة',
+  on_hold: 'متوقفة مؤقتاً',
+  favorite: 'المفضلة',
+  history: 'سجل القراءة',
+};
+
+function createEmptyUserData() {
+  return {
+    library: {},
+    history: [],
+    readChapters: {},
+    prefs: {
+      audioMood: localStorage.getItem('mm_audio_mood') || 'paper_only',
+      readingMode: 'auto',
+      classicLayout: localStorage.getItem('mm_classic_layout') || 'strip',
+    },
+    updatedAt: Date.now(),
+  };
+}
+
+function normalizeUserData(raw) {
+  const base = createEmptyUserData();
+  if (!raw || typeof raw !== 'object') return base;
+  if (raw.library && typeof raw.library === 'object') {
+    base.library = { ...raw.library };
+  }
+  if (Array.isArray(raw.history)) {
+    base.history = raw.history.filter((h) => h && h.chapterUrl).slice(0, 120);
+  }
+  if (raw.readChapters && typeof raw.readChapters === 'object') {
+    base.readChapters = { ...raw.readChapters };
+  }
+  if (raw.prefs && typeof raw.prefs === 'object') {
+    base.prefs = { ...base.prefs, ...raw.prefs };
+  }
+  base.updatedAt = Number(raw.updatedAt) || Date.now();
+  return base;
+}
+
+function loadLocalUserData() {
+  let data = createEmptyUserData();
+  try {
+    const raw = localStorage.getItem(USER_DATA_STORAGE_KEY);
+    if (raw) {
+      data = normalizeUserData(JSON.parse(raw));
+    }
+    // Migrate legacy mm_prog_* keys smoothly so readers never lose previously read chapters
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('mm_prog_')) {
+        const url = k.slice('mm_prog_'.length);
+        if (url && !data.readChapters[url]) {
+          try {
+            const p = JSON.parse(localStorage.getItem(k) || '{}');
+            data.readChapters[url] = Number(p.ts) || Date.now();
+          } catch {
+            data.readChapters[url] = Date.now();
+          }
+        }
+      }
+    }
+  } catch {}
+  return data;
+}
+
+function mergeUserData(localData, remoteData) {
+  const a = normalizeUserData(localData);
+  const b = normalizeUserData(remoteData);
+
+  // Merge library keeping newest entry while preserving favorites
+  const library = { ...b.library };
+  for (const [key, item] of Object.entries(a.library)) {
+    const existing = library[key];
+    if (!existing) {
+      library[key] = item;
+    } else {
+      const newer = (Number(item.updatedAt) || 0) >= (Number(existing.updatedAt) || 0) ? item : existing;
+      const older = newer === item ? existing : item;
+      library[key] = {
+        ...older,
+        ...newer,
+        favorite: Boolean(newer.favorite || (newer.favorite === undefined && older.favorite)),
+        lastChapterUrl: newer.lastChapterUrl || older.lastChapterUrl || '',
+        lastChapterTitle: newer.lastChapterTitle || older.lastChapterTitle || '',
+        lastChapterNum: newer.lastChapterNum ?? older.lastChapterNum ?? null,
+      };
+    }
+  }
+
+  // Merge readChapters taking latest read timestamp
+  const readChapters = { ...b.readChapters };
+  for (const [chUrl, ts] of Object.entries(a.readChapters)) {
+    readChapters[chUrl] = Math.max(Number(readChapters[chUrl]) || 0, Number(ts) || Date.now());
+  }
+
+  // Merge history deduped by chapterUrl, newest first
+  const histMap = new Map();
+  for (const entry of [...a.history, ...b.history]) {
+    if (!entry?.chapterUrl) continue;
+    const prev = histMap.get(entry.chapterUrl);
+    if (!prev || (Number(entry.readAt) || 0) > (Number(prev.readAt) || 0)) {
+      histMap.set(entry.chapterUrl, entry);
+    }
+  }
+  const history = Array.from(histMap.values())
+    .sort((x, y) => (Number(y.readAt) || 0) - (Number(x.readAt) || 0))
+    .slice(0, 120);
+
+  return {
+    library,
+    history,
+    readChapters,
+    prefs: { ...b.prefs, ...a.prefs },
+    updatedAt: Math.max(a.updatedAt, b.updatedAt, Date.now()),
+  };
+}
+
+const userState = {
+  user: null, // { username, displayName, avatarColor, storageMode }
+  storageMode: 'local',
+  activeShelf: 'all',
+  authMode: 'login', // 'login' | 'register'
+  syncTimer: null,
+  syncing: false,
+  lastProgressRecordTs: 0,
+  data: loadLocalUserData(),
+};
+
+function saveLocalUserData() {
+  try {
+    userState.data.updatedAt = Date.now();
+    localStorage.setItem(USER_DATA_STORAGE_KEY, JSON.stringify(userState.data));
+  } catch {}
+}
+
+function getSeriesLibraryKey(item) {
+  if (!item) return '';
+  if (item.key) return item.key;
+  const src = item.source || 'manga';
+  const idPart = String(item.url || item.id || item.title || '').trim().replace(/\/+$/, '');
+  return `${src}::${idPart}`;
+}
+
+function upsertLibrarySeries(item, patch = {}) {
+  const key = getSeriesLibraryKey(item);
+  if (!key) return null;
+  const now = Date.now();
+  const prev = userState.data.library[key] || {};
+  const next = {
+    key,
+    id: item.id || prev.id || item.url || key,
+    url: item.url || prev.url || '',
+    title: item.title || prev.title || 'مانغا',
+    arTitle: item.arTitle || prev.arTitle || '',
+    coverUrl: item.coverUrl || prev.coverUrl || '',
+    source: item.source || prev.source || 'complete',
+    sourceLabel: item.sourceLabel || prev.sourceLabel || SOURCE_LABELS[item.source] || '',
+    year: item.year || prev.year || '',
+    tags: item.tags || prev.tags || [],
+    chapterCount: item.chapterCount || prev.chapterCount || 0,
+    minChapter: item.minChapter ?? prev.minChapter ?? null,
+    maxChapter: item.maxChapter ?? prev.maxChapter ?? null,
+    status: patch.status !== undefined ? patch.status : (prev.status || 'reading'),
+    favorite: patch.favorite !== undefined ? Boolean(patch.favorite) : Boolean(prev.favorite),
+    lastChapterUrl: patch.lastChapterUrl !== undefined ? patch.lastChapterUrl : (prev.lastChapterUrl || ''),
+    lastChapterTitle: patch.lastChapterTitle !== undefined ? patch.lastChapterTitle : (prev.lastChapterTitle || ''),
+    lastChapterNum: patch.lastChapterNum !== undefined ? patch.lastChapterNum : (prev.lastChapterNum ?? null),
+    addedAt: prev.addedAt || now,
+    updatedAt: now,
+  };
+  userState.data.library[key] = next;
+  scheduleUserSync();
+  return next;
+}
+
+function removeLibrarySeries(key) {
+  if (!key || !userState.data.library[key]) return;
+  delete userState.data.library[key];
+  scheduleUserSync();
+}
+
+function extractChapterNumberFromTitle(title = '') {
+  const m = String(title || '').match(/(?:الفصل|chapter|ch\.?)\s*(\d+(?:\.\d+)?)/i) || String(title || '').match(/\b(\d+(?:\.\d+)?)\b/);
+  return m ? Number(m[1]) : null;
+}
+
+function recordChapterProgress({ chapterUrl, chapterTitle, panelIdx = 0, totalPanels = 1, silent = false } = {}) {
+  if (!chapterUrl || chapterUrl.startsWith('local://')) return;
+  const now = Date.now();
+  if (silent && now - userState.lastProgressRecordTs < 1200) {
+    return;
+  }
+  userState.lastProgressRecordTs = now;
+
+  userState.data.readChapters[chapterUrl] = now;
+
+  const seriesItem = state.activeSeriesItem || null;
+  const seriesKey = seriesItem ? getSeriesLibraryKey(seriesItem) : '';
+  const chNum = extractChapterNumberFromTitle(chapterTitle);
+
+  // Update history (keep one latest entry per chapterUrl, newest first)
+  const existingIdx = userState.data.history.findIndex((h) => h.chapterUrl === chapterUrl);
+  const existing = existingIdx >= 0 ? userState.data.history[existingIdx] : null;
+  const entry = {
+    seriesKey: seriesKey || existing?.seriesKey || '',
+    title: seriesItem?.arTitle || seriesItem?.title || existing?.title || chapterTitle || 'فصل مانغا',
+    rawTitle: seriesItem?.title || existing?.rawTitle || '',
+    coverUrl: seriesItem?.coverUrl || existing?.coverUrl || '',
+    source: seriesItem?.source || existing?.source || '',
+    sourceLabel: seriesItem?.sourceLabel || existing?.sourceLabel || '',
+    seriesUrl: seriesItem?.url || existing?.seriesUrl || '',
+    seriesId: seriesItem?.id || existing?.seriesId || '',
+    chapterUrl,
+    chapterTitle: chapterTitle || existing?.chapterTitle || 'فصل مانغا',
+    chapterNum: chNum ?? existing?.chapterNum ?? null,
+    panelIdx: Math.max(0, Number(panelIdx) || 0),
+    totalPanels: Math.max(1, Number(totalPanels) || 1),
+    readAt: now,
+  };
+  if (existingIdx >= 0) {
+    userState.data.history.splice(existingIdx, 1);
+  }
+  userState.data.history.unshift(entry);
+  if (userState.data.history.length > 120) {
+    userState.data.history.length = 120;
+  }
+
+  // If this series is already in the user's library, update its latest chapter & promote 'plan' -> 'reading'
+  const matchedKey =
+    (seriesKey && userState.data.library[seriesKey] ? seriesKey : '') ||
+    Object.keys(userState.data.library).find((k) => {
+      const lib = userState.data.library[k];
+      return lib.lastChapterUrl === chapterUrl || (entry.seriesKey && k === entry.seriesKey);
+    });
+
+  if (matchedKey) {
+    const lib = userState.data.library[matchedKey];
+    lib.lastChapterUrl = chapterUrl;
+    lib.lastChapterTitle = chapterTitle || lib.lastChapterTitle;
+    lib.lastChapterNum = chNum ?? lib.lastChapterNum;
+    if (lib.status === 'plan') lib.status = 'reading';
+    lib.updatedAt = now;
+  }
+
+  scheduleUserSync();
+}
+
+function updateSyncBadge(textOverride = '') {
+  if (!ui.libSyncBadge) return;
+  if (textOverride) {
+    ui.libSyncBadge.textContent = textOverride;
+    ui.libSyncBadge.className = 'badge badge-neutral';
+    return;
+  }
+  if (!userState.user) {
+    ui.libSyncBadge.textContent = 'حفظ محلي تلقائي';
+    ui.libSyncBadge.className = 'badge badge-neutral';
+    return;
+  }
+  if (userState.storageMode === 'cloud-kv') {
+    ui.libSyncBadge.textContent = 'متزامن سحابياً ✓';
+    ui.libSyncBadge.className = 'badge badge-synced';
+  } else if (userState.storageMode === 'local-disk') {
+    ui.libSyncBadge.textContent = 'متزامن مع حسابك ✓';
+    ui.libSyncBadge.className = 'badge badge-synced';
+  } else {
+    ui.libSyncBadge.textContent = 'حساب نشط • حفظ تلقائي ✓';
+    ui.libSyncBadge.className = 'badge badge-synced';
+  }
+}
+
+function updateAccountHeaderUi() {
+  if (userState.user) {
+    const initial = (userState.user.displayName || userState.user.username || 'م').trim().charAt(0).toUpperCase();
+    ui.accountAvatar.textContent = initial;
+    ui.accountAvatar.style.background = userState.user.avatarColor || '#e11d48';
+    ui.accountAvatar.classList.remove('hidden');
+    ui.accountLabel.textContent = userState.user.displayName || userState.user.username;
+  } else {
+    ui.accountAvatar.classList.add('hidden');
+    ui.accountLabel.textContent = 'تسجيل الدخول';
+  }
+}
+
+function scheduleUserSync() {
+  saveLocalUserData();
+  if (state.activeView === 'library') {
+    renderLibraryView();
+  }
+  if (!userState.user) return;
+  clearTimeout(userState.syncTimer);
+  updateSyncBadge('جارٍ الحفظ والمزامنة…');
+  userState.syncTimer = setTimeout(async () => {
+    try {
+      userState.syncing = true;
+      const res = await fetch('/api/user/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: userState.data }),
+      });
+      if (res.ok) {
+        const out = await res.json();
+        if (out.storageMode) userState.storageMode = out.storageMode;
+        updateSyncBadge();
+      } else if (res.status === 401) {
+        userState.user = null;
+        updateAccountHeaderUi();
+        updateSyncBadge();
+      }
+    } catch {
+      updateSyncBadge('حفظ محلي (غير متصل)');
+    } finally {
+      userState.syncing = false;
+    }
+  }, 750);
+}
+
+function findResumeChapterForSeries(item) {
+  const key = getSeriesLibraryKey(item);
+  const libEntry = userState.data.library[key];
+  if (libEntry?.lastChapterUrl) {
+    return {
+      url: libEntry.lastChapterUrl,
+      title: libEntry.lastChapterTitle || (libEntry.lastChapterNum != null ? `الفصل ${libEntry.lastChapterNum}` : 'آخر فصل'),
+    };
+  }
+  const histMatch = userState.data.history.find((h) => h.seriesKey === key);
+  if (histMatch?.chapterUrl) {
+    return {
+      url: histMatch.chapterUrl,
+      title: histMatch.chapterTitle || 'آخر فصل',
+    };
+  }
+  // Also scan loaded chapters against readChapters map to find latest read chapter
+  if (mdCatalog.currentChapters?.length) {
+    let bestCh = null;
+    let bestTs = 0;
+    for (const ch of mdCatalog.currentChapters) {
+      const ts = Number(userState.data.readChapters[ch.url]) || 0;
+      if (ts > bestTs) {
+        bestTs = ts;
+        bestCh = ch;
+      }
+    }
+    if (bestCh?.url) {
+      return { url: bestCh.url, title: bestCh.title || 'آخر فصل' };
+    }
+  }
+  return null;
+}
+
+function syncSeriesLibraryControls(item) {
+  if (!item || !ui.mdLibStatusSelect || !ui.mdFavBtn) return;
+  const key = getSeriesLibraryKey(item);
+  const entry = userState.data.library[key];
+
+  ui.mdLibStatusSelect.value = entry?.status || '';
+  const isFav = Boolean(entry?.favorite);
+  ui.mdFavBtn.textContent = isFav ? '♥ في المفضلة' : '♡ مفضلة';
+  ui.mdFavBtn.classList.toggle('btn-fav-active', isFav);
+
+  const resumeCh = findResumeChapterForSeries(item);
+  if (resumeCh?.url) {
+    ui.mdResumeSeriesBtn.textContent = `متابعة: ${String(resumeCh.title).slice(0, 26)}`;
+    ui.mdResumeSeriesBtn.dataset.resumeUrl = resumeCh.url;
+    ui.mdResumeSeriesBtn.classList.remove('hidden');
+  } else {
+    ui.mdResumeSeriesBtn.classList.add('hidden');
+    delete ui.mdResumeSeriesBtn.dataset.resumeUrl;
+  }
+}
+
+function renderLibraryView() {
+  const libList = Object.values(userState.data.library || {});
+  const readCount = Object.keys(userState.data.readChapters || {}).length;
+  const readingCount = libList.filter((i) => i.status === 'reading').length;
+  const favCount = libList.filter((i) => i.favorite).length;
+
+  // Profile header
+  if (userState.user) {
+    const name = userState.user.displayName || userState.user.username;
+    ui.libProfileAvatar.textContent = name.trim().charAt(0).toUpperCase();
+    ui.libProfileAvatar.style.background = userState.user.avatarColor || '#e11d48';
+    ui.libProfileName.textContent = name;
+    ui.libProfileSub.textContent = `@${userState.user.username} • يتم حفظ مكتبتك وتقدمك في القراءة تلقائياً.`;
+    ui.libAuthBtn.classList.add('hidden');
+    ui.libLogoutBtn.classList.remove('hidden');
+  } else {
+    ui.libProfileAvatar.textContent = 'م';
+    ui.libProfileAvatar.style.background = '#e11d48';
+    ui.libProfileName.textContent = 'قارئ زائر';
+    ui.libProfileSub.textContent = 'مكتبتك وسجل قراءتك محفوظان تلقائياً على هذا الجهاز — سجّل حساباً لحفظها ومزامنتها.';
+    ui.libAuthBtn.classList.remove('hidden');
+    ui.libLogoutBtn.classList.add('hidden');
+  }
+  updateSyncBadge();
+
+  ui.statLibraryCount.textContent = numFmt.format(libList.length);
+  ui.statReadCount.textContent = numFmt.format(readCount);
+  ui.statReadingCount.textContent = numFmt.format(readingCount);
+  ui.statFavCount.textContent = numFmt.format(favCount);
+
+  // Continue Reading horizontal strip (deduped by seriesKey or chapterUrl, top 10)
+  const seenSeries = new Set();
+  const continueItems = [];
+  for (const h of userState.data.history || []) {
+    const dedupeKey = h.seriesKey || h.chapterUrl;
+    if (seenSeries.has(dedupeKey)) continue;
+    seenSeries.add(dedupeKey);
+    continueItems.push(h);
+    if (continueItems.length >= 10) break;
+  }
+
+  ui.libContinueSection.classList.toggle('hidden', continueItems.length === 0);
+  ui.libContinueStrip.innerHTML = '';
+  if (continueItems.length > 0) {
+    const frag = document.createDocumentFragment();
+    for (const h of continueItems) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'lib-continue-card';
+      const pct = Math.min(100, Math.max(8, Math.round(((h.panelIdx + 1) / Math.max(1, h.totalPanels)) * 100)));
+
+      if (h.coverUrl) {
+        const img = document.createElement('img');
+        img.className = 'lib-continue-thumb';
+        img.src = h.coverUrl;
+        img.alt = h.title || '';
+        img.loading = 'lazy';
+        card.appendChild(img);
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'lib-continue-thumb';
+        ph.style.display = 'grid';
+        ph.style.placeItems = 'center';
+        ph.style.fontWeight = '900';
+        ph.style.color = 'var(--text-3)';
+        ph.textContent = '📖';
+        card.appendChild(ph);
+      }
+
+      const info = document.createElement('div');
+      info.className = 'lib-continue-info';
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = h.title || h.chapterTitle;
+      const chEl = document.createElement('span');
+      chEl.textContent = h.chapterTitle || 'متابعة القراءة';
+      const bar = document.createElement('div');
+      bar.className = 'lib-progress-bar';
+      const fill = document.createElement('i');
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+      info.append(titleEl, chEl, bar);
+      card.appendChild(info);
+
+      card.addEventListener('click', () => {
+        const libRef = h.seriesKey ? userState.data.library[h.seriesKey] : null;
+        loadChapterFromUrl(h.chapterUrl, {
+          seriesChapters: null,
+          seriesItem: libRef || (h.seriesUrl || h.seriesId ? {
+            key: h.seriesKey,
+            id: h.seriesId,
+            url: h.seriesUrl,
+            title: h.rawTitle || h.title,
+            arTitle: h.title,
+            coverUrl: h.coverUrl,
+            source: h.source,
+            sourceLabel: h.sourceLabel,
+          } : null),
+        });
+      });
+      frag.appendChild(card);
+    }
+    ui.libContinueStrip.appendChild(frag);
+  }
+
+  // Shelf tabs active state
+  ui.libShelfTabs.querySelectorAll('.md-tab').forEach((t) => {
+    const active = t.dataset.shelf === userState.activeShelf;
+    t.classList.toggle('active', active);
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+
+  // Render Grid for active shelf
+  ui.libGrid.innerHTML = '';
+  const shelf = userState.activeShelf;
+
+  if (shelf === 'history') {
+    const hist = userState.data.history || [];
+    if (!hist.length) {
+      renderLibraryEmptyState('سجل القراءة فارغ حتى الآن — ابدأ بقراءة أي فصل ليظهر هنا تلقائياً.');
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const h of hist) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'md-card';
+
+      const coverWrap = document.createElement('div');
+      coverWrap.className = h.coverUrl ? 'md-cover-wrap' : 'md-cover-wrap no-img';
+      if (h.coverUrl) {
+        const img = document.createElement('img');
+        img.src = h.coverUrl;
+        img.alt = h.title || '';
+        img.loading = 'lazy';
+        img.addEventListener('error', () => coverWrap.classList.add('no-img'));
+        coverWrap.appendChild(img);
+      }
+      const fb = document.createElement('div');
+      fb.className = 'md-cover-fallback';
+      fb.textContent = h.title || h.chapterTitle;
+      coverWrap.appendChild(fb);
+
+      if (h.sourceLabel || SOURCE_LABELS[h.source]) {
+        const b = document.createElement('span');
+        b.className = 'md-card-badge';
+        b.textContent = h.sourceLabel || SOURCE_LABELS[h.source];
+        coverWrap.appendChild(b);
+      }
+      const chBadge = document.createElement('span');
+      chBadge.className = 'md-card-ch-badge';
+      chBadge.textContent = h.chapterNum != null ? `ف ${h.chapterNum}` : 'متابعة';
+      coverWrap.appendChild(chBadge);
+
+      const body = document.createElement('div');
+      body.className = 'md-card-body';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'md-card-title';
+      titleEl.textContent = h.title || h.chapterTitle;
+      const metaEl = document.createElement('div');
+      metaEl.className = 'md-card-meta';
+      metaEl.textContent = h.chapterTitle;
+      body.append(titleEl, metaEl);
+      card.append(coverWrap, body);
+
+      card.addEventListener('click', () => loadChapterFromUrl(h.chapterUrl));
+      frag.appendChild(card);
+    }
+    ui.libGrid.appendChild(frag);
+    return;
+  }
+
+  let items = [...libList].sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+  if (shelf === 'favorite') {
+    items = items.filter((i) => i.favorite);
+  } else if (shelf !== 'all') {
+    items = items.filter((i) => i.status === shelf);
+  }
+
+  if (!items.length) {
+    renderLibraryEmptyState(
+      shelf === 'all'
+        ? 'مكتبتك فارغة حالياً — افتح أي مانغا من القائمة واختر «+ أضف لمكتبتي» أو «♡ مفضلة».'
+        : `لا توجد مانغا في رف «${SHELF_LABELS[shelf] || shelf}» حتى الآن.`
+    );
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const entry of items) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'md-card';
+
+    const displayTitle = entry.arTitle ? `${entry.arTitle} (${entry.title})` : entry.title;
+    const coverWrap = document.createElement('div');
+    coverWrap.className = entry.coverUrl ? 'md-cover-wrap' : 'md-cover-wrap no-img';
+    if (entry.coverUrl) {
+      const img = document.createElement('img');
+      img.src = entry.coverUrl;
+      img.alt = displayTitle;
+      img.loading = 'lazy';
+      img.addEventListener('error', () => coverWrap.classList.add('no-img'));
+      coverWrap.appendChild(img);
+    }
+    const fb = document.createElement('div');
+    fb.className = 'md-cover-fallback';
+    fb.textContent = entry.arTitle || entry.title;
+    coverWrap.appendChild(fb);
+
+    const statusBadge = document.createElement('span');
+    statusBadge.className = entry.status === 'completed' ? 'md-card-badge merged' : 'md-card-badge';
+    statusBadge.textContent = `${entry.favorite ? '♥ ' : ''}${SHELF_LABELS[entry.status] || 'مكتبتي'}`;
+    coverWrap.appendChild(statusBadge);
+
+    if (entry.lastChapterNum != null || entry.chapterCount > 0) {
+      const chBadge = document.createElement('span');
+      chBadge.className = 'md-card-ch-badge';
+      chBadge.textContent =
+        entry.lastChapterNum != null
+          ? `وصلت ف ${entry.lastChapterNum}`
+          : `${numFmt.format(entry.chapterCount)} فصل`;
+      coverWrap.appendChild(chBadge);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'md-card-body';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'md-card-title';
+    titleEl.textContent = displayTitle;
+    const metaEl = document.createElement('div');
+    metaEl.className = 'md-card-meta';
+    metaEl.textContent = entry.lastChapterTitle || entry.sourceLabel || SOURCE_LABELS[entry.source] || 'عربي';
+    body.append(titleEl, metaEl);
+    card.append(coverWrap, body);
+
+    card.addEventListener('click', () => {
+      setActiveView('home');
+      openCatalogChapters(entry);
+    });
+    frag.appendChild(card);
+  }
+  ui.libGrid.appendChild(frag);
+}
+
+function renderLibraryEmptyState(message) {
+  const box = document.createElement('div');
+  box.className = 'md-empty-state';
+  const p = document.createElement('p');
+  p.textContent = message;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn btn-primary';
+  btn.textContent = 'تصفح قائمة المانغا';
+  btn.addEventListener('click', () => setActiveView('home'));
+  box.append(p, btn);
+  ui.libGrid.appendChild(box);
+}
+
+function setAuthModalMode(mode) {
+  userState.authMode = mode === 'register' ? 'register' : 'login';
+  const isReg = userState.authMode === 'register';
+  ui.authTabLogin.classList.toggle('active', !isReg);
+  ui.authTabRegister.classList.toggle('active', isReg);
+  ui.authModalTitle.textContent = isReg ? 'إنشاء حساب مجاني في مانغا موشن' : 'تسجيل الدخول إلى مانغا موشن';
+  ui.authDisplayNameField.classList.toggle('hidden', !isReg);
+  ui.authPasswordInput.setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+  ui.authSubmitBtn.textContent = isReg ? 'إنشاء الحساب وحفظ مكتبتي' : 'تسجيل الدخول';
+  ui.authErrorText.classList.add('hidden');
+  ui.authErrorText.textContent = '';
+}
+
+function openAuthModal(mode = 'login') {
+  setAuthModalMode(mode);
+  ui.authModal.classList.remove('hidden');
+  setTimeout(() => ui.authUsernameInput.focus(), 40);
+}
+
+async function bootstrapAuthSession() {
+  updateAccountHeaderUi();
+  try {
+    const res = await fetch('/api/auth/me');
+    if (!res.ok) return;
+    const out = await res.json();
+    if (out.storageMode) userState.storageMode = out.storageMode;
+    if (out.authenticated && out.user) {
+      userState.user = {
+        username: out.user.username,
+        displayName: out.user.displayName,
+        avatarColor: out.user.avatarColor,
+      };
+      if (out.user.data) {
+        userState.data = mergeUserData(userState.data, out.user.data);
+        saveLocalUserData();
+      }
+      updateAccountHeaderUi();
+      updateSyncBadge();
+      if (state.activeView === 'library') renderLibraryView();
+      if (mdCatalog.selectedItem) syncSeriesLibraryControls(mdCatalog.selectedItem);
+    }
+  } catch {}
+}
+
+// Account, Library & Series Status Event Bindings
+ui.libraryNavBtn.addEventListener('click', () => setActiveView('library'));
+ui.accountNavBtn.addEventListener('click', () => {
+  if (userState.user) setActiveView('library');
+  else openAuthModal('login');
+});
+ui.libAuthBtn.addEventListener('click', () => openAuthModal('login'));
+ui.closeAuthModalBtn.addEventListener('click', () => ui.authModal.classList.add('hidden'));
+ui.authModal.addEventListener('click', (e) => {
+  if (e.target === ui.authModal) ui.authModal.classList.add('hidden');
+});
+ui.authTabLogin.addEventListener('click', () => setAuthModalMode('login'));
+ui.authTabRegister.addEventListener('click', () => setAuthModalMode('register'));
+
+ui.authForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = ui.authUsernameInput.value.trim();
+  const displayName = ui.authDisplayNameInput.value.trim();
+  const password = ui.authPasswordInput.value;
+  if (!username || !password) return;
+
+  ui.authErrorText.classList.add('hidden');
+  ui.authSubmitBtn.disabled = true;
+  const isReg = userState.authMode === 'register';
+  const endpoint = isReg ? '/api/auth/register' : '/api/auth/login';
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username,
+        displayName: isReg ? displayName : undefined,
+        password,
+        initialData: isReg ? userState.data : undefined,
+      }),
+    });
+    const out = await res.json();
+    if (!res.ok) {
+      throw new Error(out.error || 'تعذر إتمام العملية');
+    }
+    userState.user = {
+      username: out.user.username,
+      displayName: out.user.displayName,
+      avatarColor: out.user.avatarColor,
+    };
+    if (out.user.storageMode) userState.storageMode = out.user.storageMode;
+    userState.data = mergeUserData(userState.data, out.user.data);
+    saveLocalUserData();
+
+    ui.authPasswordInput.value = '';
+    ui.authModal.classList.add('hidden');
+    updateAccountHeaderUi();
+    updateSyncBadge();
+    if (state.activeView === 'library') renderLibraryView();
+    if (mdCatalog.selectedItem) syncSeriesLibraryControls(mdCatalog.selectedItem);
+
+    // Push merged local data into cloud/account immediately after sign-in
+    scheduleUserSync();
+    showToast(isReg ? `أهلاً بك ${userState.user.displayName}! تم حفظ مكتبتك في حسابك ✓` : `أهلاً بعودتك ${userState.user.displayName}! ✓`);
+  } catch (err) {
+    ui.authErrorText.textContent = err.message;
+    ui.authErrorText.classList.remove('hidden');
+  } finally {
+    ui.authSubmitBtn.disabled = false;
+  }
+});
+
+ui.libLogoutBtn.addEventListener('click', async () => {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+  } catch {}
+  userState.user = null;
+  updateAccountHeaderUi();
+  renderLibraryView();
+  showToast('تم تسجيل الخروج بنجاح');
+});
+
+ui.libShelfTabs.addEventListener('click', (e) => {
+  const tab = e.target.closest('.md-tab');
+  if (!tab?.dataset.shelf) return;
+  userState.activeShelf = tab.dataset.shelf;
+  renderLibraryView();
+});
+
+ui.mdLibStatusSelect.addEventListener('change', (e) => {
+  const item = mdCatalog.selectedItem;
+  if (!item) return;
+  const val = e.target.value;
+  const key = getSeriesLibraryKey(item);
+  if (val === '__remove') {
+    removeLibrarySeries(key);
+    syncSeriesLibraryControls(item);
+    showToast('تمت الإزالة من مكتبتك');
+    return;
+  }
+  if (!val) return;
+  upsertLibrarySeries(item, { status: val });
+  syncSeriesLibraryControls(item);
+  showToast(`تم الحفظ في «${SHELF_LABELS[val] || val}» ✓`);
+});
+
+ui.mdFavBtn.addEventListener('click', () => {
+  const item = mdCatalog.selectedItem;
+  if (!item) return;
+  const key = getSeriesLibraryKey(item);
+  const existing = userState.data.library[key];
+  const nextFav = !existing?.favorite;
+  upsertLibrarySeries(item, {
+    status: existing?.status || 'reading',
+    favorite: nextFav,
+  });
+  syncSeriesLibraryControls(item);
+  showToast(nextFav ? 'تمت الإضافة إلى المفضلة ♥' : 'تمت الإزالة من المفضلة');
+});
+
+ui.mdResumeSeriesBtn.addEventListener('click', () => {
+  const resumeUrl = ui.mdResumeSeriesBtn.dataset.resumeUrl;
+  if (!resumeUrl) return;
+  loadChapterFromUrl(resumeUrl, {
+    continueSession: false,
+    seriesChapters: mdCatalog.currentChapters.length > 1 ? mdCatalog.currentChapters : null,
+    seriesItem: mdCatalog.selectedItem,
+  });
+});
+
+ui.libExportBtn.addEventListener('click', () => {
+  const payload = {
+    app: 'MangaMotion Studio',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    username: userState.user?.username || 'guest',
+    data: userState.data,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `mangamotion-library-${dateStr}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 6000);
+  showToast('تم تحميل نسخة احتياطية من مكتبتك وتقدمك ✓');
+});
+
+ui.libImportInput.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const incoming = parsed?.data || parsed;
+    if (!incoming || (typeof incoming.library !== 'object' && !Array.isArray(incoming.history))) {
+      throw new Error('ملف النسخة الاحتياطية غير صالح');
+    }
+    userState.data = mergeUserData(userState.data, incoming);
+    scheduleUserSync();
+    renderLibraryView();
+    showToast('تم استيراد ودمج مكتبتك وتقدمك بنجاح ✓');
+  } catch (err) {
+    showToast(err.message || 'تعذر قراءة ملف النسخة الاحتياطية', true);
+  }
+});
+
+// Unlock mobile iOS/Android Web Audio seamlessly on first user gesture
+audio.unlockOnFirstGesture?.();
+
+// Restore active account session (if signed in)
+bootstrapAuthSession();
+
+// Start render loop
+requestAnimationFrame(tick);
+
+// Deep link (?chapter=<url> or ?view=library) opens directly; otherwise land on Homepage Manga Catalog!
+const initialSearchParams = new URLSearchParams(window.location.search);
+const initialChapterParam = initialSearchParams.get('chapter')?.trim();
+const initialViewParam = initialSearchParams.get('view')?.trim();
+if (initialChapterParam && /^https?:\/\//i.test(initialChapterParam)) {
+  ui.chapterUrlInput.value = initialChapterParam;
+  loadChapterFromUrl(initialChapterParam);
+} else if (initialViewParam === 'library') {
+  setActiveView('library', { pushHistory: false });
+} else {
+  setActiveView('home', { pushHistory: false });
+}

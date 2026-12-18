@@ -1,0 +1,736 @@
+/**
+ * Manga Panel Detector v2 (Event-First, Zero-Hallucination)
+ * - Recursive XY-Cut with SFX-bridged gutter detection
+ * - Color-banner scanlation credit page detector
+ * - Arabic speech-bubble reading duration estimation
+ * - Never hallucinates random whistles/booms when no Story Script is loaded
+ */
+
+export const AMBIENCE_META = {
+  silence: { label: 'صمت تام', icon: '🤫', color: '#64748b' },
+  indoor_quiet: { label: 'هدوء داخلي', icon: '🏠', color: '#94a3b8' },
+  tv_studio: { label: 'بث تلفزيوني هادئ', icon: '📺', color: '#38bdf8' },
+  stadium_distant: { label: 'همهمة ملعب بعيدة', icon: '🏟️', color: '#22c55e' },
+  stadium_loud: { label: 'أجواء ملعب مشتعلة', icon: '🔥', color: '#f97316' },
+  snow_wind: { label: 'نسيم ثلج شتوي', icon: '❄️', color: '#7dd3fc' },
+  outdoor_breeze: { label: 'نسيم خارجي لطيف', icon: '🌤️', color: '#fbbf24' },
+  rain: { label: 'مطر خفيف', icon: '🌧️', color: '#60a5fa' },
+};
+
+export const SFX_META = {
+  none: 'بدون مؤثر (قراءة هادئة)',
+  crowdRoar: 'هتاف مدرجات (Crowd Roar)',
+  applause: 'تصفيق (Applause)',
+  ballKick: 'ركلة كرة قدم (Ball Kick)',
+  turfSprint: 'ركض على العشب (Sprint)',
+  snowSteps: 'خطوات على الثلج (Snow Steps)',
+  pencilWrite: 'كتابة بقلم رصاص (Pencil)',
+  whistle: 'صافرة حكم (Whistle)',
+  breathBlow: 'نفخة هادئة / بخار (Breath)',
+  doorKnock: 'طرق باب خشبي (Door Knock)',
+  doorPound: 'طرق قوي ومستعجل (Door Pound)',
+  doorOpen: 'فتح باب خشبي (Door Open)',
+  twitchFocus: 'انتباه / توتر مفاجئ (Focus)',
+  heartThump: 'نبض خافت (Heartbeat)',
+  dramaticReveal: 'وقفة درامية ثقيلة (Reveal)',
+  subtleSwell: 'تمهيد جوي ناعم (Subtle Swell)',
+};
+
+export const ATMOSPHERE_META = {
+  none: 'بدون مؤثر بصري',
+  snow: 'تساقط ثلج 3D ❄️',
+  sunflare: 'أشعة شمس ذهبية ☀️',
+  floodlights: 'أضواء ملعب ✨',
+  steam: 'بخار كوب ساخن ☕',
+  speedLines: 'خطوط حركة سريعة ⚡',
+  tensionFocus: 'تركيز وتعتيم درامي 👁️',
+};
+
+export const CAMERA_META = {
+  steady: 'ثابت وهادئ للقراءة',
+  zoomIn: 'تقريب ناعم',
+  zoomOut: 'توسيع تدريجي',
+  panLeft: 'تمرير لليسار (يمين←يسار)',
+  panRight: 'تمرير لليمين',
+  tiltDown: 'نزول ناعم للأسفل',
+  tiltUp: 'صعود ناعم للأعلى',
+  dramaticReveal: 'كشف سينمائي شامل',
+};
+
+function findGutterBands(profile, minGap, threshold, edgeMargin) {
+  const len = profile.length;
+  const bands = [];
+  let inGap = false;
+  let start = 0;
+
+  for (let i = edgeMargin; i < len - edgeMargin; i++) {
+    if (profile[i] <= threshold) {
+      if (!inGap) {
+        inGap = true;
+        start = i;
+      }
+    } else if (inGap) {
+      inGap = false;
+      if (i - start >= minGap) {
+        bands.push({ start, end: i, size: i - start });
+      }
+    }
+  }
+  if (inGap && len - edgeMargin - start >= minGap) {
+    bands.push({ start, end: len - edgeMargin, size: len - edgeMargin - start });
+  }
+  return bands;
+}
+
+function findBridgedHorizontalGutters(content, w, box, minGap, edgeMarginY) {
+  // Detects real manga gutters even when Japanese SFX calligraphy crosses 15-35% of the gutter
+  const bw = box.x1 - box.x0;
+  const bh = box.y1 - box.y0;
+  const score = new Float32Array(bh);
+
+  for (let y = 0; y < bh; y++) {
+    const row = (box.y0 + y) * w;
+    let emptyCount = 0;
+    let maxWhiteRun = 0;
+    let curRun = 0;
+    for (let x = box.x0; x < box.x1; x++) {
+      if (content[row + x] === 0) {
+        emptyCount++;
+        curRun++;
+        if (curRun > maxWhiteRun) maxWhiteRun = curRun;
+      } else {
+        curRun = 0;
+      }
+    }
+    const emptyRatio = emptyCount / bw;
+    const runRatio = maxWhiteRun / bw;
+    // If >= 68% empty AND contains a clean contiguous white gutter span >= 42% width
+    score[y] = emptyRatio >= 0.68 && runRatio >= 0.42 ? 0.0 : 1.0;
+  }
+
+  return findGutterBands(score, Math.max(3, minGap), 0.1, edgeMarginY);
+}
+
+function buildBandsToSegments(bands, totalStart, totalEnd, minSegmentSize) {
+  const segs = [];
+  let cursor = totalStart;
+  for (const b of bands) {
+    const absStart = totalStart + b.start;
+    const absEnd = totalStart + b.end;
+    if (absStart - cursor >= minSegmentSize) {
+      segs.push([cursor, absStart]);
+    }
+    cursor = absEnd;
+  }
+  if (totalEnd - cursor >= minSegmentSize) {
+    segs.push([cursor, totalEnd]);
+  }
+  return segs;
+}
+
+function detectBubblesInPanels(img, panels, readingOrder = 'rtl') {
+  try {
+    const natW = img.naturalWidth || img.width || 800;
+    const natH = img.naturalHeight || img.height || 1200;
+    const scale = Math.min(1, 420 / Math.max(natW, natH));
+    const w = Math.max(64, Math.round(natW * scale));
+    const h = Math.max(64, Math.round(natH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+
+    const lum = new Uint8Array(w * h);
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      lum[p] = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+    }
+
+    const visited = new Uint8Array(w * h);
+    const stack = new Int32Array(w * h);
+
+    for (const panel of panels) {
+      const rx0 = Math.max(1, Math.floor(panel.rect.x * w));
+      const ry0 = Math.max(1, Math.floor(panel.rect.y * h));
+      const rx1 = Math.min(w - 2, Math.ceil((panel.rect.x + panel.rect.w) * w));
+      const ry1 = Math.min(h - 2, Math.ceil((panel.rect.y + panel.rect.h) * h));
+      const pw = Math.max(1, rx1 - rx0);
+      const ph = Math.max(1, ry1 - ry0);
+      const panelArea = pw * ph;
+
+      // Clear visited within panel bounds
+      for (let y = ry0; y <= ry1; y++) {
+        visited.fill(0, y * w + rx0, y * w + rx1 + 1);
+      }
+
+      const found = [];
+      for (let y = ry0 + 2; y < ry1 - 2; y += 2) {
+        for (let x = rx0 + 2; x < rx1 - 2; x += 2) {
+          const idx = y * w + x;
+          if (visited[idx] || lum[idx] < 236) continue;
+
+          // Iterative flood-fill over contiguous bright bubble white space
+          let sp = 0;
+          stack[sp++] = idx;
+          visited[idx] = 1;
+          let count = 0;
+          let minX = x, maxX = x, minY = y, maxY = y;
+          let touchesEdge = false;
+
+          while (sp > 0) {
+            const cur = stack[--sp];
+            const cx = cur % w;
+            const cy = (cur - cx) / w;
+            count++;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+            if (cx <= rx0 + 1 || cx >= rx1 - 1 || cy <= ry0 + 1 || cy >= ry1 - 1) {
+              touchesEdge = true;
+            }
+            const neighbors = [cur - 1, cur + 1, cur - w, cur + w];
+            for (const n of neighbors) {
+              if (n < 0 || n >= w * h || visited[n]) continue;
+              const nx = n % w;
+              const ny = (n - nx) / w;
+              if (nx < rx0 || nx > rx1 || ny < ry0 || ny > ry1) continue;
+              if (lum[n] >= 234) {
+                visited[n] = 1;
+                stack[sp++] = n;
+              }
+            }
+          }
+
+          const bw = maxX - minX + 1;
+          const bh = maxY - minY + 1;
+          const bboxArea = bw * bh;
+          const relArea = bboxArea / panelArea;
+          if (touchesEdge && relArea > 0.34) continue; // Ignore giant sky/background
+          if (relArea < 0.018 || relArea > 0.36 || bw < 14 || bh < 14) continue;
+
+          // Verify dark Arabic text strokes live inside this bright bubble bounding box
+          let inkInside = 0;
+          let interiorPixels = 0;
+          for (let iy = minY + 2; iy < maxY - 2; iy++) {
+            const row = iy * w;
+            for (let ix = minX + 2; ix < maxX - 2; ix++) {
+              interiorPixels++;
+              if (lum[row + ix] < 130) inkInside++;
+            }
+          }
+          const inkRatio = inkInside / Math.max(1, interiorPixels);
+          if (inkRatio >= 0.025 && inkRatio <= 0.42) {
+            const padX = Math.max(3, Math.round(bw * 0.08));
+            const padY = Math.max(3, Math.round(bh * 0.08));
+            found.push({
+              x: Math.max(0, (minX - padX) / w),
+              y: Math.max(0, (minY - padY) / h),
+              w: Math.min(1, (bw + padX * 2) / w),
+              h: Math.min(1, (bh + padY * 2) / h),
+            });
+          }
+        }
+      }
+
+      // Sort bubbles in authentic reading order (RTL: right-to-left, top-to-bottom)
+      found.sort((a, b) => {
+        const yOverlap = Math.abs(a.y - b.y) < Math.min(a.h, b.h) * 0.65;
+        if (yOverlap) return readingOrder === 'rtl' ? b.x - a.x : a.x - b.x;
+        return a.y - b.y;
+      });
+      panel.bubbles = found.slice(0, 6);
+
+      // === Zero-API Visual Feature Extraction (strictly OUTSIDE speech bubbles!) ===
+      const isInsideBubble = (nx, ny) => {
+        for (const b of panel.bubbles) {
+          if (nx >= b.x && nx <= b.x + b.w && ny >= b.y && ny <= b.y + b.h) return true;
+        }
+        return false;
+      };
+
+      const orientBins = new Int32Array(8);
+      let strongEdges = 0;
+      let artPixels = 0;
+      let darkArtPixels = 0;
+      let topSkyPixels = 0;
+      let topArtPixels = 0;
+      let snowDotCandidates = 0;
+      const topCutY = ry0 + Math.floor(ph * 0.3);
+
+      for (let y = ry0 + 1; y < ry1 - 1; y++) {
+        const row = y * w;
+        const ny = y / h;
+        for (let x = rx0 + 1; x < rx1 - 1; x++) {
+          if (isInsideBubble(x / w, ny)) continue;
+          const idx = row + x;
+          const l = lum[idx];
+          artPixels++;
+          if (l < 48) darkArtPixels++;
+          if (y < topCutY) {
+            topArtPixels++;
+            if (l > 224) topSkyPixels++;
+          }
+
+          const gx = lum[idx + 1] - lum[idx - 1];
+          const gy = lum[idx + w] - lum[idx - w];
+          const mag = Math.abs(gx) + Math.abs(gy);
+          if (mag > 88) {
+            strongEdges++;
+            let ang = Math.atan2(gy, gx);
+            if (ang < 0) ang += Math.PI;
+            const bin = Math.min(7, Math.floor((ang / Math.PI) * 8));
+            orientBins[bin]++;
+          }
+        }
+      }
+
+      const sortedBins = Array.from(orientBins).sort((a, b) => b - a);
+      const dirConcentration = strongEdges > 30 ? (sortedBins[0] + sortedBins[1]) / strongEdges : 0;
+      const strongEdgeDensity = strongEdges / Math.max(1, artPixels);
+      const darkInkRatio = darkArtPixels / Math.max(1, artPixels);
+      const topSkyRatio = topSkyPixels / Math.max(1, topArtPixels);
+
+      panel.vision = {
+        dirConcentration: Number(dirConcentration.toFixed(3)),
+        strongEdgeDensity: Number(strongEdgeDensity.toFixed(3)),
+        darkInkRatio: Number(darkInkRatio.toFixed(3)),
+        topSkyRatio: Number(topSkyRatio.toFixed(3)),
+        bubbleCount: panel.bubbles.length,
+        area: Number((panel.rect.w * panel.rect.h).toFixed(3)),
+        aspect: Number(((panel.rect.w * natW) / Math.max(1, panel.rect.h * natH)).toFixed(2)),
+      };
+    }
+  } catch {
+    for (const p of panels) {
+      p.bubbles = [];
+      p.vision = null;
+    }
+  }
+}
+
+/**
+ * Zero-API Smart Vision Chapter Director (Visual Choreography + Mobile Haptics Only!)
+ * Runs automatically on ANY chapter without a curated/AI Story Script.
+ * Guarantees:
+ * - ZERO guessed stock SFX (no random booms, fake whistles, or room hiss!).
+ * - Pure visual pacing & subtle camera motion + tactile mobile Haptic pulses on big impacts.
+ * - Real scene Foley only plays on chapters explicitly directed by a curated script or Vision AI.
+ */
+export function applySmartVisionDirectorToChapter(pages) {
+  let panelsSinceLastImpact = 4;
+
+  for (const page of pages) {
+    if (page.isCreditPage || !page.panels?.length) continue;
+    // Never overwrite pages already directed by a curated Story Script or Vision AI
+    if (page.panels.some((p) => p.directed)) continue;
+
+    for (const panel of page.panels) {
+      const v = panel.vision || {};
+      const isSplash = (v.area || 0) > 0.68 || page.panels.length === 1;
+      const isStrongAction = (v.strongEdgeDensity || 0) > 0.145 && (v.dirConcentration || 0) > 0.48;
+      const isDarkCloseUp = (v.darkInkRatio || 0) > 0.48 && (v.bubbleCount || 0) <= 1;
+
+      panel.ambience = 'silence';
+      panel.sfx = 'none';
+      panel.atmosphere = 'none';
+      panel.entrance = 'popOut';
+      panel.shake = false;
+      panel.haptic = 'none';
+      panel.eventLabel = '';
+      panel.smartVision = true;
+
+      if (isSplash) {
+        panel.entrance = 'slam';
+        panel.cameraMove = 'dramaticReveal';
+        panel.haptic = 'impact';
+        panel.eventLabel = 'لقطة درامية شاملة';
+        panelsSinceLastImpact = 0;
+      } else if (isStrongAction && panelsSinceLastImpact >= 4) {
+        panel.entrance = 'slam';
+        panel.atmosphere = 'speedLines';
+        panel.haptic = 'impact';
+        panel.eventLabel = 'مشهد حركة سريعة';
+        panelsSinceLastImpact = 0;
+      } else if (isDarkCloseUp && panelsSinceLastImpact >= 5) {
+        panel.entrance = 'snapFocus';
+        panel.atmosphere = 'tensionFocus';
+        panel.haptic = 'tension';
+        panel.eventLabel = 'لحظة تركيز';
+        panelsSinceLastImpact = 0;
+      } else {
+        panelsSinceLastImpact++;
+      }
+    }
+  }
+}
+
+export function detectPanelsForImage(img, options = {}) {
+  const {
+    readingOrder = 'rtl',
+    pageIndex = 0,
+    scriptPage = null,
+    serverLikelyCredit = false,
+  } = options;
+
+  const natW = img.naturalWidth || img.width || 800;
+  const natH = img.naturalHeight || img.height || 1200;
+
+  // If a curated or AI-saved Story Script defines exact panels for this page, apply it directly!
+  if (scriptPage && Array.isArray(scriptPage.panels) && scriptPage.panels.length > 0 && scriptPage.panels[0].rect) {
+    const panels = scriptPage.panels.map((sp, panelIdx) => {
+      const r = sp.rect;
+      return {
+        id: `p${pageIndex}_panel${panelIdx}`,
+        pageIndex,
+        panelIndex: panelIdx,
+        rect: { x: r.x, y: r.y, w: r.w, h: r.h },
+        focal: { x: r.x + r.w * 0.5, y: r.y + r.h * 0.5 },
+        eventLabel: sp.eventLabel || '',
+        ambience: sp.ambience || 'silence',
+        sfx: sp.sfx || 'none',
+        atmosphere: sp.atmosphere || 'none',
+        entrance: sp.entrance || 'popOut',
+        shake: Boolean(sp.shake),
+        cameraMove: sp.cameraMove || 'steady',
+        duration: Number(sp.readingSeconds || sp.duration || 4.0),
+        caption: sp.caption || '',
+        sfxText: sp.sfxText || '',
+        bubbles: [],
+        directed: true,
+      };
+    });
+
+    detectBubblesInPanels(img, panels, readingOrder);
+
+    return {
+      pageIndex,
+      width: natW,
+      height: natH,
+      isCreditPage: Boolean(scriptPage.isCreditPage),
+      pageSummary: scriptPage.pageSummary || '',
+      panels,
+    };
+  }
+
+  // Downscale for fast pixel analysis
+  const maxDim = 440;
+  const scale = Math.min(1, maxDim / Math.max(natW, natH));
+  const w = Math.max(64, Math.round(natW * scale));
+  const h = Math.max(64, Math.round(natH * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  const { data } = ctx.getImageData(0, 0, w, h);
+
+  const lum = new Uint8Array(w * h);
+  let colorfulPixels = 0;
+  let flatUiPixels = 0;
+
+  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    lum[p] = (r * 77 + g * 150 + b * 29) >> 8;
+    const sat = Math.max(r, g, b) - Math.min(r, g, b);
+    if (sat > 30) colorfulPixels++;
+  }
+
+  const colorRatio = colorfulPixels / Math.max(1, w * h);
+
+  // Sample outer border to detect white vs dark gutter page
+  let darkBorder = 0;
+  let lightBorder = 0;
+  for (let x = 0; x < w; x++) {
+    if (lum[x] > 215) lightBorder++;
+    else if (lum[x] < 40) darkBorder++;
+    if (lum[(h - 1) * w + x] > 215) lightBorder++;
+    else if (lum[(h - 1) * w + x] < 40) darkBorder++;
+  }
+  for (let y = 0; y < h; y++) {
+    if (lum[y * w] > 215) lightBorder++;
+    else if (lum[y * w] < 40) darkBorder++;
+    if (lum[y * w + (w - 1)] > 215) lightBorder++;
+    else if (lum[y * w + (w - 1)] < 40) darkBorder++;
+  }
+  const isDarkGutterPage = darkBorder > lightBorder * 1.45;
+
+  const content = new Uint8Array(w * h);
+  for (let i = 0; i < lum.length; i++) {
+    content[i] = isDarkGutterPage ? (lum[i] > 32 ? 1 : 0) : (lum[i] < 232 ? 1 : 0);
+  }
+
+  const grad = new Uint8Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * w;
+    for (let x = 1; x < w - 1; x++) {
+      const gx = Math.abs(lum[row + x + 1] - lum[row + x - 1]);
+      const gy = Math.abs(lum[row + w + x] - lum[row - w + x]);
+      const mag = Math.min(255, (gx + gy) >> 1);
+      grad[row + x] = mag;
+      if (mag < 4 && lum[row + x] > 40 && lum[row + x] < 225) flatUiPixels++;
+    }
+  }
+  const flatUiRatio = flatUiPixels / Math.max(1, w * h);
+
+  // Detect scanlation team recruitment/credits banners (flat colored UI cards at start/end)
+  const isCreditPage = Boolean(
+    scriptPage?.isCreditPage ||
+    serverLikelyCredit ||
+    (pageIndex <= 3 && colorRatio > 0.14 && flatUiRatio > 0.42)
+  );
+
+  const trimBox = (x0, y0, x1, y1) => {
+    let top = y0;
+    let bot = y1;
+    let left = x0;
+    let right = x1;
+    const rw = Math.max(1, x1 - x0);
+    const rh = Math.max(1, y1 - y0);
+
+    while (top < bot - 6) {
+      let c = 0;
+      const row = top * w;
+      for (let x = left; x < right; x++) c += content[row + x];
+      if (c / rw > 0.022) break;
+      top++;
+    }
+    while (bot > top + 6) {
+      let c = 0;
+      const row = (bot - 1) * w;
+      for (let x = left; x < right; x++) c += content[row + x];
+      if (c / rw > 0.022) break;
+      bot--;
+    }
+    while (left < right - 6) {
+      let c = 0;
+      for (let y = top; y < bot; y++) c += content[y * w + left];
+      if (c / rh > 0.022) break;
+      left++;
+    }
+    while (right > left + 6) {
+      let c = 0;
+      for (let y = top; y < bot; y++) c += content[y * w + (right - 1)];
+      if (c / rh > 0.022) break;
+      right--;
+    }
+    return { x0: left, y0: top, x1: right, y1: bot };
+  };
+
+  const minPanelW = Math.max(24, Math.round(w * 0.16));
+  const minPanelH = Math.max(22, Math.round(h * 0.10));
+  const minGapH = Math.max(2, Math.round(h * 0.008));
+  const minGapW = Math.max(2, Math.round(w * 0.009));
+
+  const leaves = [];
+
+  const splitRegion = (rx0, ry0, rx1, ry1, depth) => {
+    const box = trimBox(rx0, ry0, rx1, ry1);
+    const bw = box.x1 - box.x0;
+    const bh = box.y1 - box.y0;
+    if (bw < minPanelW || bh < minPanelH) return;
+
+    if (depth >= 5 || (bw < w * 0.34 && bh < h * 0.24)) {
+      leaves.push(box);
+      return;
+    }
+
+    const rowProj = new Float32Array(bh);
+    for (let y = 0; y < bh; y++) {
+      const row = (box.y0 + y) * w;
+      let sum = 0;
+      for (let x = box.x0; x < box.x1; x++) sum += content[row + x];
+      rowProj[y] = sum / bw;
+    }
+
+    const colProj = new Float32Array(bw);
+    for (let x = 0; x < bw; x++) {
+      let sum = 0;
+      const col = box.x0 + x;
+      for (let y = box.y0; y < box.y1; y++) sum += content[y * w + col];
+      colProj[x] = sum / bh;
+    }
+
+    const edgeMarginY = Math.max(6, Math.round(bh * 0.07));
+    const edgeMarginX = Math.max(6, Math.round(bw * 0.08));
+
+    let hBands = findGutterBands(rowProj, minGapH, 0.032, edgeMarginY);
+    if (!hBands.length && bh > h * 0.32) {
+      hBands = findGutterBands(rowProj, minGapH + 1, 0.058, edgeMarginY);
+    }
+    // Bridged-gutter fallback (handles Japanese SFX crossing horizontal gutters!)
+    if (!hBands.length && bh > h * 0.45 && depth <= 2) {
+      hBands = findBridgedHorizontalGutters(content, w, box, minGapH + 1, edgeMarginY);
+    }
+
+    let vBands = findGutterBands(colProj, minGapW, 0.032, edgeMarginX);
+    if (!vBands.length && bw > w * 0.42) {
+      vBands = findGutterBands(colProj, minGapW + 1, 0.055, edgeMarginX);
+    }
+
+    const hSegs = buildBandsToSegments(hBands, box.y0, box.y1, minPanelH);
+    const vSegs = buildBandsToSegments(vBands, box.x0, box.x1, minPanelW);
+
+    if (hSegs.length >= 2) {
+      for (const [sy0, sy1] of hSegs) {
+        splitRegion(box.x0, sy0, box.x1, sy1, depth + 1);
+      }
+      return;
+    }
+
+    if (vSegs.length >= 2) {
+      const ordered = readingOrder === 'rtl' ? [...vSegs].reverse() : vSegs;
+      for (const [sx0, sx1] of ordered) {
+        splitRegion(sx0, box.y0, sx1, box.y1, depth + 1);
+      }
+      return;
+    }
+
+    leaves.push(box);
+  };
+
+  const pageAspect = natH / Math.max(1, natW);
+  if (isCreditPage) {
+    leaves.push({ x0: 0, y0: 0, x1: w, y1: h });
+  } else if (pageAspect > 2.4) {
+    const sliceH = Math.round(w * 1.15);
+    const step = Math.round(sliceH * 0.85);
+    for (let y = 0; y < h; y += step) {
+      const y1 = Math.min(h, y + sliceH);
+      if (y1 - y >= minPanelH) leaves.push({ x0: 0, y0: y, x1: w, y1 });
+      if (y1 >= h) break;
+    }
+  } else {
+    splitRegion(0, 0, w, h, 0);
+  }
+
+  let finalBoxes = leaves.filter((b) => ((b.x1 - b.x0) * (b.y1 - b.y0)) / (w * h) >= 0.025);
+  if (finalBoxes.length === 0) {
+    finalBoxes = [{ x0: 0, y0: 0, x1: w, y1: h }];
+  } else if (finalBoxes.length === 1 && natW > natH * 1.15 && !isCreditPage) {
+    const b = finalBoxes[0];
+    const midX = (b.x0 + b.x1) >> 1;
+    finalBoxes =
+      readingOrder === 'rtl'
+        ? [
+            { x0: midX, y0: b.y0, x1: b.x1, y1: b.y1 },
+            { x0: b.x0, y0: b.y0, x1: midX, y1: b.y1 },
+            b,
+          ]
+        : [
+            { x0: b.x0, y0: b.y0, x1: midX, y1: b.y1 },
+            { x0: midX, y0: b.y0, x1: b.x1, y1: b.y1 },
+            b,
+          ];
+  }
+
+  if (finalBoxes.length > 9) {
+    finalBoxes = finalBoxes
+      .map((b, idx) => ({ b, idx, area: (b.x1 - b.x0) * (b.y1 - b.y0) }))
+      .sort((a, b) => b.area - a.area)
+      .slice(0, 8)
+      .sort((a, b) => a.idx - b.idx)
+      .map((item) => item.b);
+  }
+
+  // Zero-hallucination clean neutral defaults (unless merged with AI scriptPage)
+  const panels = finalBoxes.map((b, panelIdx) => {
+    const padX = Math.round(w * 0.008);
+    const padY = Math.round(h * 0.006);
+    const x0 = Math.max(0, b.x0 - padX);
+    const y0 = Math.max(0, b.y0 - padY);
+    const x1 = Math.min(w, b.x1 + padX);
+    const y1 = Math.min(h, b.y1 + padY);
+
+    let brightCount = 0;
+    let textLikeEdges = 0;
+    let total = 0;
+    let fxSum = 0;
+    let fySum = 0;
+    let weightSum = 0;
+
+    for (let y = y0; y < y1; y++) {
+      const row = y * w;
+      for (let x = x0; x < x1; x++) {
+        const l = lum[row + x];
+        const g = grad[row + x];
+        if (l > 236) brightCount++;
+        if (g > 35 && l > 110) textLikeEdges++;
+        const weight = g + (l < 85 ? 18 : 2);
+        fxSum += x * weight;
+        fySum += y * weight;
+        weightSum += weight;
+        total++;
+      }
+    }
+
+    total = Math.max(1, total);
+    const brightRatio = brightCount / total;
+    const textHint = textLikeEdges / total;
+
+    const nx = x0 / w;
+    const ny = y0 / h;
+    const nw = Math.max(0.05, (x1 - x0) / w);
+    const nh = Math.max(0.05, (y1 - y0) / h);
+    const area = nw * nh;
+    const realAspect = (nw * natW) / Math.max(1, nh * natH);
+    const isSplash = area > 0.72 || finalBoxes.length === 1;
+
+    // Gentle, natural camera choreography — never chaotic!
+    let cameraMove = 'steady';
+    if (isSplash) {
+      cameraMove = 'dramaticReveal';
+    } else if (realAspect > 1.75) {
+      cameraMove = readingOrder === 'rtl' ? 'panLeft' : 'panRight';
+    } else if (realAspect < 0.58) {
+      cameraMove = 'tiltDown';
+    } else {
+      cameraMove = panelIdx % 2 === 0 ? 'zoomIn' : 'steady';
+    }
+
+    // Comfortable Arabic reading duration estimate (3.0s - 7.0s)
+    const dialogueBoost = brightRatio > 0.18 && textHint > 0.04 ? Math.min(2.8, brightRatio * 4.5 + textHint * 8) : 0;
+    const duration = Number(Math.min(7.2, Math.max(2.8, 2.9 + area * 2.1 + dialogueBoost)).toFixed(1));
+
+    const aiOverride = scriptPage?.panels?.[panelIdx] || null;
+
+    return {
+      id: `p${pageIndex}_panel${panelIdx}`,
+      pageIndex,
+      panelIndex: panelIdx,
+      rect: { x: nx, y: ny, w: nw, h: nh },
+      focal: {
+        x: Math.min(nx + nw * 0.85, Math.max(nx + nw * 0.15, weightSum > 0 ? fxSum / weightSum / w : nx + nw * 0.5)),
+        y: Math.min(ny + nh * 0.85, Math.max(ny + nh * 0.15, weightSum > 0 ? fySum / weightSum / h : ny + nh * 0.5)),
+      },
+      eventLabel: aiOverride?.eventLabel || (isSplash ? 'لقطة صفحة كاملة' : ''),
+      ambience: aiOverride?.ambience || 'silence',
+      sfx: aiOverride?.sfx || (isSplash && !isCreditPage ? 'subtleSwell' : 'none'),
+      atmosphere: aiOverride?.atmosphere || 'none',
+      entrance: aiOverride?.entrance || (isSplash ? 'dramaticReveal' : 'popOut'),
+      shake: Boolean(aiOverride?.shake),
+      cameraMove: aiOverride?.cameraMove || cameraMove,
+      duration: Number(aiOverride?.readingSeconds || aiOverride?.duration || duration),
+      caption: aiOverride?.caption || '',
+      sfxText: aiOverride?.sfxText || '',
+      bubbles: [],
+      directed: Boolean(aiOverride),
+    };
+  });
+
+  detectBubblesInPanels(img, panels, readingOrder);
+
+  return {
+    pageIndex,
+    width: natW,
+    height: natH,
+    isCreditPage,
+    pageSummary: scriptPage?.pageSummary || '',
+    panels,
+  };
+}

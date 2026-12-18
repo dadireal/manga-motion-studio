@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="مانغا موشن" />
+  <title>مانغا موشن | قائمة المانغا والقراءة السينمائية</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" id="brandHomeBtn" class="brand brand-btn" aria-label="العودة للصفحة الرئيسية وقائمة المانغا">
+      <span class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+          <rect x="3" y="4" width="11" height="10" rx="1.5" fill="#f4f4f6" />
+          <rect x="17" y="4" width="12" height="16" rx="1.5" fill="#e11d48" />
+          <rect x="3" y="17" width="11" height="11" rx="1.5" fill="#f4f4f6" />
+          <rect x="17" y="23" width="12" height="5" rx="1.5" fill="#f4f4f6" />
+          <polygon points="21.5,9 21.5,15 26,12" fill="#f4f4f6" />
+        </svg>
+      </span>
+      <span class="brand-text">
+        <strong translate="no">مانغا موشن</strong>
+        <span>قراءة سينمائية بدون تشتيت</span>
+      </span>
+    </button>
+
+    <form id="urlForm" class="url-form" autocomplete="off">
+      <input
+        id="chapterUrlInput"
+        name="chapterUrl"
+        class="url-input"
+        type="url"
+        aria-label="رابط فصل المانغا"
+        spellcheck="false"
+        placeholder="الصق رابط أي فصل (xsano-manga أو MangaDex)…"
+        value=""
+        required
+      />
+      <button type="submit" id="loadChapterBtn" class="btn btn-primary">فتح الرابط</button>
+    </form>
+
+    <div class="topbar-actions">
+      <button type="button" id="homeNavBtn" class="btn btn-primary">قائمة المانغا</button>
+      <button type="button" id="libraryNavBtn" class="btn">مكتبتي</button>
+      <button type="button" id="resumeReaderBtn" class="btn hidden">متابعة القراءة</button>
+      <button type="button" id="shareChapterBtn" class="btn hidden" aria-label="مشاركة رابط الفصل">مشاركة</button>
+      <label class="btn desktop-only-action" title="رفع صور فصل من جهازك">
+        صور محلية
+        <input id="localFilesInput" type="file" accept="image/*" multiple hidden />
+      </label>
+      <button type="button" id="openDrawerBtn" class="btn hidden">الإخراج والصوت</button>
+      <button type="button" id="accountNavBtn" class="btn account-pill" aria-label="حسابي وتسجيل الدخول">
+        <span id="accountAvatar" class="account-avatar hidden" aria-hidden="true"></span>
+        <span id="accountLabel">تسجيل الدخول</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Homepage: Full Manga Catalog (Mobile-App-Ready) -->
+  <section id="homeView" class="home-view" aria-label="الصفحة الرئيسية وقائمة المانغا">
+    <div class="home-header-row">
+      <div class="home-title-group">
+        <h1>قائمة المانغا</h1>
+        <p id="mdStatusBar" class="md-status" aria-live="polite">جارٍ تحميل القائمة…</p>
+      </div>
+      <div class="home-hero-actions">
+        <button type="button" id="homeContinueBtn" class="btn btn-primary hidden"></button>
+        <button type="button" id="homeDemoBtn" class="btn btn-showcase">عرض تجريبي: Ao Ashi 207</button>
+      </div>
+    </div>
+
+    <div class="home-catalog-panel">
+      <div class="home-controls-top">
+        <div id="mdSourceTabs" class="md-source-tabs" role="tablist" aria-label="مصادر المانغا">
+          <button type="button" role="tab" aria-selected="true" class="md-tab active" data-source="complete">فصول كاملة عربي</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-source="all">الكل (كل المواقع)</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-source="3asq">مانجا العاشق</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-source="azora">أزورا مانجا</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-source="fareeqx">fareeqx (تيم إكس)</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-source="xsano">xsano عربي</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-source="mangadex">MangaDex</button>
+        </div>
+
+        <form id="mdSearchForm" class="md-search-row" autocomplete="off">
+          <input
+            id="mdSearchInput"
+            name="mangaQuery"
+            type="search"
+            class="url-input search-rtl"
+            aria-label="ابحث باسم المانغا"
+            placeholder="ابحث في كل المصادر العربية (One Piece, Berserk, Nano Machine, Solo)…"
+          />
+          <select id="mdLangSelect" class="mini-select" aria-label="لغة الترجمة">
+            <option value="ar" selected>العربية (AR)</option>
+            <option value="en">English (EN)</option>
+          </select>
+          <select id="mdSortSelect" class="mini-select" aria-label="ترتيب المانغا">
+            <option value="popular" selected>الأشهر</option>
+            <option value="rating">الأعلى تقييماً</option>
+            <option value="latest">آخر تحديث</option>
+            <option value="newest">الأحدث</option>
+          </select>
+          <button type="submit" id="mdSearchBtn" class="btn btn-primary">بحث</button>
+        </form>
+      </div>
+
+      <div id="mdGenreChips" class="md-genre-bar" role="group" aria-label="تصنيفات المانغا">
+        <button type="button" class="md-genre-chip active" data-tag="">الكل</button>
+        <button type="button" class="md-genre-chip" data-tag="action">أكشن</button>
+        <button type="button" class="md-genre-chip" data-tag="sports">رياضة</button>
+        <button type="button" class="md-genre-chip" data-tag="fantasy">فانتازيا</button>
+        <button type="button" class="md-genre-chip" data-tag="adventure">مغامرة</button>
+        <button type="button" class="md-genre-chip" data-tag="drama">دراما</button>
+        <button type="button" class="md-genre-chip" data-tag="mystery">غموض</button>
+        <button type="button" class="md-genre-chip" data-tag="comedy">كوميديا</button>
+        <button type="button" class="md-genre-chip" data-tag="romance">رومانسي</button>
+        <button type="button" class="md-genre-chip" data-tag="psychological">نفسي</button>
+        <button type="button" class="md-genre-chip" data-tag="horror">رعب</button>
+        <button type="button" class="md-genre-chip" data-tag="scifi">خيال علمي</button>
+        <button type="button" class="md-genre-chip" data-tag="slice">شريحة حياة</button>
+      </div>
+    </div>
+
+    <div id="mdGridWrap" class="home-grid-wrap">
+      <div id="mdGrid" class="home-catalog-grid"></div>
+      <div id="mdLoadMoreWrap" class="md-load-more-wrap hidden">
+        <button type="button" id="mdLoadMoreBtn" class="btn btn-primary">عرض المزيد من المانغا</button>
+      </div>
+    </div>
+
+    <div id="mdChaptersView" class="home-chapters-view hidden">
+      <div class="home-series-header">
+        <img id="mdSelectedCover" class="home-series-cover hidden" width="116" height="174" alt="" />
+        <div class="home-series-info">
+          <div class="home-series-top-row">
+            <button type="button" id="mdBackToGridBtn" class="btn">رجوع للقائمة</button>
+            <button type="button" id="mdResumeSeriesBtn" class="btn btn-primary hidden">متابعة القراءة</button>
+            <button type="button" id="mdReadFirstBtn" class="btn btn-primary hidden">ابدأ من أول فصل</button>
+            <button type="button" id="mdReadLatestBtn" class="btn hidden">أحدث فصل</button>
+            <select id="mdLibStatusSelect" class="mini-select lib-status-select" aria-label="حالة المانغا في مكتبتي">
+              <option value="">+ أضف لمكتبتي</option>
+              <option value="reading">أقرؤها الآن</option>
+              <option value="plan">للقراءة لاحقاً</option>
+              <option value="completed">مكتملة</option>
+              <option value="on_hold">متوقفة مؤقتاً</option>
+              <option value="__remove">✕ إزالة من المكتبة</option>
+            </select>
+            <button type="button" id="mdFavBtn" class="btn" aria-label="إضافة للمفضلة">♡ مفضلة</button>
+            <button type="button" id="mdMergeSourcesBtn" class="btn btn-showcase hidden">دمج الفصول الناقصة من المصادر</button>
+            <button type="button" id="mdSwitchLangBtn" class="btn btn-showcase hidden"></button>
+          </div>
+          <h2 id="mdSelectedTitle" class="home-series-title"></h2>
+          <div id="mdSelectedMeta" class="home-series-meta"></div>
+          <div class="home-series-filter-row">
+            <input id="mdChapterFilter" type="search" class="url-input search-rtl" style="flex:1; min-width:180px; max-width:280px;" aria-label="تصفية الفصول" placeholder="تصفية برقم أو عنوان الفصل…" />
+            <form id="mdJumpChapterForm" class="chapter-jump-form" autocomplete="off">
+              <input id="mdJumpChapterInput" type="number" step="any" min="0" class="url-input chapter-jump-input" aria-label="الانتقال السريع لرقم فصل" placeholder="رقم فصل…" />
+              <button type="submit" class="btn btn-compact">انتقال</button>
+            </form>
+            <button type="button" id="mdChapterSortBtn" class="btn btn-compact" aria-label="عكس ترتيب الفصول">الأقدم أولاً ↑</button>
+          </div>
+        </div>
+      </div>
+      <div id="mdChapterRanges" class="chapter-range-bar hidden" role="tablist" aria-label="نطاقات الفصول"></div>
+      <div id="mdChaptersList" class="home-chapters-list"></div>
+      <div id="mdChaptersMoreWrap" class="md-load-more-wrap hidden">
+        <button type="button" id="mdChaptersMoreBtn" class="btn">عرض فصول أكثر</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Personal Library, Reading Progress & Account Profile View -->
+  <section id="libraryView" class="home-view hidden" aria-label="مكتبتي وحسابي">
+    <div class="lib-profile-card">
+      <div class="lib-profile-main">
+        <div id="libProfileAvatar" class="lib-profile-avatar" aria-hidden="true">م</div>
+        <div class="lib-profile-copy">
+          <div class="lib-name-row">
+            <h1 id="libProfileName">قارئ زائر</h1>
+            <span id="libSyncBadge" class="badge badge-neutral">حفظ محلي تلقائي</span>
+          </div>
+          <p id="libProfileSub" class="lib-profile-sub">سجّل حساباً مجانياً لحفظ مكتبتك وتقدمك في القراءة والوصول إليها بسهولة.</p>
+        </div>
+      </div>
+
+      <div class="lib-stats-grid">
+        <div class="lib-stat-tile">
+          <strong id="statLibraryCount">0</strong>
+          <span>في مكتبتي</span>
+        </div>
+        <div class="lib-stat-tile">
+          <strong id="statReadCount">0</strong>
+          <span>فصل مقروء</span>
+        </div>
+        <div class="lib-stat-tile">
+          <strong id="statReadingCount">0</strong>
+          <span>أقرؤها الآن</span>
+        </div>
+        <div class="lib-stat-tile">
+          <strong id="statFavCount">0</strong>
+          <span>المفضلة</span>
+        </div>
+      </div>
+
+      <div class="lib-profile-actions">
+        <button type="button" id="libAuthBtn" class="btn btn-primary">تسجيل الدخول / إنشاء حساب</button>
+        <button type="button" id="libExportBtn" class="btn">تصدير نسخة احتياطية</button>
+        <label class="btn" title="استيراد ملف مكتبتك وتقدمك">
+          استيراد نسخة
+          <input id="libImportInput" type="file" accept="application/json,.json" hidden />
+        </label>
+        <button type="button" id="libLogoutBtn" class="btn btn-ghost hidden">تسجيل الخروج</button>
+      </div>
+    </div>
+
+    <div id="libContinueSection" class="lib-section hidden">
+      <div class="lib-section-head">
+        <h2>أكمل من حيث توقفت</h2>
+      </div>
+      <div id="libContinueStrip" class="lib-continue-strip"></div>
+    </div>
+
+    <div class="home-catalog-panel">
+      <div id="libShelfTabs" class="md-source-tabs" role="tablist" aria-label="رفوف مكتبتي">
+        <button type="button" role="tab" aria-selected="true" class="md-tab active" data-shelf="all">كل المكتبة</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="reading">أقرؤها الآن</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="plan">للقراءة لاحقاً</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="completed">مكتملة</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="on_hold">متوقفة</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="favorite">المفضلة ♥</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="history">سجل القراءة</button>
+      </div>
+    </div>
+
+    <div id="libGrid" class="home-catalog-grid"></div>
+  </section>
+
+  <main id="readerView" class="reader-main hidden">
+    <!-- Clean Context & Chapter Navigation Strip -->
+    <div class="status-strip">
+      <div class="status-left">
+        <button type="button" id="readerBackHomeBtn" class="btn btn-compact" title="العودة لقائمة المانغا">قائمة المانغا</button>
+        <span id="chapterTitle" class="chapter-title">مانغا موشن</span>
+        <span id="directorModeBadge" class="badge badge-neutral">جارٍ التحضير...</span>
+        <button type="button" id="toggleCreditsBtn" class="badge badge-btn" style="display:none;"></button>
+      </div>
+
+      <div class="status-right">
+        <div id="chapterNavGroup" class="chapter-nav-group" style="display:none;">
+          <button type="button" id="prevChapterBtn" class="btn btn-ghost" style="padding:5px 9px;" disabled>▶ السابق</button>
+          <select id="chapterPickerSelect" class="chapter-picker" title="اختر أي فصل من المانغا"></select>
+          <button type="button" id="nextChapterBtn" class="btn btn-primary" style="padding:5px 10px;" disabled>التالي ◀</button>
+        </div>
+
+        <div class="mode-switch" title="اختر وضع القراءة المفضل">
+          <button type="button" id="modeAutoBtn" class="active">تشغيل تلقائي</button>
+          <button type="button" id="modeInteractiveBtn">يدوي بوتيرتك</button>
+          <button type="button" id="modeScrollBtn">تمرير سينمائي</button>
+          <button type="button" id="modeClassicBtn">قراءة عادية</button>
+        </div>
+
+        <select id="viewModeSelect" class="mini-select" title="نمط العرض">
+          <option value="spotlight" selected>تركيز داخل الصفحة (Spotlight)</option>
+          <option value="assembly">تجميع حي بدون حرق (Shonen PV)</option>
+          <option value="card">بطاقة بانل منفصلة (Card)</option>
+        </select>
+
+        <select id="audioMoodSelect" class="mini-select" aria-label="جو الصوت أثناء القراءة" title="اختر جو القراءة (بدون أصوات تخمينية مزعجة)">
+          <option value="paper_only" selected>📄 ورق فقط (هادئ)</option>
+          <option value="rain">🌧️ مطر هادئ</option>
+          <option value="fireplace">🔥 نار مدفأة</option>
+          <option value="night_calm">🌙 ليل هادئ</option>
+          <option value="outdoor_breeze">🍃 نسيم لطيف</option>
+          <option value="story">🎬 مؤثرات القصة (AI/مخرج)</option>
+        </select>
+
+        <button type="button" id="bubbleZoomBtn" class="btn" aria-label="تكبير فقاعة الحوار">🔍 حوار</button>
+        <button type="button" id="muteBtn" class="btn" aria-label="تشغيل أو كتم الصوت">🔇</button>
+        <button type="button" id="fullscreenBtn" class="btn" aria-label="ملء الشاشة">⛶</button>
+      </div>
+    </div>
+
+    <!-- Classic / Normal Manga & Manhwa Reader (MangaDex + Mihon Style) -->
+    <section id="classicReaderStage" class="classic-reader hidden" aria-label="وضع القراءة العادي للمانغا">
+      <div class="classic-toolbar">
+        <div class="classic-layout-switch" role="group" aria-label="طريقة عرض الصفحات">
+          <button type="button" id="classicLayoutStripBtn" class="active">عمودي متصل (مانهوا/مانغا)</button>
+          <button type="button" id="classicLayoutSingleBtn">صفحة بصفحة</button>
+        </div>
+
+        <select id="classicFitSelect" class="mini-select" aria-label="حجم الصفحة">
+          <option value="comfortable" selected>عرض مريح (860px)</option>
+          <option value="width">ملائم للعرض الكامل</option>
+          <option value="height">ملائم للارتفاع</option>
+        </select>
+
+        <label class="check-row classic-gap-toggle">
+          <input id="classicGapCheck" type="checkbox" />
+          <span>فواصل بين الصفحات</span>
+        </label>
+
+        <span id="classicPageBadge" class="badge badge-neutral" style="margin-right:auto; font-variant-numeric:tabular-nums;">صفحة 0 / 0</span>
+      </div>
+
+      <div id="classicPagesContainer" class="classic-pages layout-strip fit-comfortable"></div>
+
+      <div id="classicSingleNav" class="classic-single-nav hidden">
+        <button type="button" id="classicPrevPageBtn" class="btn">▶ الصفحة السابقة</button>
+        <input id="classicPageSlider" class="timeline-slider" type="range" min="0" max="0" value="0" aria-label="شريط الصفحات" />
+        <button type="button" id="classicNextPageBtn" class="btn btn-primary">الصفحة التالية ◀</button>
+      </div>
+
+      <div id="classicEndBar" class="classic-end-bar">
+        <button type="button" id="classicPrevChBtn" class="btn" disabled>▶ الفصل السابق</button>
+        <button type="button" id="classicTopBtn" class="btn">↑ أعلى الفصل</button>
+        <button type="button" id="classicNextChBtn" class="btn btn-primary" disabled>الفصل التالي ◀</button>
+      </div>
+
+      <div id="classicFloatingPill" class="classic-floating-pill hidden" aria-live="polite">1 / 1</div>
+    </section>
+
+    <!-- Full-Width Immersive Cinema Stage (Sticky Virtual Track in Scroll Mode) -->
+    <div id="scrollStageTrack" class="scroll-stage-track">
+      <div id="canvasShell" class="canvas-shell">
+        <canvas id="cinemaCanvas" width="1280" height="720"></canvas>
+
+        <div id="navNextZone" class="nav-zone nav-zone-left" title="المشهد التالي (← أو عجلة الفأرة)">
+          <span class="nav-arrow-pill">◀ التالي</span>
+        </div>
+        <div id="navPrevZone" class="nav-zone nav-zone-right" title="المشهد السابق (→)">
+          <span class="nav-arrow-pill">السابق ▶</span>
+        </div>
+
+        <div id="scrollModeHint" class="scroll-mode-hint hidden">
+          📜 مرّر للأسفل للتحكم السينمائي بالمشاهد
+        </div>
+
+        <div id="loadingBadge" class="loading-badge hidden">
+          <span class="spinner"></span>
+          <span id="loadingBadgeText">جارٍ تحميل صفحات الفصل...</span>
+        </div>
+
+        <div id="startOverlay" class="stage-overlay-start">
+          <button type="button" id="bigStartBtn" class="big-start-btn">▶ ابدأ التشغيل التلقائي</button>
+          <div id="overlaySubtitle" style="color:#cbd5e1; font-size:13.5px; font-weight:700; text-align:center; max-width:480px;">
+            التشغيل التلقائي مفعّل افتراضياً — اضغط للبدء، أو Space للإيقاف المؤقت، و F لوضع ملء الشاشة السينمائي.
+          </div>
+        </div>
+
+        <!-- Cinematic Fullscreen Auto-Hide HUD (visible only in Fullscreen) -->
+        <div id="fsHud" class="fs-hud" aria-label="أدوات التحكم بوضع ملء الشاشة">
+          <div class="fs-top-bar">
+            <div class="fs-top-right">
+              <button type="button" id="fsExitTopBtn" class="fs-pill-btn" aria-label="خروج من ملء الشاشة">✕ خروج</button>
+              <div class="fs-title-stack">
+                <strong id="fsChapterTitle">مانغا موشن</strong>
+                <span id="fsProgressMeta">صفحة 0/0 • مشهد 0/0</span>
+              </div>
+            </div>
+            <div class="fs-top-left">
+              <button type="button" id="fsPrevChapterBtn" class="fs-pill-btn" disabled>▶ الفصل السابق</button>
+              <button type="button" id="fsNextChapterBtn" class="fs-pill-btn fs-pill-primary" disabled>الفصل التالي ◀</button>
+            </div>
+          </div>
+
+          <div class="fs-bottom-bar">
+            <div class="fs-slider-row">
+              <span id="fsTimeCounter" class="fs-counter">0 / 0</span>
+              <input id="fsTimelineSlider" class="timeline-slider fs-slider" type="range" min="0" max="0" value="0" aria-label="شريط المشاهد" />
+              <span id="fsPageCounter" class="fs-counter">ص 0/0</span>
+            </div>
+            <div class="fs-controls-row">
+              <div class="fs-btn-group">
+                <button type="button" id="fsPrevPanelBtn" class="fs-icon-btn" aria-label="المشهد السابق">⏴</button>
+                <button type="button" id="fsPlayPauseBtn" class="fs-pill-btn fs-pill-primary" aria-label="تشغيل أو إيقاف تلقائي">⏸ إيقاف</button>
+                <button type="button" id="fsNextPanelBtn" class="fs-icon-btn" aria-label="المشهد التالي">⏵</button>
+              </div>
+              <div class="fs-btn-group">
+                <button type="button" id="fsSpeedBtn" class="fs-pill-btn" aria-label="تغيير السرعة">1.0x</button>
+                <button type="button" id="fsBubbleZoomBtn" class="fs-pill-btn" aria-label="تكبير فقاعة الحوار">🔍 حوار</button>
+                <button type="button" id="fsMuteBtn" class="fs-icon-btn" aria-label="تشغيل أو كتم الصوت">🔇</button>
+                <button type="button" id="fsExitBtn" class="fs-icon-btn" aria-label="خروج من ملء الشاشة">⛶</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="chapterEndOverlay" class="chapter-end-overlay hidden">
+          <div class="chapter-end-card">
+            <div style="font-size:28px;">🎬</div>
+            <h3 id="endOverlayTitle">انتهى الفصل</h3>
+            <div id="endOverlayNextName" class="chapter-end-next-name"></div>
+            <div id="endCountdownWrap" class="countdown-track" style="display:none;">
+              <div id="endCountdownFill" class="countdown-fill"></div>
+            </div>
+            <div id="endCountdownText" style="font-size:12.5px; color:var(--text-2);"></div>
+            <div class="chapter-end-actions">
+              <button type="button" id="endGoNextBtn" class="btn btn-primary" style="display:none;">▶ انتقل الآن للفصل التالي</button>
+              <button type="button" id="endCancelAutoBtn" class="btn" style="display:none;">إيقاف العدّ التنازلي</button>
+              <button type="button" id="endReplayBtn" class="btn">↻ إعادة الفصل</button>
+              <button type="button" id="endCloseBtn" class="btn btn-ghost">إغلاق</button>
+            </div>
+            <label class="check-row" style="margin-top:4px;">
+              <input id="toggleAutoNextChapter" type="checkbox" checked />
+              <span>الانتقال تلقائياً للفصل التالي عند انتهاء الفصل</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimal Transport Bar -->
+    <div class="transport-bar">
+      <div class="timeline-row">
+        <span id="timelineCounter" class="time-label">0 / 0</span>
+        <input id="timelineSlider" class="timeline-slider" type="range" min="0" max="0" value="0" />
+        <span id="pageCounter" class="time-label">صفحة 0/0</span>
+      </div>
+
+      <div class="transport-actions">
+        <div class="btn-group">
+          <button type="button" id="prevPageBtn" class="btn" disabled>⏮ صفحة سابقة</button>
+          <button type="button" id="prevPanelBtn" class="btn" disabled>⏴ مشهد سابق</button>
+          <button type="button" id="playPauseBtn" class="btn btn-primary" disabled>▶ تشغيل تلقائي</button>
+          <button type="button" id="nextPanelBtn" class="btn" disabled>مشهد تالٍ ⏵</button>
+          <button type="button" id="nextPageBtn" class="btn" disabled>صفحة تالية ⏭</button>
+        </div>
+
+        <div class="btn-group">
+          <select id="speedSelect" class="mini-select" title="سرعة القراءة التلقائية">
+            <option value="0.75">0.75x (هادئ)</option>
+            <option value="1" selected>1.0x (طبيعي)</option>
+            <option value="1.25">1.25x (أسرع)</option>
+            <option value="1.5">1.5x (سريع)</option>
+          </select>
+          <button type="button" id="exportVideoBtn" class="btn" disabled>🎬 تصدير فيديو</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Pages & Scene Strip -->
+    <div class="filmstrip-card">
+      <div class="filmstrip-top">
+        <span>صفحات الفصل ومشاهد الصفحة الحالية</span>
+        <span id="detectedSummary" style="color:var(--accent);">بانتظار التحميل</span>
+      </div>
+      <div id="pagesStrip" class="pages-strip"></div>
+      <div id="panelsChips" class="panels-chips"></div>
+    </div>
+  </main>
+
+  <!-- Collapsible Studio Drawer (Cleanly hidden while reading!) -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="studioDrawer" class="studio-drawer closed">
+    <div class="drawer-header">
+      <h2>🎛️ استوديو الإخراج والصوت</h2>
+      <button type="button" id="closeDrawerBtn" class="btn btn-ghost" aria-label="إغلاق استوديو الإخراج">✕</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Audio Console (Foley-First, Music OFF by default) -->
+      <div class="section-box">
+        <h3>
+          <span>🎧 الصوت الواقعي (بدون تشتيت)</span>
+          <button type="button" id="testSfxBtn" class="btn" style="padding:4px 9px; font-size:11px;">اختبار المؤثر</button>
+        </h3>
+
+        <div class="slider-row">
+          <span>أصوات الأحداث الحقيقية</span>
+          <input id="sfxVol" type="range" min="0" max="1" step="0.02" value="0.85" />
+          <span id="sfxVolVal" class="slider-val">85%</span>
+        </div>
+
+        <div class="slider-row">
+          <span>أجواء المكان الواقعية</span>
+          <input id="ambVol" type="range" min="0" max="1" step="0.02" value="0.6" />
+          <span id="ambVolVal" class="slider-val">60%</span>
+        </div>
+
+        <div class="hint-text" style="font-size:11.5px; color:var(--text-3);">
+          تم إلغاء الأصوات التخميّنية المزعجة — القراءة تستخدم تقليب ورق طبيعي + جو هادئ من اختيارك + اهتزاز لمسي للهاتف.
+        </div>
+
+        <div class="inline-2">
+          <label class="check-row">
+            <input id="togglePageTurn" type="checkbox" checked />
+            <span>صوت تقليب الورق</span>
+          </label>
+          <label class="check-row">
+            <input id="toggleHaptics" type="checkbox" checked />
+            <span>اهتزاز لمسي للهاتف</span>
+          </label>
+          <label class="check-row">
+            <input id="toggleVfx" type="checkbox" checked />
+            <span>أجواء بصرية (ثلج/شمس)</span>
+          </label>
+          <label class="check-row">
+            <input id="toggleSfxText" type="checkbox" checked />
+            <span>كلمات SFX حركية</span>
+          </label>
+          <label class="check-row">
+            <input id="toggleHud" type="checkbox" checked />
+            <span>مؤشر الحدث والصفحة</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Current Panel Event Editor -->
+      <div class="section-box">
+        <h3>
+          <span>🎬 تعديل أحداث المشهد الحالي</span>
+          <span id="activePanelBadge" style="font-size:11.5px; color:var(--accent);">#-</span>
+        </h3>
+
+        <div class="field">
+          <label for="panelEventInput">وصف الحدث في هذا البانل</label>
+          <input id="panelEventInput" type="text" placeholder="مثال: طرق باب مكتب المدير" />
+        </div>
+
+        <div class="inline-2">
+          <div class="field">
+            <label for="panelAmbienceSelect">أجواء المكان</label>
+            <select id="panelAmbienceSelect">
+              <option value="silence">🤫 صمت تام</option>
+              <option value="indoor_quiet">🏠 هدوء داخلي</option>
+              <option value="tv_studio">📺 بث تلفزيوني هادئ</option>
+              <option value="stadium_distant">🏟️ همهمة ملعب بعيدة</option>
+              <option value="stadium_loud">🔥 أجواء ملعب مشتعلة</option>
+              <option value="snow_wind">❄️ نسيم ثلج شتوي</option>
+              <option value="outdoor_breeze">🌤️ نسيم خارجي لطيف</option>
+              <option value="rain">🌧️ مطر خفيف</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="panelSfxSelect">صوت الحدث (Foley)</label>
+            <select id="panelSfxSelect">
+              <option value="none">بدون مؤثر (هادئ)</option>
+              <option value="crowdRoar">هتاف مدرجات حقيقي</option>
+              <option value="applause">تصفيق ملعب حقيقي</option>
+              <option value="ballKick">ركلة كرة قدم</option>
+              <option value="turfSprint">ركض على العشب</option>
+              <option value="snowSteps">خطوات على الثلج</option>
+              <option value="pencilWrite">كتابة بقلم رصاص</option>
+              <option value="whistle">صافرة حكم</option>
+              <option value="breathBlow">نفخة هادئة / بخار</option>
+              <option value="doorKnock">طرق باب خشبي</option>
+              <option value="doorPound">طرق قوي على الباب</option>
+              <option value="doorOpen">فتح باب خشبي</option>
+              <option value="twitchFocus">انتباه مفاجئ</option>
+              <option value="heartThump">نبض قلب حقيقي</option>
+              <option value="dramaticReveal">صدمة سينمائية</option>
+              <option value="subtleSwell">تمهيد جوي ناعم</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="inline-2">
+          <div class="field">
+            <label for="panelAtmoSelect">مؤثر الجو البصري</label>
+            <select id="panelAtmoSelect">
+              <option value="none">بدون مؤثر بصري</option>
+              <option value="snow">❄️ تساقط ثلج 3D</option>
+              <option value="sunflare">☀️ أشعة شمس ذهبية</option>
+              <option value="floodlights">✨ أضواء ملعب متحركة</option>
+              <option value="steam">☕ بخار كوب ساخن</option>
+              <option value="speedLines">⚡ خطوط حركة سريعة</option>
+              <option value="tensionFocus">👁️ تركيز وتعتيم درامي</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="panelCameraSelect">حركة الكاميرا</label>
+            <select id="panelCameraSelect">
+              <option value="steady">ثابت وهادئ للقراءة</option>
+              <option value="zoomIn">تقريب ناعم</option>
+              <option value="zoomOut">توسيع تدريجي</option>
+              <option value="panLeft">تمرير لليسار</option>
+              <option value="panRight">تمرير لليمين</option>
+              <option value="tiltDown">نزول للأسفل</option>
+              <option value="tiltUp">صعود للأعلى</option>
+              <option value="dramaticReveal">كشف سينمائي شامل</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="inline-2">
+          <div class="field">
+            <label for="panelEntranceSelect">أسلوب دخول المشهد (2.5D / Sakuga)</label>
+            <select id="panelEntranceSelect">
+              <option value="popOut">بروز 2.5D ناعم من الصفحة</option>
+              <option value="slam">ضربة دخول حماسية (Sakuga Slam)</option>
+              <option value="snapFocus">تركيز مفاجئ (Snap Focus)</option>
+              <option value="doorReveal">كشف فتح الباب الضوئي (Door Reveal)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="panelDurationInput">مدة القراءة <span id="panelDurationLabel">4.0s</span></label>
+            <input id="panelDurationInput" type="range" min="1.5" max="10" step="0.2" value="4.0" />
+          </div>
+        </div>
+
+        <label class="check-row">
+          <input id="panelShakeCheck" type="checkbox" />
+          <span>اهتزاز صدمة قصير عند الدخول</span>
+        </label>
+
+        <div class="field">
+          <label for="panelCaptionInput">تعليق / حوار اختياري أسفل الشاشة</label>
+          <textarea id="panelCaptionInput" rows="2" placeholder="اختياري..."></textarea>
+        </div>
+
+        <button type="button" id="saveScriptBtn" class="btn btn-primary">💾 حفظ إخراج هذا الفصل للرجوع إليه لاحقاً</button>
+      </div>
+
+      <!-- Display & Video Export -->
+      <div class="section-box">
+        <h3><span>🎥 إعدادات العرض والتصدير</span></h3>
+
+        <div class="inline-2">
+          <div class="field">
+            <label for="aspectSelect">أبعاد الشاشة والتصدير</label>
+            <select id="aspectSelect">
+              <option value="16:9">16:9 سينما HD</option>
+              <option value="9:16">9:16 ريلز / تيك توك</option>
+              <option value="4:5">4:5 إنستغرام</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="readingOrderSelect">اتجاه القراءة</label>
+            <select id="readingOrderSelect">
+              <option value="rtl">مانغا (يمين ← يسار)</option>
+              <option value="ltr">مانهوا (يسار → يمين)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="exportScopeSelect">نطاق تصدير الفيديو (WebM)</label>
+          <select id="exportScopeSelect">
+            <option value="page">الصفحة الحالية فقط</option>
+            <option value="remaining">من هنا حتى نهاية الفصل</option>
+          </select>
+        </div>
+
+        <button type="button" id="openAiModalBtn" class="btn btn-ai" style="margin-top:4px;">✨ إعدادات متقدمة: المخرج الذكي AI (اختياري)</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Whole-Chapter AI Story Director Modal -->
+  <div id="aiModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>✨ المخرج الذكي المتسلسل (ربط الصوت بأحداث أي فصل)</h3>
+        <button type="button" id="closeAiModalBtn" class="btn btn-ghost" aria-label="إغلاق نافذة المخرج الذكي">✕</button>
+      </div>
+      <p class="hint-text">
+        عند لصق أي فصل مانغا جديد، لا نضع أبداً أصواتاً عشوائية. فعّل <b>المخرج الذكي AI</b> ليقرأ صفحات الفصل بالترتيب ويفهم القصة والطقس والأماكن (ثلج، ملعب، طرق باب، هدوء، هتاف...) ثم يحفظ الإخراج تلقائياً على جهازك!
+      </p>
+
+      <div class="inline-2">
+        <div class="field">
+          <label for="aiProviderSelect">مزوّد الذكاء الاصطناعي</label>
+          <select id="aiProviderSelect">
+            <option value="gemini">Google Gemini Vision (سريع ومجاني)</option>
+            <option value="openai">OpenAI / OpenRouter Vision</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="aiModelInput">الموديل (اختياري)</label>
+          <input id="aiModelInput" type="text" placeholder="gemini-2.5-flash" style="direction:ltr; text-align:left;" />
+        </div>
+      </div>
+
+      <div class="field" id="aiBaseUrlField" style="display:none;">
+        <label for="aiBaseUrlInput">Base URL (لـ OpenRouter أو OpenAI)</label>
+        <input id="aiBaseUrlInput" type="text" placeholder="https://api.openai.com/v1" style="direction:ltr; text-align:left;" />
+      </div>
+
+      <div class="field">
+        <label for="aiApiKeyInput">مفتاح API (يُحفظ في متصفحك فقط)</label>
+        <input id="aiApiKeyInput" type="password" placeholder="AIza... أو sk-..." style="direction:ltr; text-align:left;" />
+      </div>
+
+      <div class="inline-2">
+        <button type="button" id="aiDirectPageBtn" class="btn">تحليل الصفحة الحالية</button>
+        <button type="button" id="aiDirectFullChapterBtn" class="btn btn-ai">✨ تحليل الفصل بالكامل وحفظه</button>
+      </div>
+
+      <div id="aiProgressWrap" class="progress-bar-wrap" style="display:none;">
+        <div id="aiProgressFill" class="progress-bar-fill"></div>
+      </div>
+      <div id="aiStatusText" class="hint-text" style="color:var(--accent);"></div>
+    </div>
+  </div>
+
+  <!-- Auth Sign-In / Sign-Up Modal -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="حسابي وتسجيل الدخول">
+    <div class="modal auth-modal">
+      <div class="modal-header">
+        <h3 id="authModalTitle">تسجيل الدخول إلى مانغا موشن</h3>
+        <button type="button" id="closeAuthModalBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
+      </div>
+
+      <div class="md-source-tabs" style="width:100%; display:grid; grid-template-columns:1fr 1fr;">
+        <button type="button" id="authTabLogin" class="md-tab active">تسجيل الدخول</button>
+        <button type="button" id="authTabRegister" class="md-tab">حساب جديد</button>
+      </div>
+
+      <form id="authForm" class="sheet-form" autocomplete="on">
+        <div class="field">
+          <label for="authUsernameInput">اسم المستخدم</label>
+          <input id="authUsernameInput" name="username" type="text" autocomplete="username" spellcheck="false" required placeholder="مثال: ahmed_manga…" />
+        </div>
+        <div class="field hidden" id="authDisplayNameField">
+          <label for="authDisplayNameInput">الاسم الظاهر (اختياري)</label>
+          <input id="authDisplayNameInput" name="displayName" type="text" placeholder="مثال: أحمد…" />
+        </div>
+        <div class="field">
+          <label for="authPasswordInput">كلمة المرور</label>
+          <input id="authPasswordInput" name="password" type="password" autocomplete="current-password" required placeholder="4 أحرف على الأقل…" />
+        </div>
+        <div id="authErrorText" class="auth-error hidden" role="alert"></div>
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary" style="min-height:44px;">دخول</button>
+      </form>
+      <p class="hint-text" style="font-size:12px;">
+        عند إنشاء حساب جديد تُدمج مكتبتك المحلية وسجل قراءتك تلقائياً داخل حسابك بدون فقدان أي فصل.
+      </p>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar (iOS TabView / Material 3 NavigationBar) -->
+  <nav id="mobileTabBar" class="mobile-tabbar" aria-label="التنقل الرئيسي">
+    <button type="button" id="mobTabCatalog" class="mobile-tab active" aria-label="فصول كاملة عربي">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="9" rx="1.5" />
+        <rect x="14" y="3" width="7" height="5" rx="1.5" />
+        <rect x="14" y="12" width="7" height="9" rx="1.5" />
+        <rect x="3" y="16" width="7" height="5" rx="1.5" />
+      </svg>
+      <span>كاملة</span>
+    </button>
+    <button type="button" id="mobTabXsano" class="mobile-tab" aria-label="كل المواقع">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+      </svg>
+      <span>الكل</span>
+    </button>
+    <button type="button" id="mobTabLibrary" class="mobile-tab" aria-label="مكتبتي وحسابي">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+      </svg>
+      <span>مكتبتي</span>
+    </button>
+    <button type="button" id="mobTabContinue" class="mobile-tab" aria-label="متابعة القراءة">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <polygon points="6,4 20,12 6,20" />
+      </svg>
+      <span>متابعة</span>
+    </button>
+    <button type="button" id="mobTabImport" class="mobile-tab" aria-label="فتح رابط أو صور محلية">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+      </svg>
+      <span>رابط</span>
+    </button>
+  </nav>
+
+  <!-- Mobile Quick Import Bottom Sheet (URL + Local Images) -->
+  <div id="quickImportSheet" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-label="فتح فصل من رابط أو صور">
+    <div class="bottom-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h3>فتح فصل من رابط أو جهازك</h3>
+        <button type="button" id="closeImportSheetBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="mobileUrlForm" class="sheet-form" autocomplete="off">
+        <label for="mobileChapterUrlInput" class="sheet-label">رابط الفصل (xsano-manga أو MangaDex)</label>
+        <input
+          id="mobileChapterUrlInput"
+          type="url"
+          class="url-input"
+          spellcheck="false"
+          placeholder="https://mangadex.org/chapter/…"
+          required
+        />
+        <button type="submit" class="btn btn-primary" style="min-height:46px;">فتح الرابط بالقارئ</button>
+      </form>
+      <div class="sheet-divider"><span>أو</span></div>
+      <button type="button" id="mobileLocalFilesBtn" class="btn" style="min-height:46px; width:100%;">اختيار صور فصل من الهاتف</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
