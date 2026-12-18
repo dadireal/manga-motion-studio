@@ -732,6 +732,8 @@ const MANGADEX_GENRE_TAGS = {
   adventure: '87cc87cd-a395-47af-b27a-93258283bbc6',
   sports: '69964a64-2f90-4d33-beeb-f3ed2875eb4c',
   fantasy: 'cdc58593-87dd-415e-bbc0-2ec27bf404cc',
+  martial: '799c202e-7daa-44eb-9cf7-8a3c0441531e',
+  historical: '33771934-028e-4cb3-8744-691e866a923e',
   drama: 'b9af3a63-f058-46de-a9a0-e0c13906197a',
   mystery: 'ee968100-4191-4968-93d3-f82d72be7e46',
   comedy: '4d32cc48-9f00-4cca-9b5a-a839f0764984',
@@ -1969,7 +1971,8 @@ export async function handleRequest(req, res) {
       const q = reqUrl.searchParams.get('q') || '';
       const lang = reqUrl.searchParams.get('lang') || 'ar';
       const sort = reqUrl.searchParams.get('sort') || 'popular';
-      const tag = reqUrl.searchParams.get('tag') || '';
+      const tag = (reqUrl.searchParams.get('tag') || '').toLowerCase();
+      const format = (reqUrl.searchParams.get('format') || '').toLowerCase();
       const offset = Number(reqUrl.searchParams.get('offset') || 0);
       const limit = Number(reqUrl.searchParams.get('limit') || 36);
       const page = Number(reqUrl.searchParams.get('page') || 1);
@@ -1984,6 +1987,8 @@ export async function handleRequest(req, res) {
           q,
           sort,
           lang,
+          tag,
+          format,
         });
       } else if (source === 'complete') {
         data = await getVerifiedCompleteCatalog({
@@ -1996,12 +2001,15 @@ export async function handleRequest(req, res) {
           offset,
           limit,
           q,
+          tag,
+          format,
+          sort,
           forceRefresh: refresh,
         });
       } else if (source === 'onma') {
-        data = await listOnmaCatalog({ page, q, sort });
+        data = await listOnmaCatalog({ page, q, sort, tag });
       } else if (source === '3asq') {
-        data = await list3asqCatalog({ page, q, sort });
+        data = await list3asqCatalog({ page, q, sort, tag });
       } else if (source === 'fareeqx') {
         data = await listFareeqxCatalog({ page, q, tag });
       } else if (source === 'azora') {

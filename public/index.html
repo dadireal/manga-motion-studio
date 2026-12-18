@@ -106,6 +106,8 @@
           </select>
           <select id="mdSortSelect" class="mini-select" aria-label="ترتيب المانغا">
             <option value="popular" selected>الأشهر</option>
+            <option value="most_chapters">الأكثر فصولاً</option>
+            <option value="short">قصيرة وسريعة</option>
             <option value="rating">الأعلى تقييماً</option>
             <option value="latest">آخر تحديث</option>
             <option value="newest">الأحدث</option>
@@ -114,20 +116,30 @@
         </form>
       </div>
 
-      <div id="mdGenreChips" class="md-genre-bar" role="group" aria-label="تصنيفات المانغا">
-        <button type="button" class="md-genre-chip active" data-tag="">الكل</button>
-        <button type="button" class="md-genre-chip" data-tag="action">أكشن</button>
-        <button type="button" class="md-genre-chip" data-tag="sports">رياضة</button>
-        <button type="button" class="md-genre-chip" data-tag="fantasy">فانتازيا</button>
-        <button type="button" class="md-genre-chip" data-tag="adventure">مغامرة</button>
-        <button type="button" class="md-genre-chip" data-tag="drama">دراما</button>
-        <button type="button" class="md-genre-chip" data-tag="mystery">غموض</button>
-        <button type="button" class="md-genre-chip" data-tag="comedy">كوميديا</button>
-        <button type="button" class="md-genre-chip" data-tag="romance">رومانسي</button>
-        <button type="button" class="md-genre-chip" data-tag="psychological">نفسي</button>
-        <button type="button" class="md-genre-chip" data-tag="horror">رعب</button>
-        <button type="button" class="md-genre-chip" data-tag="scifi">خيال علمي</button>
-        <button type="button" class="md-genre-chip" data-tag="slice">شريحة حياة</button>
+      <div class="md-filters-row">
+        <div id="mdFormatChips" class="md-format-bar" role="group" aria-label="نوع العمل">
+          <button type="button" class="md-format-chip active" data-format="">الكل</button>
+          <button type="button" class="md-format-chip" data-format="manga">مانغا يابانية</button>
+          <button type="button" class="md-format-chip" data-format="manhwa">مانهوا / مانها</button>
+        </div>
+
+        <div id="mdGenreChips" class="md-genre-bar" role="group" aria-label="تصنيفات المانغا">
+          <button type="button" class="md-genre-chip active" data-tag="">كل التصنيفات</button>
+          <button type="button" class="md-genre-chip" data-tag="action">أكشن</button>
+          <button type="button" class="md-genre-chip" data-tag="fantasy">فانتازيا</button>
+          <button type="button" class="md-genre-chip" data-tag="martial">فنون قتالية</button>
+          <button type="button" class="md-genre-chip" data-tag="adventure">مغامرة</button>
+          <button type="button" class="md-genre-chip" data-tag="romance">رومانسي</button>
+          <button type="button" class="md-genre-chip" data-tag="comedy">كوميديا</button>
+          <button type="button" class="md-genre-chip" data-tag="drama">دراما</button>
+          <button type="button" class="md-genre-chip" data-tag="psychological">نفسي</button>
+          <button type="button" class="md-genre-chip" data-tag="historical">تاريخي</button>
+          <button type="button" class="md-genre-chip" data-tag="sports">رياضة</button>
+          <button type="button" class="md-genre-chip" data-tag="mystery">غموض</button>
+          <button type="button" class="md-genre-chip" data-tag="horror">رعب</button>
+          <button type="button" class="md-genre-chip" data-tag="scifi">خيال علمي</button>
+          <button type="button" class="md-genre-chip" data-tag="slice">شريحة حياة</button>
+        </div>
       </div>
     </div>
 

@@ -230,15 +230,34 @@ function parse3asqCards(html, isSearch = false) {
   return { items, hasMore };
 }
 
-export async function list3asqCatalog({ page = 1, q = '', sort = 'popular' } = {}) {
+const ASQ_GENRE_SLUGS = {
+  action: 'action',
+  adventure: 'adventure',
+  comedy: 'comedy',
+  drama: 'drama',
+  fantasy: 'fantasy',
+  historical: 'historical',
+  horror: 'horror',
+  martial: 'martial-arts',
+  mystery: 'mystery',
+  psychological: 'psychological',
+  romance: 'romance',
+  scifi: 'sci-fi',
+  slice: 'slice-of-life',
+  sports: 'sports',
+};
+
+export async function list3asqCatalog({ page = 1, q = '', sort = 'popular', tag = '' } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
+  const genreSlug = !q?.trim() && tag ? ASQ_GENRE_SLUGS[tag] || '' : '';
   let url;
   if (q && q.trim()) {
     url = `${ASQ_BASE}/${safePage > 1 ? `page/${safePage}/` : ''}?s=${encodeURIComponent(q.trim())}&post_type=wp-manga`;
   } else {
     const orderMap = { popular: 'views', rating: 'rating', latest: 'latest', newest: 'new-manga' };
     const order = orderMap[sort] || 'views';
-    url = `${ASQ_BASE}/manga/${safePage > 1 ? `page/${safePage}/` : ''}?m_orderby=${order}`;
+    const baseSection = genreSlug ? `manga-genre/${genreSlug}` : 'manga';
+    url = `${ASQ_BASE}/${baseSection}/${safePage > 1 ? `page/${safePage}/` : ''}?m_orderby=${order}`;
   }
   const res = await fetchText(url);
   if (!res.ok) throw new Error(`تعذر تحميل قائمة مانجا العاشق (HTTP ${res.status})`);
@@ -958,7 +977,24 @@ export async function resolveSearchTerms(rawQuery, searchMangaDex = null) {
   };
 }
 
-export async function listOnmaCatalog({ page = 1, q = '', sort = 'popular' } = {}) {
+const ONMA_GENRE_IDS = {
+  action: '1',
+  adventure: '2',
+  comedy: '3',
+  drama: '5',
+  fantasy: '7',
+  historical: '10',
+  horror: '11',
+  martial: '13',
+  mystery: '16',
+  psychological: '18',
+  romance: '19',
+  scifi: '21',
+  slice: '27',
+  sports: '28',
+};
+
+export async function listOnmaCatalog({ page = 1, q = '', sort = 'popular', tag = '' } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const term = String(q || '').trim();
 
@@ -999,7 +1035,8 @@ export async function listOnmaCatalog({ page = 1, q = '', sort = 'popular' } = {
   }
 
   const sortBy = sort === 'latest' ? 'last_release' : 'views';
-  const url = `${ONMA_BASE}/filterList?page=${safePage}&cat=&alpha=&sortBy=${sortBy}&asc=false&author=&tag=&artist=`;
+  const catId = ONMA_GENRE_IDS[tag] || '';
+  const url = `${ONMA_BASE}/filterList?page=${safePage}&cat=${catId}&alpha=&sortBy=${sortBy}&asc=false&author=&tag=&artist=`;
   const res = await fetchText(url, { timeoutMs: 10000 });
   if (!res.ok) throw new Error(`تعذر تحميل قائمة مانجا أون لاين (HTTP ${res.status})`);
 
@@ -1489,6 +1526,9 @@ export async function getVerifiedCompleteCatalog({
   offset = 0,
   limit = 36,
   q = '',
+  tag = '',
+  format = '',
+  sort = 'popular',
   forceRefresh = false,
 }) {
   const deps = {
@@ -1553,17 +1593,18 @@ export async function getVerifiedCompleteCatalog({
   const cachePath = path.join(seriesCacheDir, 'verified_merged_ar_v5.json');
   let cachedPayload = null;
   if (!forceRefresh) {
+    // Prefer bundled enriched seed if disk cache lacks genre tags
     try {
       const stat = await fs.stat(cachePath);
       if (Date.now() - stat.mtimeMs < 6 * 3600 * 1000) {
         const parsed = JSON.parse(await fs.readFile(cachePath, 'utf8'));
-        if (Array.isArray(parsed?.items) && parsed.items.length >= 10) {
+        if (Array.isArray(parsed?.items) && parsed.items.length >= 10 && Array.isArray(parsed.items[0]?.genres)) {
           cachedPayload = parsed;
         }
       }
     } catch {}
 
-    // Instant cold-start seed from bundled data/verified_complete_ar.json (essential for <50ms Vercel cold starts!)
+    // Instant cold-start seed from bundled data/verified_complete_ar.json (enriched with official genres & format!)
     if (!cachedPayload && bundledDataDir) {
       try {
         const seedPath = path.join(bundledDataDir, 'verified_complete_ar.json');
@@ -1644,7 +1685,22 @@ export async function getVerifiedCompleteCatalog({
     cachedPayload = await verifiedBuildInFlight;
   }
 
-  const allItems = cachedPayload.items || [];
+  let allItems = [...(cachedPayload.items || [])];
+  if (tag) {
+    allItems = allItems.filter((it) => Array.isArray(it.genres) && it.genres.includes(tag));
+  }
+  if (format === 'manga' || format === 'manhwa') {
+    allItems = allItems.filter((it) => (it.format || (it.source === 'fareeqx' || it.source === 'azora' ? 'manhwa' : 'manga')) === format);
+  }
+  if (sort === 'most_chapters') {
+    allItems.sort((a, b) => (b.chapterCount || 0) - (a.chapterCount || 0));
+  } else if (sort === 'short') {
+    allItems.sort((a, b) => (a.chapterCount || 9999) - (b.chapterCount || 9999));
+  } else if (sort === 'rating') {
+    const numScore = (x) => Number(String(x.year || '').match(/\d+(?:\.\d+)?/)?.[0] || 0);
+    allItems.sort((a, b) => numScore(b) - numScore(a) || (b.chapterCount || 0) - (a.chapterCount || 0));
+  }
+
   const slice = allItems.slice(safeOffset, safeOffset + safeLimit);
   return {
     source: 'complete',
@@ -1670,10 +1726,12 @@ export async function listAllSourcesCatalog({
   q = '',
   sort = 'popular',
   lang = 'ar',
+  tag = '',
+  format = '',
 }) {
   const safePage = Math.max(1, Number(page) || 1);
   const term = String(q || '').trim();
-  const memKey = `all::${safePage}::${sort}::${lang}::${term.toLowerCase()}`;
+  const memKey = `all::${safePage}::${sort}::${lang}::${tag}::${format}::${term.toLowerCase()}`;
   const cachedAll = getMemCachedCatalog(memKey);
   if (cachedAll) return cachedAll;
 
@@ -1684,19 +1742,24 @@ export async function listAllSourcesCatalog({
   const enTerm = resolved.primaryEn || term;
   const searchVariants = resolved.allTerms.length ? resolved.allTerms.slice(0, 2) : [term];
 
-  // Tight 2.4s per-source timeout so 1 slow external server NEVER stalls unified search!
+  // Tight 2.4s per-source timeout + format & genre routing across all 6 sources!
   const emptySrc = { items: [], hasMore: false };
+  const skipMangaHubs = format === 'manhwa';
+  const skipManhwaHubs = format === 'manga';
+
   const [onmaResList, asqRes, azRes, fxRes, xsRes, mdRes] = await Promise.all([
-    term
-      ? Promise.allSettled(searchVariants.map((t) => withTimeout(listOnmaCatalog({ page: safePage, q: t, sort }), 2300, emptySrc)))
-      : Promise.allSettled([withTimeout(listOnmaCatalog({ page: safePage, q: '', sort }), 2300, emptySrc)]),
-    withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort }), 2400, emptySrc),
-    withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
-    term && safePage > 1
+    skipMangaHubs
+      ? Promise.resolve([])
+      : term
+        ? Promise.allSettled(searchVariants.map((t) => withTimeout(listOnmaCatalog({ page: safePage, q: t, sort, tag }), 2300, emptySrc)))
+        : Promise.allSettled([withTimeout(listOnmaCatalog({ page: safePage, q: '', sort, tag }), 2300, emptySrc)]),
+    skipMangaHubs ? Promise.resolve(emptySrc) : withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort, tag }), 2400, emptySrc),
+    skipManhwaHubs || (tag && !term) ? Promise.resolve(emptySrc) : withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
+    skipManhwaHubs || (term && safePage > 1)
       ? Promise.resolve(emptySrc)
-      : withTimeout(listFareeqxCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
-    safePage === 1 ? withTimeout(getXsanoArabicSeries(), 1800, { items: [] }) : Promise.resolve({ items: [] }),
-    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort }), 2300, emptySrc),
+      : withTimeout(listFareeqxCatalog({ page: safePage, q: enTerm, tag }), 2400, emptySrc),
+    skipMangaHubs || (tag && !term) || safePage > 1 ? Promise.resolve({ items: [] }) : withTimeout(getXsanoArabicSeries(), 1800, { items: [] }),
+    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort, tag }), 2300, emptySrc),
   ]);
 
   const buckets = [];

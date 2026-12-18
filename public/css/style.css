@@ -1669,6 +1669,44 @@ body.scroll-mode .topbar {
   min-width: 190px;
 }
 
+.md-filters-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.md-format-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.md-format-chip {
+  background: var(--bg-0);
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 5px 13px;
+  min-height: 32px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.md-format-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-1);
+}
+
+.md-format-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #fecdd3;
+}
+
 .md-genre-bar {
   display: flex;
   gap: 6px;

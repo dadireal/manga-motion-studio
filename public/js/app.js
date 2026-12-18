@@ -35,6 +35,7 @@ const ui = {
   mdLangSelect: $('mdLangSelect'),
   mdSortSelect: $('mdSortSelect'),
   mdSearchBtn: $('mdSearchBtn'),
+  mdFormatChips: $('mdFormatChips'),
   mdGenreChips: $('mdGenreChips'),
   mdStatusBar: $('mdStatusBar'),
   mdGridWrap: $('mdGridWrap'),
@@ -2752,6 +2753,7 @@ const mdCatalog = {
   hasMore: false,
   loading: false,
   tag: '',
+  format: '',
   requestToken: 0,
   lastGridStatus: '',
   currentChapters: [],
@@ -2788,12 +2790,14 @@ const numFmt = new Intl.NumberFormat('en-US');
 function syncCatalogControlsVisibility() {
   const src = mdCatalog.source;
   const isMd = src === 'mangadex';
-  const hasGenres = src === 'mangadex' || src === 'fareeqx';
-  const hasSort = src === 'mangadex' || src === '3asq' || src === 'onma' || src === 'all';
+  const hasGenres = src !== 'xsano' && src !== 'azora';
+  const hasFormat = src === 'complete' || src === 'all';
+  const hasSort = src === 'complete' || src === 'mangadex' || src === '3asq' || src === 'onma' || src === 'all';
 
   ui.mdLangSelect.style.display = isMd ? '' : 'none';
   ui.mdSortSelect.style.display = hasSort ? '' : 'none';
   ui.mdGenreChips.classList.toggle('hidden', !hasGenres);
+  ui.mdFormatChips?.classList.toggle('hidden', !hasFormat);
 
   const placeholders = {
     complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
@@ -3271,7 +3275,7 @@ async function loadCatalogPage({ reset = true } = {}) {
 
     // Instant <15ms homepage boot from localStorage snapshot before network even replies!
     let paintedFromSnapshot = false;
-    if (src === 'complete' && !q && !mdCatalog.loadedOnce) {
+    if (src === 'complete' && !q && !mdCatalog.tag && !mdCatalog.format && sort === 'popular' && !mdCatalog.loadedOnce) {
       try {
         const snap = JSON.parse(localStorage.getItem('mm_home_snap_v1') || 'null');
         if (Array.isArray(snap?.items) && snap.items.length > 0 && Date.now() - (snap.ts || 0) < 24 * 3600 * 1000) {
@@ -3307,6 +3311,7 @@ async function loadCatalogPage({ reset = true } = {}) {
       lang,
       sort,
       tag: mdCatalog.tag,
+      format: mdCatalog.format,
       page: String(mdCatalog.page),
       offset: String(mdCatalog.offset),
       limit: String(mdCatalog.limit),
@@ -3395,7 +3400,7 @@ async function loadCatalogPage({ reset = true } = {}) {
     mdCatalog.loadedOnce = true;
 
     // Persist instant-boot homepage snapshot for <15ms next load
-    if (reset && src === 'complete' && !q && items.length > 0) {
+    if (reset && src === 'complete' && !q && !mdCatalog.tag && !mdCatalog.format && sort === 'popular' && items.length > 0) {
       try {
         localStorage.setItem('mm_home_snap_v1', JSON.stringify({ ts: Date.now(), total: mdCatalog.total, items: items.slice(0, 36) }));
       } catch {}
@@ -3467,6 +3472,18 @@ ui.mdSourceTabs.addEventListener('click', (e) => {
   const btn = e.target.closest('.md-tab');
   if (!btn || !btn.dataset.source) return;
   switchCatalogSource(btn.dataset.source);
+});
+
+ui.mdFormatChips.addEventListener('click', (e) => {
+  const chip = e.target.closest('.md-format-chip');
+  if (!chip) return;
+  const fmt = chip.dataset.format || '';
+  if (fmt === mdCatalog.format && !ui.mdGridWrap.classList.contains('hidden')) return;
+  mdCatalog.format = fmt;
+  ui.mdFormatChips.querySelectorAll('.md-format-chip').forEach((c) => {
+    c.classList.toggle('active', c === chip);
+  });
+  loadCatalogPage({ reset: true });
 });
 
 ui.mdGenreChips.addEventListener('click', (e) => {
