@@ -7,6 +7,9 @@ const IS_VERCEL = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_
 const KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
 const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
 const HAS_KV = Boolean(KV_URL && KV_TOKEN);
+// Neon Postgres (Vercel Marketplace). Queried over Neon's HTTP SQL endpoint — no npm dependency.
+const PG_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+const HAS_PG = /^postgres(ql)?:\/\//i.test(PG_URL);
 
 const SESSION_SECRET =
   process.env.SESSION_SECRET ||
@@ -27,6 +30,7 @@ function getLocalStorePath(baseDir) {
 }
 
 export function getStorageMode() {
+  if (HAS_PG) return 'postgres';
   if (HAS_KV) return 'cloud-kv';
   if (IS_VERCEL) return 'ephemeral-sync';
   return 'local-disk';
@@ -45,6 +49,60 @@ async function kvCommand(...args) {
   if (!res.ok) throw new Error(`KV HTTP ${res.status}`);
   const data = await res.json();
   return data.result;
+}
+
+async function pgQuery(query, params = []) {
+  const host = new URL(PG_URL).hostname;
+  const res = await fetch(`https://${host}/sql`, {
+    method: 'POST',
+    headers: {
+      'Neon-Connection-String': PG_URL,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ query, params }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Postgres HTTP ${res.status}: ${detail.slice(0, 160)}`);
+  }
+  const data = await res.json();
+  return data.rows || [];
+}
+
+let pgSchemaReady = null;
+function ensurePgSchema() {
+  if (!pgSchemaReady) {
+    pgSchemaReady = pgQuery(
+      `CREATE TABLE IF NOT EXISTS mm_users (
+         username   TEXT PRIMARY KEY,
+         doc        JSONB NOT NULL,
+         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+       )`
+    ).catch((err) => {
+      pgSchemaReady = null; // retry on next call
+      throw err;
+    });
+  }
+  return pgSchemaReady;
+}
+
+async function pgGetUser(key) {
+  await ensurePgSchema();
+  const rows = await pgQuery('SELECT doc FROM mm_users WHERE username = $1', [key]);
+  if (!rows.length) return null;
+  const doc = rows[0].doc;
+  return typeof doc === 'string' ? JSON.parse(doc) : doc;
+}
+
+async function pgSaveUser(key, userObj) {
+  await ensurePgSchema();
+  await pgQuery(
+    `INSERT INTO mm_users (username, doc) VALUES ($1, $2::jsonb)
+     ON CONFLICT (username) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()`,
+    [key, JSON.stringify(userObj)]
+  );
 }
 
 async function readLocalDb(baseDir) {
@@ -208,6 +266,18 @@ export async function getUser(baseDir, username) {
   const key = normalizeUsername(username);
   if (!key) return null;
 
+  if (HAS_PG) {
+    const fromPg = await pgGetUser(key);
+    if (fromPg) {
+      memUsers.set(key, fromPg);
+      return fromPg;
+    }
+    // One-time migration: a user still held in this instance's old temporary storage.
+    const legacy = memUsers.get(key) || (await readLocalDb(baseDir))[key] || null;
+    if (legacy) await pgSaveUser(key, legacy).catch(() => {});
+    return legacy;
+  }
+
   if (HAS_KV) {
     try {
       const raw = await kvCommand('GET', `mm:user:${key}`);
@@ -229,6 +299,11 @@ export async function getUser(baseDir, username) {
 export async function saveUser(baseDir, userObj) {
   const key = normalizeUsername(userObj.username);
   memUsers.set(key, userObj);
+
+  if (HAS_PG) {
+    await pgSaveUser(key, userObj);
+    return;
+  }
 
   if (HAS_KV) {
     await kvCommand('SET', `mm:user:${key}`, JSON.stringify(userObj));

@@ -4017,7 +4017,7 @@ function updateSyncBadge(textOverride = '') {
     ui.libSyncBadge.className = 'badge badge-neutral';
     return;
   }
-  if (userState.storageMode === 'cloud-kv') {
+  if (userState.storageMode === 'postgres' || userState.storageMode === 'cloud-kv') {
     ui.libSyncBadge.textContent = 'متزامن سحابياً ✓';
     ui.libSyncBadge.className = 'badge badge-synced';
   } else if (userState.storageMode === 'local-disk') {
