@@ -18,4 +18,7 @@ npm start
 ## النشر على Vercel
 المشروع مهيّأ بالكامل للنشر على Vercel عبر `vercel.json` و `api/index.mjs`.
 - **لتفعيل تسجيل الدخول بحساب Google**: أضف `GOOGLE_CLIENT_ID` و `GOOGLE_CLIENT_SECRET` في إعدادات Vercel (`Environment Variables`)، وأضف رابط الاستدعاء `https://<your-domain>/api/auth/google/callback` في Google Cloud Console (Authorized redirect URIs).
-- **لمزامنة الحسابات سحابياً بين الأجهزة بشكل دائم**: أضف **Upstash Redis / Vercel KV** من لوحة Vercel (يقرأ `KV_REST_API_URL` و `KV_REST_API_TOKEN` و `SESSION_SECRET` تلقائياً).
+- **لمزامنة الحسابات والمكتبة وتقدم القراءة سحابياً بشكل دائم**: يكتشف السيرفر قاعدة البيانات تلقائياً:
+  - **Neon Postgres (موصى به)**: أضف تكامل Neon من Vercel Marketplace (يضيف `DATABASE_URL` تلقائياً) — جدول `mm_users` يُنشأ تلقائياً بدون أي تعديل.
+  - **Upstash Redis / Vercel KV** (احتياطي): يقرأ `KV_REST_API_URL` و `KV_REST_API_TOKEN` تلقائياً.
+  - يُفضّل تعيين `SESSION_SECRET` في متغيرات البيئة لتوقيع جلسات الدخول.

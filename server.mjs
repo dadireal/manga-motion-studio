@@ -276,12 +276,17 @@ async function sendPayload(req, res, statusCode, headers, payload) {
 }
 
 async function sendJson(req, res, statusCode, data, extraHeaders = {}) {
+  // Default JSON API responses to private/no-store so authenticated payloads
+  // (accounts, library, reading progress) can never be cached by shared proxies.
+  // Public catalog/proxy routes explicitly opt in with their own Cache-Control.
+  const hasCacheControl = Object.keys(extraHeaders).some((k) => k.toLowerCase() === 'cache-control');
   await sendPayload(
     req,
     res,
     statusCode,
     {
       'Content-Type': 'application/json; charset=utf-8',
+      ...(hasCacheControl ? null : { 'Cache-Control': 'private, no-store' }),
       ...extraHeaders,
     },
     JSON.stringify(data)
