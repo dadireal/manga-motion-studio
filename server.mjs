@@ -1314,7 +1314,7 @@ async function handleImageProxy(req, reqUrl, res) {
     if (isIfNoneMatch(req, memHit.etag)) {
       res.writeHead(304, {
         ETag: memHit.etag,
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
         'Access-Control-Allow-Origin': '*',
         'X-Cache': 'MEM-HIT',
       });
@@ -1325,7 +1325,7 @@ async function handleImageProxy(req, reqUrl, res) {
       'Content-Type': memHit.contentType,
       'Content-Length': memHit.size,
       ETag: memHit.etag,
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
       'Access-Control-Allow-Origin': '*',
       'X-Cache': 'MEM-HIT',
     });
@@ -1350,7 +1350,7 @@ async function handleImageProxy(req, reqUrl, res) {
     if (isIfNoneMatch(req, etag)) {
       res.writeHead(304, {
         ETag: etag,
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
         'Access-Control-Allow-Origin': '*',
         'X-Cache': 'HIT',
       });
@@ -1361,7 +1361,7 @@ async function handleImageProxy(req, reqUrl, res) {
       'Content-Type': contentType,
       'Content-Length': buf.length,
       ETag: etag,
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -1425,7 +1425,7 @@ async function handleImageProxy(req, reqUrl, res) {
   if (isIfNoneMatch(req, etag)) {
     res.writeHead(304, {
       ETag: etag,
-      'Cache-Control': 'public, max-age=86400',
+      'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
       'Access-Control-Allow-Origin': '*',
       'X-Cache': 'MISS',
     });
@@ -1437,7 +1437,7 @@ async function handleImageProxy(req, reqUrl, res) {
     'Content-Type': contentType,
     'Content-Length': buf.length,
     ETag: etag,
-    'Cache-Control': 'public, max-age=86400',
+    'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
     'Access-Control-Allow-Origin': '*',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -2006,7 +2006,9 @@ export async function handleRequest(req, res) {
         data = await searchMangaDex(q, lang, { offset, limit, sort, tag });
         data.source = 'mangadex';
       }
-      await sendJson(req, res, 200, data);
+      await sendJson(req, res, 200, data, {
+        'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=1800',
+      });
       return;
     }
 
@@ -2032,7 +2034,9 @@ export async function handleRequest(req, res) {
       } else {
         data = await getMangaDexChapters(id, lang, refresh);
       }
-      await sendJson(req, res, 200, data);
+      await sendJson(req, res, 200, data, {
+        'Cache-Control': 'public, max-age=120, s-maxage=600, stale-while-revalidate=3600',
+      });
       return;
     }
 
@@ -2105,7 +2109,10 @@ export async function handleRequest(req, res) {
         return;
       }
       const data = await extractChapter(targetUrl, bypassCache);
-      await sendJson(req, res, 200, data);
+      const cacheHdr = bypassCache
+        ? { 'Cache-Control': 'no-store' }
+        : { 'Cache-Control': 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400' };
+      await sendJson(req, res, 200, data, cacheHdr);
       return;
     }
 
@@ -2154,7 +2161,7 @@ export async function handleRequest(req, res) {
         if (isIfNoneMatch(req, etag)) {
           res.writeHead(304, {
             ETag: etag,
-            'Cache-Control': 'public, max-age=86400',
+            'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
             'Access-Control-Allow-Origin': '*',
           });
           res.end();
@@ -2166,7 +2173,7 @@ export async function handleRequest(req, res) {
           'Content-Type': MIME_TYPES[ext] || 'audio/mpeg',
           'Content-Length': buf.length,
           ETag: etag,
-          'Cache-Control': 'public, max-age=86400',
+          'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
           'Access-Control-Allow-Origin': '*',
         });
         res.end(req.method === 'HEAD' ? undefined : buf);

@@ -965,6 +965,10 @@ function setReadingMode(mode) {
   ui.classicFloatingPill.classList.add('hidden');
   ui.classicAutoFab.classList.add('hidden');
   setClassicAutoScroll(false);
+  // If user loaded a chapter in Classic mode (which skipped heavy panel analysis), start analyzing now on switch!
+  if (!state.chapterAnalysisDone && state.pages.length > 0 && !state.pages.some((p) => p.analyzed)) {
+    analyzePagesProgressively(state.loadToken, false);
+  }
   if (prevMode === 'classic') {
     // Sync cinema mode back to exact page the reader reached in Classic mode!
     const visible = getVisiblePages();
@@ -1211,13 +1215,25 @@ async function analyzePagesProgressively(token, continueSession = false) {
 
   for (let step = 0; step < orderedIndices.length; step++) {
     if (token !== state.loadToken) return;
+    // Don't waste phone CPU/bandwidth slicing canvas panels while reading in Classic vertical mode!
+    if (state.readingMode === 'classic') {
+      setLoading(false);
+      return;
+    }
     const i = orderedIndices[step];
     const page = state.pages[i];
+    if (page.analyzed) continue;
     setLoading(true, `جارٍ تحضير الصفحة ${step + 1} من ${orderedIndices.length}...`);
+
+    // Parallel lookahead prefetch of the next page image so decoding is 2x faster!
+    const nextIdx = orderedIndices[step + 1];
+    if (nextIdx !== undefined && state.pages[nextIdx] && !state.pages[nextIdx].img && !state.pages[nextIdx]._prefetch) {
+      state.pages[nextIdx]._prefetch = loadImage(state.pages[nextIdx].src).catch(() => null);
+    }
 
     try {
       if (!page.img) {
-        page.img = await loadImage(page.src);
+        page.img = page._prefetch ? (await page._prefetch) || (await loadImage(page.src)) : await loadImage(page.src);
       }
       if (token !== state.loadToken) return;
 
@@ -1234,12 +1250,9 @@ async function analyzePagesProgressively(token, continueSession = false) {
       page.pageSummary = detected.pageSummary || '';
       page.analyzed = true;
 
-      // Apply Zero-API Smart Vision Director incrementally so Page 1 immediately has non-random cinema cues!
+      // Apply Zero-API Smart Vision Director incrementally ONLY on this new page (O(1) instead of O(N^2)!)
       if (!state.storyScript) {
-        applySmartVisionDirectorToChapter(state.pages, {
-          seriesGenre: state.seriesGenre,
-          chapterTitle: state.chapterTitle,
-        });
+        applySmartVisionDirectorToChapter([page]);
       }
 
       const prevVisibleCount = ui.pagesStrip.children.length;
@@ -1434,9 +1447,11 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
     updateDirectorBadge();
     if (state.readingMode === 'classic') {
       state.classic.currentPagePos = 0;
+      setLoading(false);
       renderClassicReader();
+    } else {
+      analyzePagesProgressively(token, continueSession);
     }
-    analyzePagesProgressively(token, continueSession);
   } catch (err) {
     setLoading(false);
     showToast(err.message || 'حدث خطأ أثناء تحميل الرابط', true);
@@ -3226,9 +3241,22 @@ async function loadCatalogPage({ reset = true } = {}) {
       limit: String(mdCatalog.limit),
     });
 
-    const res = await fetch(`/api/catalog?${params.toString()}`);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'فشل تحميل القائمة');
+    const urlStr = `/api/catalog?${params.toString()}`;
+    mdCatalog._respCache = mdCatalog._respCache || new Map();
+    const cachedHit = mdCatalog._respCache.get(urlStr);
+    let data;
+    if (cachedHit && Date.now() - cachedHit.ts < 5 * 60 * 1000) {
+      data = cachedHit.data;
+    } else {
+      const res = await fetch(urlStr);
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'فشل تحميل القائمة');
+      if (mdCatalog._respCache.size >= 40) {
+        const firstKey = mdCatalog._respCache.keys().next().value;
+        if (firstKey) mdCatalog._respCache.delete(firstKey);
+      }
+      mdCatalog._respCache.set(urlStr, { ts: Date.now(), data });
+    }
     if (token !== mdCatalog.requestToken) return;
 
     const items = data.items || [];

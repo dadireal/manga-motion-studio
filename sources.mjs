@@ -69,6 +69,39 @@ async function mapWithConcurrency(items, limit, fn) {
   return out;
 }
 
+function withTimeout(promise, ms, fallbackValue) {
+  let timer = null;
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallbackValue),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallbackValue), ms);
+    }),
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+const catalogMemCache = new Map();
+const CATALOG_MEM_TTL_MS = 10 * 60 * 1000;
+
+function getMemCachedCatalog(key) {
+  const hit = catalogMemCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts > CATALOG_MEM_TTL_MS) {
+    catalogMemCache.delete(key);
+    return null;
+  }
+  return hit.data;
+}
+
+function setMemCachedCatalog(key, data) {
+  if (catalogMemCache.size >= 220) {
+    const oldest = catalogMemCache.keys().next().value;
+    if (oldest) catalogMemCache.delete(oldest);
+  }
+  catalogMemCache.set(key, { ts: Date.now(), data });
+}
+
 /**
  * Inspects a manga's real chapter list and verifies strict completeness:
  * 1. Must genuinely start at Chapter 0 or 1 (minChapter <= 1) — NO starting at 65, 117, 509, or 557!
@@ -1108,6 +1141,7 @@ export function cleanDisplayTitle(title = '') {
 export function canonicalMangaKey(title = '') {
   const cleaned = cleanDisplayTitle(title)
     .toLowerCase()
+    .replace(/×/g, 'x')
     .replace(/【|】|\[|\]|\(|\)|[–—\-:!?.,'"’`]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -1228,13 +1262,14 @@ export async function mergeChaptersAcrossAllSources({ title, currentItem, curren
   targetKeys.add(targetKey);
 
   const primarySearch = allTerms[0] || cleanName;
+  const emptyList = { items: [] };
   const [onmaResList, asqRes, fxRes, azRes, xsRes, mdRes] = await Promise.all([
-    Promise.allSettled(searchNames.map((n) => listOnmaCatalog({ page: 1, q: n }))),
-    list3asqCatalog({ page: 1, q: primarySearch }).catch(() => ({ items: [] })),
-    listFareeqxCatalog({ page: 1, q: primarySearch }).catch(() => ({ items: [] })),
-    listAzoraCatalog({ page: 1, q: primarySearch }).catch(() => ({ items: [] })),
-    getXsanoArabicSeries().catch(() => ({ items: [] })),
-    searchMangaDex(primarySearch, 'ar', { offset: 0, limit: 8 }).catch(() => ({ items: [] })),
+    Promise.allSettled(searchNames.map((n) => withTimeout(listOnmaCatalog({ page: 1, q: n }), 3200, emptyList))),
+    withTimeout(list3asqCatalog({ page: 1, q: primarySearch }), 3200, emptyList),
+    withTimeout(listFareeqxCatalog({ page: 1, q: primarySearch }), 3200, emptyList),
+    withTimeout(listAzoraCatalog({ page: 1, q: primarySearch }), 3200, emptyList),
+    withTimeout(getXsanoArabicSeries(), 2500, emptyList),
+    withTimeout(searchMangaDex(primarySearch, 'ar', { offset: 0, limit: 8 }), 3000, emptyList),
   ]);
 
   const matchedItems = [];
@@ -1278,7 +1313,7 @@ export async function mergeChaptersAcrossAllSources({ title, currentItem, curren
   });
 
   const fetched = await mapWithConcurrency(uniqueMatches, 5, async (it) => {
-    const chapters = await fetchFullChaptersForItem(it, deps);
+    const chapters = await withTimeout(fetchFullChaptersForItem(it, deps), 5500, []);
     return { source: it.source, sourceLabel: it.sourceLabel || SOURCE_AR_NAMES[it.source], chapters };
   });
 
@@ -1638,24 +1673,30 @@ export async function listAllSourcesCatalog({
 }) {
   const safePage = Math.max(1, Number(page) || 1);
   const term = String(q || '').trim();
+  const memKey = `all::${safePage}::${sort}::${lang}::${term.toLowerCase()}`;
+  const cachedAll = getMemCachedCatalog(memKey);
+  if (cachedAll) return cachedAll;
+
   const mdOffset = (safePage - 1) * 16;
 
   // Smart Arabic/English title resolution so typing "فجر يونا" or "ون بيس" searches ALL English-indexed Arabic sites too!
-  const resolved = term ? await resolveSearchTerms(term, searchMangaDex) : { primaryEn: '', allTerms: [] };
+  const resolved = term ? await withTimeout(resolveSearchTerms(term, searchMangaDex), 1800, { primaryEn: term, allTerms: [term] }) : { primaryEn: '', allTerms: [] };
   const enTerm = resolved.primaryEn || term;
   const searchVariants = resolved.allTerms.length ? resolved.allTerms.slice(0, 2) : [term];
 
+  // Tight 3.5s per-source timeout so 1 slow external server NEVER stalls unified search!
+  const emptySrc = { items: [], hasMore: false };
   const [onmaResList, asqRes, azRes, fxRes, xsRes, mdRes] = await Promise.all([
     term
-      ? Promise.allSettled(searchVariants.map((t) => listOnmaCatalog({ page: safePage, q: t, sort })))
-      : Promise.allSettled([listOnmaCatalog({ page: safePage, q: '', sort })]),
-    list3asqCatalog({ page: safePage, q: enTerm, sort }).catch(() => ({ items: [], hasMore: false })),
-    listAzoraCatalog({ page: safePage, q: enTerm }).catch(() => ({ items: [], hasMore: false })),
+      ? Promise.allSettled(searchVariants.map((t) => withTimeout(listOnmaCatalog({ page: safePage, q: t, sort }), 3400, emptySrc)))
+      : Promise.allSettled([withTimeout(listOnmaCatalog({ page: safePage, q: '', sort }), 3400, emptySrc)]),
+    withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort }), 3500, emptySrc),
+    withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 3500, emptySrc),
     term && safePage > 1
-      ? Promise.resolve({ items: [], hasMore: false })
-      : listFareeqxCatalog({ page: safePage, q: enTerm }).catch(() => ({ items: [], hasMore: false })),
-    safePage === 1 ? getXsanoArabicSeries().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-    searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort }).catch(() => ({ items: [], hasMore: false })),
+      ? Promise.resolve(emptySrc)
+      : withTimeout(listFareeqxCatalog({ page: safePage, q: enTerm }), 3500, emptySrc),
+    safePage === 1 ? withTimeout(getXsanoArabicSeries(), 2500, { items: [] }) : Promise.resolve({ items: [] }),
+    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort }), 3400, emptySrc),
   ]);
 
   const buckets = [];
@@ -1730,7 +1771,7 @@ export async function listAllSourcesCatalog({
 
   const hasMore = Boolean(onmaHasMore || asqRes.hasMore || azRes.hasMore || fxRes.hasMore || mdRes.hasMore);
 
-  return {
+  const result = {
     source: 'all',
     page: safePage,
     total: items.length,
@@ -1739,4 +1780,6 @@ export async function listAllSourcesCatalog({
     hasMore: items.length > 0 && hasMore,
     items,
   };
+  if (items.length > 0) setMemCachedCatalog(memKey, result);
+  return result;
 }
