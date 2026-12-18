@@ -2764,7 +2764,7 @@ function syncCatalogControlsVisibility() {
   ui.mdGenreChips.classList.toggle('hidden', !hasGenres);
 
   const placeholders = {
-    complete: 'ابحث في المانغا العربية الكاملة (Naruto, Eleceed, Demonic Emperor, Kingdom)…',
+    complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
     all: 'ابحث في كل المواقع معاً بدون استبعاد (One Piece, Bleach, Eleceed, Solo)…',
     '3asq': 'ابحث في مانجا العاشق (One Piece, Berserk, Kingdom, Naruto)…',
     azora: 'ابحث في أزورا مانجا (Nano Machine, Omniscient Reader, Swordmaster)…',
@@ -3315,7 +3315,18 @@ ui.mdGenreChips.addEventListener('click', (e) => {
 
 ui.mdSearchForm.addEventListener('submit', (e) => {
   e.preventDefault();
+  const q = ui.mdSearchInput.value.trim();
+  // When searching for a specific title, always search across ALL sites automatically!
+  if (q && mdCatalog.source !== 'all') {
+    mdCatalog.source = 'all';
+    syncCatalogControlsVisibility();
+  }
   loadCatalogPage({ reset: true });
+});
+ui.mdSearchInput.addEventListener('search', () => {
+  if (!ui.mdSearchInput.value.trim()) {
+    loadCatalogPage({ reset: true });
+  }
 });
 ui.mdLangSelect.addEventListener('change', () => loadCatalogPage({ reset: true }));
 ui.mdSortSelect.addEventListener('change', () => loadCatalogPage({ reset: true }));
