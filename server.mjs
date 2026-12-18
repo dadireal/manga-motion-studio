@@ -1363,6 +1363,8 @@ async function handleImageProxy(req, reqUrl, res) {
       ETag: etag,
       'Cache-Control': 'public, max-age=86400',
       'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
       'X-Cache': 'HIT',
     });
     res.end(req.method === 'HEAD' ? undefined : buf);
@@ -1382,19 +1384,34 @@ async function handleImageProxy(req, reqUrl, res) {
     headers.Referer = referer;
   }
 
-  const upstream = await fetch(parsed.href, { headers, redirect: 'follow' });
+  const upstream = await fetch(parsed.href, { headers, redirect: 'follow', signal: AbortSignal.timeout(15000) });
   if (!upstream.ok) {
     await sendJson(req, res, upstream.status, { error: `Failed to fetch image (${upstream.status})` });
     return;
   }
+  // Re-validate final URL after any HTTP redirect to block redirect-to-internal SSRF!
+  if (upstream.url && upstream.url !== parsed.href) {
+    await assertSafeExternalUrl(upstream.url);
+  }
 
-  const contentType = upstream.headers.get('content-type') || 'image/jpeg';
-  if (!contentType.startsWith('image/')) {
-    await sendJson(req, res, 415, { error: 'Target URL did not return an image' });
+  const rawContentType = (upstream.headers.get('content-type') || 'image/jpeg').split(';')[0].trim().toLowerCase();
+  if (!/^image\/(jpeg|jpg|png|webp|gif|avif|bmp)$/i.test(rawContentType)) {
+    await sendJson(req, res, 415, { error: 'Target URL did not return a supported raster image' });
+    return;
+  }
+  const contentType = rawContentType;
+
+  const contentLen = Number(upstream.headers.get('content-length') || 0);
+  if (contentLen > 16 * 1024 * 1024) {
+    await sendJson(req, res, 413, { error: 'Image too large' });
     return;
   }
 
   const arrayBuf = await upstream.arrayBuffer();
+  if (arrayBuf.byteLength > 16 * 1024 * 1024) {
+    await sendJson(req, res, 413, { error: 'Image too large' });
+    return;
+  }
   const buf = Buffer.from(arrayBuf);
   const etag = makeBufferEtag(buf);
 
@@ -1422,6 +1439,8 @@ async function handleImageProxy(req, reqUrl, res) {
     ETag: etag,
     'Cache-Control': 'public, max-age=86400',
     'Access-Control-Allow-Origin': '*',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
     'X-Cache': 'MISS',
   });
   res.end(req.method === 'HEAD' ? undefined : buf);

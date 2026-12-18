@@ -1142,10 +1142,14 @@ function renderPagesStrip() {
     const div = document.createElement('div');
     div.className = `page-thumb ${p.isCreditPage ? 'credit-page' : ''}`;
     div.dataset.pageIndex = String(p.index);
-    div.innerHTML = `
-      <img src="${p.src}" alt="صفحة ${displayIdx + 1}" loading="lazy" />
-      <div class="page-thumb-label">${p.isCreditPage ? 'فريق' : `ص ${displayIdx + 1}`}</div>
-    `;
+    const img = document.createElement('img');
+    img.src = p.src;
+    img.alt = `صفحة ${displayIdx + 1}`;
+    img.loading = 'lazy';
+    const lbl = document.createElement('div');
+    lbl.className = 'page-thumb-label';
+    lbl.textContent = p.isCreditPage ? 'فريق' : `ص ${displayIdx + 1}`;
+    div.append(img, lbl);
     div.addEventListener('click', () => jumpToPage(p.index));
     ui.pagesStrip.appendChild(div);
   });
@@ -3083,7 +3087,11 @@ async function openCatalogChapters(item, overrideLang = null) {
       }
     }
   } catch (err) {
-    ui.mdChaptersList.innerHTML = `<div style="color:#fda4af; padding:14px;">${err.message}</div>`;
+    ui.mdChaptersList.innerHTML = '';
+    const errDiv = document.createElement('div');
+    errDiv.style.cssText = 'color:#fda4af; padding:14px;';
+    errDiv.textContent = err.message || 'تعذر جلب الفصول';
+    ui.mdChaptersList.appendChild(errDiv);
   }
 }
 
