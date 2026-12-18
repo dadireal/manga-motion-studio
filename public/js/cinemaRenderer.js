@@ -163,8 +163,9 @@ export class MangaCinemaRenderer {
     this._nextBlurCanvas.width = 256;
     this._nextBlurCanvas.height = 256;
 
-    // Interactive subtle pointer parallax (-1..1)
+    // Interactive subtle pointer parallax (-1..1) & mobile 2-finger pinch-zoom
     this.pointer = { x: 0, y: 0, targetX: 0, targetY: 0 };
+    this.userZoom = { scale: 1, x: 0, y: 0 };
 
     // Previous camera & page state for smooth glides and physical page turns
     this.prevCam = null;
@@ -177,6 +178,25 @@ export class MangaCinemaRenderer {
   setPointerNormalized(nx, ny) {
     this.pointer.targetX = clamp(nx, -1, 1);
     this.pointer.targetY = clamp(ny, -1, 1);
+  }
+
+  setUserZoom(scale, x = 0, y = 0) {
+    const s = clamp(Number(scale) || 1, 1, 3.0);
+    if (s <= 1.02) {
+      this.userZoom = { scale: 1, x: 0, y: 0 };
+      return;
+    }
+    const maxPanX = this.canvas.width * (s - 1) * 0.48;
+    const maxPanY = this.canvas.height * (s - 1) * 0.48;
+    this.userZoom = {
+      scale: s,
+      x: clamp(x, -maxPanX, maxPanX),
+      y: clamp(y, -maxPanY, maxPanY),
+    };
+  }
+
+  resetUserZoom() {
+    this.userZoom = { scale: 1, x: 0, y: 0 };
   }
 
   setAspect(aspect) {
@@ -346,6 +366,13 @@ export class MangaCinemaRenderer {
     ctx.save();
     ctx.fillStyle = '#060910';
     ctx.fillRect(0, 0, cw, ch);
+
+    // Apply user 2-finger pinch-zoom / pan transform smoothly on top of cinema camera
+    if (this.userZoom && this.userZoom.scale > 1.01) {
+      ctx.translate(cw * 0.5 + this.userZoom.x, ch * 0.5 + this.userZoom.y);
+      ctx.scale(this.userZoom.scale, this.userZoom.scale);
+      ctx.translate(-cw * 0.5, -ch * 0.5);
+    }
 
     if (!state || !state.img || !state.panel) {
       this._renderEmptyStage(ctx, cw, ch, state?.statusText || 'الصق رابط فصل مانغا للبدء');

@@ -431,15 +431,15 @@ export function detectPanelsForImage(img, options = {}) {
     };
   }
 
-  // Downscale for fast pixel analysis (for tall manhwa/webtoon strips, scale by width instead of crushing width to 64px!)
+  // Downscale for fast pixel analysis (for tall manhwa/webtoon strips, keep width clean & stay inside 4096px mobile canvas limit!)
   const pageAspect = natH / Math.max(1, natW);
   const isWebtoonStrip = pageAspect > 1.85;
   const maxDim = 440;
   let w;
   let h;
   if (isWebtoonStrip) {
-    w = Math.min(200, Math.max(80, natW));
-    h = Math.min(3600, Math.max(160, Math.round(natH * (w / natW))));
+    w = Math.min(140, Math.max(72, natW));
+    h = Math.min(4096, Math.max(160, Math.round(natH * (w / natW))));
   } else {
     const scale = Math.min(1, maxDim / Math.max(natW, natH));
     w = Math.max(64, Math.round(natW * scale));
@@ -619,9 +619,11 @@ export function detectPanelsForImage(img, options = {}) {
     leaves.push(box);
   };
 
-  // Smart Webtoon / Colored Manhwa Long-Strip Slicer (detects white, black, or ANY solid-color gutter + subdivides tall scenes!)
+  // Smart Webtoon / Colored Manhwa Long-Strip Slicer (exact real-aspect math — works even on 30,000px mega-strips!)
   const sliceWebtoonStrip = () => {
-    const sampleStepX = Math.max(1, Math.floor(w / 64));
+    // Exact number of rows in `h` corresponding to 1.0x real image width (immune to h=4096 clamping!)
+    const pxPerRealWidth = Math.max(16, (natW / Math.max(1, natH)) * h);
+    const sampleStepX = Math.max(1, Math.floor(w / 56));
     const marginX = Math.max(2, Math.floor(w * 0.04));
     const isSolidRow = new Uint8Array(h);
 
@@ -651,7 +653,7 @@ export function detectPanelsForImage(img, options = {}) {
     }
 
     // Find solid horizontal gutter bands between manhwa panels
-    const minGutterRows = Math.max(4, Math.round(w * 0.035));
+    const minGutterRows = Math.max(2, Math.round(pxPerRealWidth * 0.032));
     const bands = [];
     let inBand = false;
     let bStart = 0;
@@ -673,7 +675,7 @@ export function detectPanelsForImage(img, options = {}) {
     }
 
     // Convert gutters to content segments
-    const minSegH = Math.max(12, Math.round(w * 0.22));
+    const minSegH = Math.max(8, Math.round(pxPerRealWidth * 0.24));
     const rawSegs = [];
     let cur = 0;
     for (const [g0, g1] of bands) {
@@ -683,9 +685,10 @@ export function detectPanelsForImage(img, options = {}) {
     if (h - cur >= minSegH) rawSegs.push([cur, h]);
     if (!rawSegs.length) rawSegs.push([0, h]);
 
-    // Ensure NO segment is taller than ~1.35x width (subdivide tall continuous vertical scenes smoothly!)
-    const maxBeatH = Math.round(w * 1.35);
-    const idealBeatH = Math.round(w * 1.08);
+    // Guarantee NO segment exceeds 1.32x real width (subdivide continuous vertical scenes into clean readable beats!)
+    const maxBeatH = Math.max(minSegH + 4, Math.round(pxPerRealWidth * 1.32));
+    const idealBeatH = Math.max(minSegH + 2, Math.round(pxPerRealWidth * 1.04));
+    const overlap = Math.round(pxPerRealWidth * 0.11);
     const out = [];
     for (const [sy0, sy1] of rawSegs) {
       const segH = sy1 - sy0;
@@ -693,12 +696,11 @@ export function detectPanelsForImage(img, options = {}) {
         out.push({ x0: 0, y0: sy0, x1: w, y1: sy1 });
       } else {
         const count = Math.max(2, Math.ceil(segH / idealBeatH));
-        const overlap = Math.round(w * 0.12);
         const span = (segH + overlap * (count - 1)) / count;
         for (let k = 0; k < count; k++) {
           const by0 = Math.max(sy0, Math.round(sy0 + k * (span - overlap)));
           const by1 = Math.min(sy1, k === count - 1 ? sy1 : Math.round(by0 + span));
-          if (by1 - by0 >= minSegH) {
+          if (by1 - by0 >= Math.max(6, Math.round(minSegH * 0.6))) {
             out.push({ x0: 0, y0: by0, x1: w, y1: by1 });
           }
         }
@@ -715,8 +717,9 @@ export function detectPanelsForImage(img, options = {}) {
     splitRegion(0, 0, w, h, 0);
   }
 
+  const minWebtoonBoxH = Math.max(6, Math.round((natW / Math.max(1, natH)) * h * 0.18));
   let finalBoxes = isWebtoonStrip
-    ? leaves.filter((b) => (b.y1 - b.y0) >= Math.max(10, Math.round(w * 0.18)))
+    ? leaves.filter((b) => (b.y1 - b.y0) >= minWebtoonBoxH)
     : leaves.filter((b) => ((b.x1 - b.x0) * (b.y1 - b.y0)) / (w * h) >= 0.025);
   if (finalBoxes.length === 0) {
     finalBoxes = [{ x0: 0, y0: 0, x1: w, y1: h }];
@@ -737,7 +740,7 @@ export function detectPanelsForImage(img, options = {}) {
           ];
   }
 
-  const maxPanelsPerImage = isWebtoonStrip ? 40 : 9;
+  const maxPanelsPerImage = isWebtoonStrip ? 120 : 9;
   if (finalBoxes.length > maxPanelsPerImage) {
     if (isWebtoonStrip) {
       finalBoxes = finalBoxes.slice(0, maxPanelsPerImage);

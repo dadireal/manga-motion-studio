@@ -1024,6 +1024,7 @@ function goToTimelineIndex(idx, { triggerAudio = true, capturePrev = true } = {}
 
   const prevPageIdx = prevPanel ? prevPanel.pageIndex : -1;
   state.currentIdx = clamped;
+  renderer.resetUserZoom?.();
   state.panelElapsed = 0;
   state.bubbleZoomIdx = -1;
   renderer.setBubbleZoomIndex(-1);
@@ -2236,16 +2237,43 @@ ui.canvasShell.addEventListener('pointerleave', () => {
   renderer.setPointerNormalized(0, 0);
 });
 
-// Touch swipe navigation on #cinemaCanvas in interactive mode (RTL: right-to-left = next, left-to-right = prev; ignores vertical scrolls)
+// Touch swipe & 2-finger pinch-to-zoom on #cinemaCanvas
 let touchStartX = 0;
 let touchStartY = 0;
 let touchStartTs = 0;
 let touchActive = false;
 let lastTouchSwipeTs = 0;
+let pinchActive = false;
+let pinchStartDist = 0;
+let pinchStartScale = 1;
+let panZoomActive = false;
+let panZoomStartX = 0;
+let panZoomStartY = 0;
+let panZoomBaseX = 0;
+let panZoomBaseY = 0;
 
 ui.canvas.addEventListener(
   'touchstart',
   (e) => {
+    if (e.touches.length === 2) {
+      pinchActive = true;
+      touchActive = false;
+      panZoomActive = false;
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchStartDist = Math.max(10, Math.hypot(dx, dy));
+      pinchStartScale = renderer.userZoom?.scale || 1;
+      return;
+    }
+    if (e.touches.length === 1 && (renderer.userZoom?.scale || 1) > 1.02) {
+      panZoomActive = true;
+      touchActive = false;
+      panZoomStartX = e.touches[0].clientX;
+      panZoomStartY = e.touches[0].clientY;
+      panZoomBaseX = renderer.userZoom.x;
+      panZoomBaseY = renderer.userZoom.y;
+      return;
+    }
     if (state.readingMode !== 'interactive' || e.touches.length !== 1) {
       touchActive = false;
       return;
@@ -2260,9 +2288,37 @@ ui.canvas.addEventListener(
 );
 
 ui.canvas.addEventListener(
+  'touchmove',
+  (e) => {
+    if (pinchActive && e.touches.length === 2) {
+      e.preventDefault();
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const nextScale = pinchStartScale * (dist / pinchStartDist);
+      renderer.setUserZoom(nextScale, renderer.userZoom?.x || 0, renderer.userZoom?.y || 0);
+      lastTouchSwipeTs = performance.now();
+      return;
+    }
+    if (panZoomActive && e.touches.length === 1 && (renderer.userZoom?.scale || 1) > 1.02) {
+      e.preventDefault();
+      const rect = ui.canvas.getBoundingClientRect();
+      const scaleToCanvas = ui.canvas.width / Math.max(1, rect.width);
+      const dx = (e.touches[0].clientX - panZoomStartX) * scaleToCanvas;
+      const dy = (e.touches[0].clientY - panZoomStartY) * scaleToCanvas;
+      renderer.setUserZoom(renderer.userZoom.scale, panZoomBaseX + dx, panZoomBaseY + dy);
+      lastTouchSwipeTs = performance.now();
+    }
+  },
+  { passive: false }
+);
+
+ui.canvas.addEventListener(
   'touchcancel',
   () => {
     touchActive = false;
+    pinchActive = false;
+    panZoomActive = false;
   },
   { passive: true }
 );
@@ -2270,6 +2326,16 @@ ui.canvas.addEventListener(
 ui.canvas.addEventListener(
   'touchend',
   (e) => {
+    if (pinchActive && e.touches.length < 2) {
+      pinchActive = false;
+      lastTouchSwipeTs = performance.now();
+      return;
+    }
+    if (panZoomActive) {
+      panZoomActive = false;
+      lastTouchSwipeTs = performance.now();
+      return;
+    }
     if (!touchActive || state.readingMode !== 'interactive') return;
     touchActive = false;
     if (!e.changedTouches.length) return;
