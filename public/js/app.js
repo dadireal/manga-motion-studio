@@ -286,7 +286,7 @@ const state = {
     currentPagePos: 0,
     observer: null,
     autoScroll: false,
-    autoSpeed: Number(localStorage.getItem('mm_classic_auto_speed')) || 58,
+    autoSpeed: Number(localStorage.getItem('mm_classic_auto_speed')) || 42,
     autoCarry: 0,
     autoLastTs: 0,
     autoPausedUntil: 0,
@@ -306,7 +306,7 @@ const state = {
   endCountdownTimer: null,
   sessionStarted: false,
   isAutoPlaying: false,
-  speed: 1.0,
+  speed: Number(localStorage.getItem('mm_cinema_speed')) || 1.0,
   panelElapsed: 0,
   totalTime: 0,
   lastFrameTs: 0,
@@ -1783,10 +1783,10 @@ function syncResponsiveCanvasAspect() {
 }
 
 const CLASSIC_AUTO_SPEEDS = [
-  { px: 34, label: '0.6x' },
-  { px: 58, label: '1.0x' },
-  { px: 95, label: '1.6x' },
-  { px: 145, label: '2.5x' },
+  { px: 26, label: '0.6x' },
+  { px: 42, label: '1.0x' },
+  { px: 68, label: '1.6x' },
+  { px: 105, label: '2.5x' },
 ];
 
 function syncClassicAutoScrollUi() {
@@ -1968,9 +1968,10 @@ function tick(ts) {
   } else {
     if (activePanel && activePage?.img) {
       // Always smoothly animate subtle camera entrance & atmosphere even in Interactive Mode!
-      const targetDuration = Math.max(1.2, (activePanel.duration || 4.0) / state.speed);
+      const targetDuration = Math.max(2.0, (activePanel.duration || 4.8) / state.speed);
+      const isZoomedReading = state.bubbleZoomIdx >= 0 || (renderer.userZoom?.scale || 1) > 1.04;
 
-      if (state.isAutoPlaying) {
+      if (state.isAutoPlaying && !isZoomedReading) {
         state.panelElapsed += dt;
         if (state.panelElapsed >= targetDuration) {
           if (state.isRecording && state.recordingStopIdx !== null && state.currentIdx >= state.recordingStopIdx) {
@@ -1981,7 +1982,7 @@ function tick(ts) {
             showChapterEndOverlay();
           }
         }
-      } else if (state.sessionStarted) {
+      } else if (state.sessionStarted && !isZoomedReading) {
         // Gentle entrance glide then calm living hold while the reader reads at their own pace
         state.panelElapsed = Math.min(targetDuration, state.panelElapsed + dt);
       }
@@ -2093,7 +2094,7 @@ ui.classicFabToggleBtn.addEventListener('click', () => {
   setClassicAutoScroll(!state.classic.autoScroll);
 });
 ui.classicAutoSpeedSelect.addEventListener('change', (e) => {
-  state.classic.autoSpeed = Number(e.target.value) || 58;
+  state.classic.autoSpeed = Number(e.target.value) || 42;
   localStorage.setItem('mm_classic_auto_speed', String(state.classic.autoSpeed));
   syncClassicAutoScrollUi();
 });
@@ -2425,7 +2426,14 @@ ui.toggleCreditsBtn.addEventListener('click', () => {
   goToTimelineIndex(0, { triggerAudio: false, capturePrev: false });
 });
 
-ui.speedSelect.addEventListener('change', (e) => { state.speed = Number(e.target.value) || 1.0; });
+if (ui.speedSelect.querySelector(`option[value="${state.speed}"]`)) {
+  ui.speedSelect.value = String(state.speed);
+}
+ui.speedSelect.addEventListener('change', (e) => {
+  state.speed = Number(e.target.value) || 1.0;
+  localStorage.setItem('mm_cinema_speed', String(state.speed));
+  if (ui.fsSpeedBtn) ui.fsSpeedBtn.textContent = `${state.speed}x`;
+});
 ui.viewModeSelect.addEventListener('change', (e) => renderer.setViewMode(e.target.value));
 ui.aspectSelect.addEventListener('change', (e) => {
   state.userPickedAspect = true;
@@ -2559,11 +2567,12 @@ ui.fsTimelineSlider.addEventListener('input', (e) => {
   goToTimelineIndex(Number(e.target.value), { triggerAudio: true, capturePrev: false });
   showFsHudTemporarily();
 });
-const FS_SPEEDS = [0.75, 1, 1.25, 1.5];
+const FS_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
 ui.fsSpeedBtn.addEventListener('click', () => {
   const idx = FS_SPEEDS.indexOf(state.speed);
   const next = FS_SPEEDS[(idx + 1) % FS_SPEEDS.length];
   state.speed = next;
+  localStorage.setItem('mm_cinema_speed', String(next));
   if (ui.speedSelect.querySelector(`option[value="${next}"]`)) {
     ui.speedSelect.value = String(next);
   }

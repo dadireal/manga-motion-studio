@@ -421,6 +421,17 @@ export function detectPanelsForImage(img, options = {}) {
 
     detectBubblesInPanels(img, panels, readingOrder);
 
+  // Refine human reading time using actual detected speech-bubble count & bubble area (never rush dialogue!)
+  for (const panel of panels) {
+    if (panel.directed) continue;
+    const bubbleCount = panel.bubbles?.length || 0;
+    if (bubbleCount > 0) {
+      const bubbleAreaSum = panel.bubbles.reduce((s, b) => s + b.w * b.h, 0);
+      const bubbleTime = 3.2 + bubbleCount * 1.35 + Math.min(3.5, bubbleAreaSum * 16);
+      panel.duration = Number(Math.min(11.5, Math.max(panel.duration, bubbleTime)).toFixed(1));
+    }
+  }
+
     return {
       pageIndex,
       width: natW,
@@ -764,6 +775,7 @@ export function detectPanelsForImage(img, options = {}) {
     const y1 = Math.min(h, b.y1 + padY);
 
     let brightCount = 0;
+    let bubbleInkCount = 0;
     let textLikeEdges = 0;
     let total = 0;
     let fxSum = 0;
@@ -775,8 +787,12 @@ export function detectPanelsForImage(img, options = {}) {
       for (let x = x0; x < x1; x++) {
         const l = lum[row + x];
         const g = grad[row + x];
-        if (l > 236) brightCount++;
-        if (g > 35 && l > 110) textLikeEdges++;
+        if (l > 228) {
+          brightCount++;
+          if (g > 28) bubbleInkCount++;
+        } else if (l > 105 && g > 32) {
+          textLikeEdges++;
+        }
         const weight = g + (l < 85 ? 18 : 2);
         fxSum += x * weight;
         fySum += y * weight;
@@ -787,6 +803,7 @@ export function detectPanelsForImage(img, options = {}) {
 
     total = Math.max(1, total);
     const brightRatio = brightCount / total;
+    const bubbleInkRatio = bubbleInkCount / total;
     const textHint = textLikeEdges / total;
 
     const nx = x0 / w;
@@ -795,7 +812,7 @@ export function detectPanelsForImage(img, options = {}) {
     const nh = Math.max(0.05, (y1 - y0) / h);
     const area = nw * nh;
     const realAspect = (nw * natW) / Math.max(1, nh * natH);
-    const isSplash = area > 0.72 || finalBoxes.length === 1;
+    const isSplash = !isWebtoonStrip && (area > 0.72 || finalBoxes.length === 1);
 
     // Gentle, natural camera choreography — never chaotic!
     let cameraMove = 'steady';
@@ -809,9 +826,14 @@ export function detectPanelsForImage(img, options = {}) {
       cameraMove = panelIdx % 2 === 0 ? 'zoomIn' : 'steady';
     }
 
-    // Comfortable Arabic reading duration estimate (3.0s - 7.0s)
-    const dialogueBoost = brightRatio > 0.18 && textHint > 0.04 ? Math.min(2.8, brightRatio * 4.5 + textHint * 8) : 0;
-    const duration = Number(Math.min(7.2, Math.max(2.8, 2.9 + area * 2.1 + dialogueBoost)).toFixed(1));
+    // Human-paced Arabic reading duration (3.5s silent art -> 5.5s-10.5s dialogue panels!)
+    // Works accurately on BOTH B&W manga AND dark-background colored manhwa strips!
+    const hasWhiteBubble = brightRatio >= 0.045 && (bubbleInkRatio >= 0.008 || textHint >= 0.035);
+    const visualBase = isSplash ? 5.2 : isWebtoonStrip ? 3.8 : 3.6 + Math.min(1.6, area * 2.6);
+    const dialogueExtra = hasWhiteBubble
+      ? Math.min(5.2, 1.35 + brightRatio * 6.5 + bubbleInkRatio * 34 + textHint * 10)
+      : (textHint > 0.06 ? Math.min(1.8, textHint * 12) : 0);
+    const duration = Number(Math.min(10.5, Math.max(3.5, visualBase + dialogueExtra)).toFixed(1));
 
     const aiOverride = scriptPage?.panels?.[panelIdx] || null;
 
@@ -840,6 +862,17 @@ export function detectPanelsForImage(img, options = {}) {
   });
 
   detectBubblesInPanels(img, panels, readingOrder);
+
+  // Refine human reading time using actual detected speech-bubble count & bubble area (never rush dialogue!)
+  for (const panel of panels) {
+    if (panel.directed) continue;
+    const bubbleCount = panel.bubbles?.length || 0;
+    if (bubbleCount > 0) {
+      const bubbleAreaSum = panel.bubbles.reduce((s, b) => s + b.w * b.h, 0);
+      const bubbleTime = 3.2 + bubbleCount * 1.35 + Math.min(3.5, bubbleAreaSum * 16);
+      panel.duration = Number(Math.min(11.5, Math.max(panel.duration, bubbleTime)).toFixed(1));
+    }
+  }
 
   return {
     pageIndex,
