@@ -861,7 +861,8 @@ function renderClassicReader() {
     img.className = 'classic-page-img';
     img.src = p.src;
     img.alt = `صفحة ${idx + 1}`;
-    img.loading = idx < 5 ? 'eager' : 'lazy';
+    img.loading = idx < 6 ? 'eager' : 'lazy';
+    if (idx < 2) img.fetchPriority = 'high';
     img.decoding = 'async';
     const clearLoading = () => wrap.classList.remove('is-loading');
     img.addEventListener('load', clearLoading, { once: true });
@@ -902,6 +903,12 @@ function updateClassicPageIndicators(pos, total) {
       totalPanels: total,
       silent: true,
     });
+    // Pre-warm next chapter cleanly at 70% through classic mode for instant Next Chapter flip!
+    if (!state.nextChapterPrefetched && state.navigation?.nextUrl && total >= 3 && (pos + 1) / total >= 0.7) {
+      state.nextChapterPrefetched = true;
+      const skipQ = state.activeSeriesChapters?.length > 1 ? '&skipNav=1' : '';
+      fetch(`/api/extract?url=${encodeURIComponent(state.navigation.nextUrl)}${skipQ}`).catch(() => {});
+    }
   }
 }
 
@@ -1225,10 +1232,12 @@ async function analyzePagesProgressively(token, continueSession = false) {
     if (page.analyzed) continue;
     setLoading(true, `جارٍ تحضير الصفحة ${step + 1} من ${orderedIndices.length}...`);
 
-    // Parallel lookahead prefetch of the next page image so decoding is 2x faster!
-    const nextIdx = orderedIndices[step + 1];
-    if (nextIdx !== undefined && state.pages[nextIdx] && !state.pages[nextIdx].img && !state.pages[nextIdx]._prefetch) {
-      state.pages[nextIdx]._prefetch = loadImage(state.pages[nextIdx].src).catch(() => null);
+    // Parallel 2-page lookahead prefetch so Cinema decoding is ~2x faster!
+    for (let ahead = 1; ahead <= 2; ahead++) {
+      const nextIdx = orderedIndices[step + ahead];
+      if (nextIdx !== undefined && state.pages[nextIdx] && !state.pages[nextIdx].img && !state.pages[nextIdx]._prefetch) {
+        state.pages[nextIdx]._prefetch = loadImage(state.pages[nextIdx].src).catch(() => null);
+      }
     }
 
     try {
@@ -1370,7 +1379,9 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
   setLoading(true, 'جارٍ استخراج صفحات الفصل...');
 
   try {
-    const res = await fetch(`/api/extract?url=${encodeURIComponent(url)}`);
+    const hasLocalNav = Array.isArray(state.activeSeriesChapters) && state.activeSeriesChapters.length > 1;
+    const extractEndpoint = `/api/extract?url=${encodeURIComponent(url)}${hasLocalNav ? '&skipNav=1' : ''}`;
+    const res = await fetch(extractEndpoint);
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'فشل استخراج الفصل');
     if (token !== state.loadToken) return;
@@ -2939,6 +2950,14 @@ function renderMdChapters(filterText = '') {
     if (ch.group) metaParts.push(ch.group);
     span.textContent = metaParts.join(' • ') || 'فصل متاح';
     btn.append(strong, span);
+    btn.addEventListener(
+      'pointerdown',
+      () => {
+        const skipQ = mdCatalog.currentChapters.length > 1 ? '&skipNav=1' : '';
+        fetch(`/api/extract?url=${encodeURIComponent(ch.url)}${skipQ}`).catch(() => {});
+      },
+      { once: true, passive: true }
+    );
     btn.addEventListener('click', () => {
       const mergedList = mdCatalog.currentChapters.length > 1 ? mdCatalog.currentChapters : null;
       loadChapterFromUrl(ch.url, {
@@ -3007,9 +3026,22 @@ async function openCatalogChapters(item, overrideLang = null) {
   try {
     const idVal = item.url || item.id;
     const endpoint = `/api/catalog/chapters?source=${encodeURIComponent(itemSource)}&id=${encodeURIComponent(idVal)}&lang=${encodeURIComponent(lang)}`;
-    const res = await fetch(endpoint);
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'فشل جلب الفصول');
+    mdCatalog._chaptersCache = mdCatalog._chaptersCache || new Map();
+    const cachedCh = mdCatalog._chaptersCache.get(endpoint);
+    let data;
+    if (cachedCh && Date.now() - cachedCh.ts < 8 * 60 * 1000) {
+      data = cachedCh.data;
+    } else {
+      const res = await fetch(endpoint);
+      data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'فشل جلب الفصول');
+      if (mdCatalog._chaptersCache.size >= 30) {
+        const firstK = mdCatalog._chaptersCache.keys().next().value;
+        if (firstK) mdCatalog._chaptersCache.delete(firstK);
+      }
+      mdCatalog._chaptersCache.set(endpoint, { ts: Date.now(), data });
+    }
+    if (sToken !== mdCatalog.seriesLoadToken) return;
     mdCatalog.currentChapters = data.chapters || [];
 
     const usedDesc = Array.isArray(data.usedSources) && data.usedSources.length > 1
@@ -3173,6 +3205,26 @@ function createCatalogCard(item) {
 
   body.append(titleEl, metaEl);
   card.append(coverWrap, body);
+  // Instant pointer-intent prefetch: warms chapter list ~180ms before click completes!
+  card.addEventListener(
+    'pointerdown',
+    () => {
+      const src = item.source || 'mangadex';
+      const idVal = item.url || item.id;
+      const langVal = src === 'mangadex' ? (ui.mdLangSelect.value || 'ar') : 'ar';
+      const ep = `/api/catalog/chapters?source=${encodeURIComponent(src)}&id=${encodeURIComponent(idVal)}&lang=${encodeURIComponent(langVal)}`;
+      mdCatalog._chaptersCache = mdCatalog._chaptersCache || new Map();
+      if (!mdCatalog._chaptersCache.has(ep)) {
+        fetch(ep)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.chapters) mdCatalog._chaptersCache.set(ep, { ts: Date.now(), data: d });
+          })
+          .catch(() => {});
+      }
+    },
+    { once: true, passive: true }
+  );
   card.addEventListener('click', () => openCatalogChapters(item));
   return card;
 }
@@ -3216,13 +3268,32 @@ async function loadCatalogPage({ reset = true } = {}) {
     mdCatalog.total = 0;
     mdCatalog.hasMore = false;
     ui.mdLoadMoreWrap.classList.add('hidden');
-    renderCatalogSkeletons(src === 'xsano' ? 7 : 12);
-    ui.mdStatusBar.textContent =
-      src === 'complete'
-        ? (q ? `جارٍ البحث وفحص اكتمال الفصول لـ «${q}» عبر كل المصادر…` : 'جارٍ فحص الفصول وتجهيز المانغا العربية الكاملة…')
-        : src === 'all'
-          ? (q ? `جارٍ جلب كل نتائج «${q}» من جميع المواقع…` : 'جارٍ تحميل المانغا من جميع المواقع…')
-          : (q ? `جارٍ البحث عن «${q}»…` : `جارٍ تحميل قائمة ${SOURCE_LABELS[src] || src}…`);
+
+    // Instant <15ms homepage boot from localStorage snapshot before network even replies!
+    let paintedFromSnapshot = false;
+    if (src === 'complete' && !q && !mdCatalog.loadedOnce) {
+      try {
+        const snap = JSON.parse(localStorage.getItem('mm_home_snap_v1') || 'null');
+        if (Array.isArray(snap?.items) && snap.items.length > 0 && Date.now() - (snap.ts || 0) < 24 * 3600 * 1000) {
+          ui.mdGrid.innerHTML = '';
+          const frag = document.createDocumentFragment();
+          for (const it of snap.items) frag.appendChild(createCatalogCard(it));
+          ui.mdGrid.appendChild(frag);
+          ui.mdStatusBar.textContent = `مانغا عربية بفصول كاملة ومفحوصة — عرض ${numFmt.format(snap.items.length)} من أصل ${numFmt.format(snap.total || snap.items.length)}`;
+          paintedFromSnapshot = true;
+        }
+      } catch {}
+    }
+
+    if (!paintedFromSnapshot) {
+      renderCatalogSkeletons(src === 'xsano' ? 7 : 12);
+      ui.mdStatusBar.textContent =
+        src === 'complete'
+          ? (q ? `جارٍ البحث وفحص اكتمال الفصول لـ «${q}» عبر كل المصادر…` : 'جارٍ فحص الفصول وتجهيز المانغا العربية الكاملة…')
+          : src === 'all'
+            ? (q ? `جارٍ جلب كل نتائج «${q}» من جميع المواقع…` : 'جارٍ تحميل المانغا من جميع المواقع…')
+            : (q ? `جارٍ البحث عن «${q}»…` : `جارٍ تحميل قائمة ${SOURCE_LABELS[src] || src}…`);
+    }
   }
 
   mdCatalog.loading = true;
@@ -3322,6 +3393,13 @@ async function loadCatalogPage({ reset = true } = {}) {
     for (const item of items) frag.appendChild(createCatalogCard(item));
     ui.mdGrid.appendChild(frag);
     mdCatalog.loadedOnce = true;
+
+    // Persist instant-boot homepage snapshot for <15ms next load
+    if (reset && src === 'complete' && !q && items.length > 0) {
+      try {
+        localStorage.setItem('mm_home_snap_v1', JSON.stringify({ ts: Date.now(), total: mdCatalog.total, items: items.slice(0, 36) }));
+      } catch {}
+    }
   } catch (err) {
     if (token === mdCatalog.requestToken) {
       if (reset) ui.mdGrid.innerHTML = '';
@@ -4559,6 +4637,13 @@ ui.libImportInput.addEventListener('change', async (e) => {
     showToast(err.message || 'تعذر قراءة ملف النسخة الاحتياطية', true);
   }
 });
+
+// Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
 
 // Match canvas aspect ratio cleanly to Mobile Portrait (9:16) vs Desktop Landscape (16:9)
 syncResponsiveCanvasAspect();

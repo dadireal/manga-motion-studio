@@ -1684,19 +1684,19 @@ export async function listAllSourcesCatalog({
   const enTerm = resolved.primaryEn || term;
   const searchVariants = resolved.allTerms.length ? resolved.allTerms.slice(0, 2) : [term];
 
-  // Tight 3.5s per-source timeout so 1 slow external server NEVER stalls unified search!
+  // Tight 2.4s per-source timeout so 1 slow external server NEVER stalls unified search!
   const emptySrc = { items: [], hasMore: false };
   const [onmaResList, asqRes, azRes, fxRes, xsRes, mdRes] = await Promise.all([
     term
-      ? Promise.allSettled(searchVariants.map((t) => withTimeout(listOnmaCatalog({ page: safePage, q: t, sort }), 3400, emptySrc)))
-      : Promise.allSettled([withTimeout(listOnmaCatalog({ page: safePage, q: '', sort }), 3400, emptySrc)]),
-    withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort }), 3500, emptySrc),
-    withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 3500, emptySrc),
+      ? Promise.allSettled(searchVariants.map((t) => withTimeout(listOnmaCatalog({ page: safePage, q: t, sort }), 2300, emptySrc)))
+      : Promise.allSettled([withTimeout(listOnmaCatalog({ page: safePage, q: '', sort }), 2300, emptySrc)]),
+    withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort }), 2400, emptySrc),
+    withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
     term && safePage > 1
       ? Promise.resolve(emptySrc)
-      : withTimeout(listFareeqxCatalog({ page: safePage, q: enTerm }), 3500, emptySrc),
-    safePage === 1 ? withTimeout(getXsanoArabicSeries(), 2500, { items: [] }) : Promise.resolve({ items: [] }),
-    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort }), 3400, emptySrc),
+      : withTimeout(listFareeqxCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
+    safePage === 1 ? withTimeout(getXsanoArabicSeries(), 1800, { items: [] }) : Promise.resolve({ items: [] }),
+    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort }), 2300, emptySrc),
   ]);
 
   const buckets = [];

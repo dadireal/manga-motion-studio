@@ -1090,7 +1090,7 @@ async function extractMangaDexChapter(chapterId) {
   };
 }
 
-async function extractChapter(chapterUrl, bypassCache = false) {
+async function extractChapter(chapterUrl, bypassCache = false, { skipNav = false } = {}) {
   // Official MangaDex chapter URL support (https://mangadex.org/chapter/<uuid>)
   const mdMatch = /^https?:\/\/(?:www\.)?mangadex\.org\/chapter\/([0-9a-f-]{32,40})/i.exec(chapterUrl.trim());
   if (mdMatch) {
@@ -1220,46 +1220,56 @@ async function extractChapter(chapterUrl, bypassCache = false) {
       nextTitle: null,
       chapters: htmlChapters || [],
     };
-    const bloggerNav = await resolveBloggerNavigation(parsed, seriesLabel, title, bypassCache);
-    if (bloggerNav) {
-      navigation = {
-        prevUrl: bloggerNav.prevUrl || navigation.prevUrl,
-        prevTitle: bloggerNav.prevTitle,
-        nextUrl: bloggerNav.nextUrl || navigation.nextUrl,
-        nextTitle: bloggerNav.nextTitle,
-        chapters: bloggerNav.chapters?.length ? bloggerNav.chapters : navigation.chapters,
-      };
-    } else {
-      // Full Prev/Next/Chapter Picker navigation for onma.me, 3asq.online, fareeqx.com, and azorafly.com
-      try {
-        let siteChapters = null;
-        const onmaM = /^https?:\/\/(?:www\.)?onma\.(?:me|top)(\/manga\/[^/]+)\//i.exec(parsed.href);
-        const asqM = /^https?:\/\/(?:www\.)?3asq\.(?:online|org)(\/manga\/[^/]+)\//i.exec(parsed.href);
-        const fxM = /^https?:\/\/(?:www\.)?(?:fareeqx|olympustaff)\.com(\/series\/[^/]+)\//i.exec(parsed.href);
-        const azM = /^https?:\/\/(?:www\.)?(?:azorafly|azoranov)\.com(\/series\/[^/]+)\//i.exec(parsed.href);
+    if (!skipNav) {
+      const bloggerNav = await Promise.race([
+        resolveBloggerNavigation(parsed, seriesLabel, title, bypassCache).catch(() => null),
+        new Promise((r) => setTimeout(() => r(null), 1800)),
+      ]);
+      if (bloggerNav) {
+        navigation = {
+          prevUrl: bloggerNav.prevUrl || navigation.prevUrl,
+          prevTitle: bloggerNav.prevTitle,
+          nextUrl: bloggerNav.nextUrl || navigation.nextUrl,
+          nextTitle: bloggerNav.nextTitle,
+          chapters: bloggerNav.chapters?.length ? bloggerNav.chapters : navigation.chapters,
+        };
+      } else {
+        // Fast bounded Prev/Next/Picker lookup (max 1.6s so chapter images ALWAYS return fast!)
+        try {
+          const onmaM = /^https?:\/\/(?:www\.)?onma\.(?:me|top)(\/manga\/[^/]+)\//i.exec(parsed.href);
+          const asqM = /^https?:\/\/(?:www\.)?3asq\.(?:online|org)(\/manga\/[^/]+)\//i.exec(parsed.href);
+          const fxM = /^https?:\/\/(?:www\.)?(?:fareeqx|olympustaff)\.com(\/series\/[^/]+)\//i.exec(parsed.href);
+          const azM = /^https?:\/\/(?:www\.)?(?:azorafly|azoranov)\.com(\/series\/[^/]+)\//i.exec(parsed.href);
 
-        if (onmaM) {
-          siteChapters = (await getOnmaChapters(`https://onma.me${onmaM[1]}`, SERIES_CACHE_DIR))?.chapters;
-        } else if (asqM) {
-          siteChapters = (await get3asqChapters(`https://3asq.online${asqM[1]}/`, SERIES_CACHE_DIR))?.chapters;
-        } else if (fxM) {
-          siteChapters = (await getFareeqxChapters(`https://fareeqx.com${fxM[1]}`, SERIES_CACHE_DIR))?.chapters;
-        } else if (azM) {
-          siteChapters = (await getAzoraChapters(`https://azorafly.com${azM[1]}`, SERIES_CACHE_DIR))?.chapters;
-        }
+          let navPromise = null;
+          if (onmaM) {
+            navPromise = getOnmaChapters(`https://onma.me${onmaM[1]}`, SERIES_CACHE_DIR);
+          } else if (asqM) {
+            navPromise = get3asqChapters(`https://3asq.online${asqM[1]}/`, SERIES_CACHE_DIR, { maxPages: 4 });
+          } else if (fxM) {
+            navPromise = getFareeqxChapters(`https://fareeqx.com${fxM[1]}`, SERIES_CACHE_DIR, { maxPages: 4 });
+          } else if (azM) {
+            navPromise = getAzoraChapters(`https://azorafly.com${azM[1]}`, SERIES_CACHE_DIR);
+          }
 
-        if (Array.isArray(siteChapters) && siteChapters.length) {
-          const normCur = parsed.href.replace(/\/+$/, '');
-          const idx = siteChapters.findIndex((c) => c.url.replace(/\/+$/, '') === normCur);
-          navigation = {
-            prevUrl: idx > 0 ? siteChapters[idx - 1].url : navigation.prevUrl,
-            prevTitle: idx > 0 ? siteChapters[idx - 1].title : null,
-            nextUrl: idx >= 0 && idx < siteChapters.length - 1 ? siteChapters[idx + 1].url : navigation.nextUrl,
-            nextTitle: idx >= 0 && idx < siteChapters.length - 1 ? siteChapters[idx + 1].title : null,
-            chapters: siteChapters,
-          };
-        }
-      } catch {}
+          const navRes = navPromise
+            ? await Promise.race([navPromise.catch(() => null), new Promise((r) => setTimeout(() => r(null), 1600))])
+            : null;
+          const siteChapters = navRes?.chapters || null;
+
+          if (Array.isArray(siteChapters) && siteChapters.length) {
+            const normCur = parsed.href.replace(/\/+$/, '');
+            const idx = siteChapters.findIndex((c) => c.url.replace(/\/+$/, '') === normCur);
+            navigation = {
+              prevUrl: idx > 0 ? siteChapters[idx - 1].url : navigation.prevUrl,
+              prevTitle: idx > 0 ? siteChapters[idx - 1].title : null,
+              nextUrl: idx >= 0 && idx < siteChapters.length - 1 ? siteChapters[idx + 1].url : navigation.nextUrl,
+              nextTitle: idx >= 0 && idx < siteChapters.length - 1 ? siteChapters[idx + 1].title : null,
+              chapters: siteChapters,
+            };
+          }
+        } catch {}
+      }
     }
 
     payload = {
@@ -2099,16 +2109,18 @@ export async function handleRequest(req, res) {
     if (reqUrl.pathname === '/api/extract' && (req.method === 'GET' || req.method === 'POST')) {
       let targetUrl = reqUrl.searchParams.get('url');
       let bypassCache = reqUrl.searchParams.get('refresh') === '1';
+      let skipNav = reqUrl.searchParams.get('skipNav') === '1';
       if (req.method === 'POST') {
         const body = await readJsonBody(req);
         targetUrl = body.url || targetUrl;
         bypassCache = Boolean(body.refresh) || bypassCache;
+        skipNav = Boolean(body.skipNav) || skipNav;
       }
       if (!targetUrl) {
         await sendJson(req, res, 400, { error: 'يرجى إدخال رابط الفصل' });
         return;
       }
-      const data = await extractChapter(targetUrl, bypassCache);
+      const data = await extractChapter(targetUrl, bypassCache, { skipNav });
       const cacheHdr = bypassCache
         ? { 'Cache-Control': 'no-store' }
         : { 'Cache-Control': 'public, max-age=300, s-maxage=1800, stale-while-revalidate=86400' };
