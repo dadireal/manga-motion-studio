@@ -2731,6 +2731,7 @@ const mdCatalog = {
   chapterVisibleLimit: 200,
   selectedItem: null,
   selectedLang: 'ar',
+  seriesLoadToken: 0,
 };
 
 const MD_STATUS_AR = {
@@ -2744,6 +2745,7 @@ const SOURCE_LABELS = {
   complete: 'فصول كاملة عربي',
   all: 'كل المواقع',
   merged: 'مدمج من عدة مصادر',
+  onma: 'مانجا أون لاين',
   '3asq': 'مانجا العاشق',
   azora: 'أزورا مانجا',
   fareeqx: 'fareeqx (تيم إكس)',
@@ -2757,7 +2759,7 @@ function syncCatalogControlsVisibility() {
   const src = mdCatalog.source;
   const isMd = src === 'mangadex';
   const hasGenres = src === 'mangadex' || src === 'fareeqx';
-  const hasSort = src === 'mangadex' || src === '3asq' || src === 'all';
+  const hasSort = src === 'mangadex' || src === '3asq' || src === 'onma' || src === 'all';
 
   ui.mdLangSelect.style.display = isMd ? '' : 'none';
   ui.mdSortSelect.style.display = hasSort ? '' : 'none';
@@ -2765,7 +2767,8 @@ function syncCatalogControlsVisibility() {
 
   const placeholders = {
     complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
-    all: 'ابحث في كل المواقع معاً بدون استبعاد (One Piece, Bleach, Eleceed, Solo)…',
+    all: 'ابحث في كل المواقع معاً بدون استبعاد (فجر يونا، ون بيس، One Piece, Solo)…',
+    onma: 'ابحث في مانجا أون لاين (Akatsuki no Yona, One Piece, Attack on Titan, Bleach)…',
     '3asq': 'ابحث في مانجا العاشق (One Piece, Berserk, Kingdom, Naruto)…',
     azora: 'ابحث في أزورا مانجا (Nano Machine, Omniscient Reader, Swordmaster)…',
     fareeqx: 'ابحث في fareeqx.com (Eleceed, Demonic Emperor, Martial Peak, Solo)…',
@@ -2951,6 +2954,7 @@ function setupLoadedChaptersUi() {
 async function openCatalogChapters(item, overrideLang = null) {
   const itemSource = item.source || (mdCatalog.source === 'complete' ? 'mangadex' : mdCatalog.source);
   const lang = overrideLang || (itemSource === 'mangadex' ? (ui.mdLangSelect.value || 'ar') : 'ar');
+  const sToken = ++mdCatalog.seriesLoadToken;
   mdCatalog.selectedItem = item;
   mdCatalog.selectedLang = lang;
 
@@ -3028,6 +3032,56 @@ async function openCatalogChapters(item, overrideLang = null) {
 
     setupLoadedChaptersUi();
     syncSeriesLibraryControls(item);
+
+    // Auto-fill missing chapters from all 6 Arabic sources seamlessly whenever gaps are detected!
+    if (itemSource !== 'merged' && lang === 'ar' && sToken === mdCatalog.seriesLoadToken) {
+      const nums = mdCatalog.currentChapters.map((c) => c.num).filter((n) => typeof n === 'number' && !Number.isNaN(n));
+      const minCh = nums.length ? Math.min(...nums) : 999;
+      const maxCh = nums.length ? Math.max(...nums) : 0;
+      const hasMissingGap =
+        nums.length === 0 ||
+        minCh > 1 ||
+        maxCh > nums.length * 1.15 ||
+        (itemSource === 'mangadex' && nums.length < 40);
+
+      if (hasMissingGap) {
+        ui.mdMergeSourcesBtn.disabled = true;
+        ui.mdMergeSourcesBtn.textContent = 'جارٍ إكمال الفصول الناقصة تلقائياً…';
+        fetch('/api/catalog/merge-chapters', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: item.title,
+            currentItem: item,
+            currentChapters: mdCatalog.currentChapters,
+          }),
+        })
+          .then((r) => r.json())
+          .then((mData) => {
+            if (sToken !== mdCatalog.seriesLoadToken) return;
+            if (mData?.addedCount > 0 && Array.isArray(mData.chapters)) {
+              mdCatalog.currentChapters = mData.chapters;
+              const usedAutoDesc = (mData.usedSources || []).map((u) => `${u.label} (${u.count})`).join(' + ');
+              if (usedAutoDesc) ui.mdSelectedMeta.textContent = `مدمج تلقائياً من: ${usedAutoDesc}`;
+              ui.mdStatusBar.textContent = `${item.arTitle || item.title} — ${numFmt.format(mdCatalog.currentChapters.length)} فصل مدمج`;
+              ui.mdReadFirstBtn.classList.remove('hidden');
+              if (mdCatalog.currentChapters.length > 1) ui.mdReadLatestBtn.classList.remove('hidden');
+              setupLoadedChaptersUi();
+              syncSeriesLibraryControls(item);
+              ui.mdMergeSourcesBtn.classList.add('hidden');
+              showToast(`تم إكمال ${numFmt.format(mData.addedCount)} فصلاً ناقصاً تلقائياً من باقي المصادر ✓`);
+            } else {
+              ui.mdMergeSourcesBtn.disabled = false;
+              ui.mdMergeSourcesBtn.textContent = 'تم فحص كل المصادر ✓';
+            }
+          })
+          .catch(() => {
+            if (sToken !== mdCatalog.seriesLoadToken) return;
+            ui.mdMergeSourcesBtn.disabled = false;
+            ui.mdMergeSourcesBtn.textContent = 'دمج الفصول الناقصة من المصادر';
+          });
+      }
+    }
   } catch (err) {
     ui.mdChaptersList.innerHTML = `<div style="color:#fda4af; padding:14px;">${err.message}</div>`;
   }

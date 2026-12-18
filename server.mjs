@@ -15,6 +15,8 @@ import {
   getFareeqxChapters,
   listAzoraCatalog,
   getAzoraChapters,
+  listOnmaCatalog,
+  getOnmaChapters,
   getVerifiedCompleteCatalog,
   listAllSourcesCatalog,
   getMergedChapters,
@@ -1159,6 +1161,18 @@ async function extractChapter(chapterUrl, bypassCache = false) {
       if (fxImgs.length) {
         pages = [...new Set(fxImgs)].map((url) => ({ url, width: null, height: null }));
       }
+    } else if (/(?:^|\.)onma\.(?:me|top)$/i.test(parsed.hostname)) {
+      const allIdx = html.search(/<div[^>]+id=["']all["']/i);
+      const chunk = allIdx >= 0 ? html.slice(allIdx, allIdx + 240000) : html;
+      const onmaImgs = [...chunk.matchAll(/<img[^>]+class=["'][^"']*img-responsive[^"']*["'][^>]*>/gi)]
+        .map((m) => {
+          const srcM = /\bdata-src=["']\s*([^"']+?)\s*["']/i.exec(m[0]);
+          return srcM ? resolveUrl(srcM[1], parsed.href) : null;
+        })
+        .filter((u) => u && !isLikelyUiAsset(u));
+      if (onmaImgs.length) {
+        pages = [...new Set(onmaImgs)].map((url) => ({ url, width: null, height: null }));
+      }
     } else if (/(?:^|\.)(?:azorafly|azoranov)\.com$/i.test(parsed.hostname)) {
       const azMetaImgs = [...html.matchAll(/<figure[^>]*>\s*<meta[^>]+itemProp=["']image["'][^>]+content=["']([^"']+)["']/gi)]
         .map((m) => resolveUrl(m[1], parsed.href))
@@ -1216,14 +1230,17 @@ async function extractChapter(chapterUrl, bypassCache = false) {
         chapters: bloggerNav.chapters?.length ? bloggerNav.chapters : navigation.chapters,
       };
     } else {
-      // Full Prev/Next/Chapter Picker navigation for 3asq.online, fareeqx.com, and azorafly.com
+      // Full Prev/Next/Chapter Picker navigation for onma.me, 3asq.online, fareeqx.com, and azorafly.com
       try {
         let siteChapters = null;
+        const onmaM = /^https?:\/\/(?:www\.)?onma\.(?:me|top)(\/manga\/[^/]+)\//i.exec(parsed.href);
         const asqM = /^https?:\/\/(?:www\.)?3asq\.(?:online|org)(\/manga\/[^/]+)\//i.exec(parsed.href);
         const fxM = /^https?:\/\/(?:www\.)?(?:fareeqx|olympustaff)\.com(\/series\/[^/]+)\//i.exec(parsed.href);
         const azM = /^https?:\/\/(?:www\.)?(?:azorafly|azoranov)\.com(\/series\/[^/]+)\//i.exec(parsed.href);
 
-        if (asqM) {
+        if (onmaM) {
+          siteChapters = (await getOnmaChapters(`https://onma.me${onmaM[1]}`, SERIES_CACHE_DIR))?.chapters;
+        } else if (asqM) {
           siteChapters = (await get3asqChapters(`https://3asq.online${asqM[1]}/`, SERIES_CACHE_DIR))?.chapters;
         } else if (fxM) {
           siteChapters = (await getFareeqxChapters(`https://fareeqx.com${fxM[1]}`, SERIES_CACHE_DIR))?.chapters;
@@ -1952,6 +1969,8 @@ export async function handleRequest(req, res) {
           q,
           forceRefresh: refresh,
         });
+      } else if (source === 'onma') {
+        data = await listOnmaCatalog({ page, q, sort });
       } else if (source === '3asq') {
         data = await list3asqCatalog({ page, q, sort });
       } else if (source === 'fareeqx') {
@@ -1981,6 +2000,8 @@ export async function handleRequest(req, res) {
       let data;
       if (source === 'merged') {
         data = await getMergedChapters(id, SERIES_CACHE_DIR, DATA_DIR);
+      } else if (source === 'onma') {
+        data = await getOnmaChapters(id, SERIES_CACHE_DIR, { forceRefresh: refresh });
       } else if (source === '3asq') {
         data = await get3asqChapters(id, SERIES_CACHE_DIR, { maxPages: 80, forceRefresh: refresh });
       } else if (source === 'fareeqx') {
