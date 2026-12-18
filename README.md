@@ -17,4 +17,5 @@ npm start
 
 ## النشر على Vercel
 المشروع مهيّأ بالكامل للنشر على Vercel عبر `vercel.json` و `api/index.mjs`.
-لمزامنة الحسابات سحابياً بين الأجهزة بشكل دائم، أضف **Upstash Redis / Vercel KV** من لوحة Vercel (يقرأ `KV_REST_API_URL` و `KV_REST_API_TOKEN` و `SESSION_SECRET` تلقائياً).
+- **لتفعيل تسجيل الدخول بحساب Google**: أضف `GOOGLE_CLIENT_ID` و `GOOGLE_CLIENT_SECRET` في إعدادات Vercel (`Environment Variables`)، وأضف رابط الاستدعاء `https://<your-domain>/api/auth/google/callback` في Google Cloud Console (Authorized redirect URIs).
+- **لمزامنة الحسابات سحابياً بين الأجهزة بشكل دائم**: أضف **Upstash Redis / Vercel KV** من لوحة Vercel (يقرأ `KV_REST_API_URL` و `KV_REST_API_TOKEN` و `SESSION_SECRET` تلقائياً).

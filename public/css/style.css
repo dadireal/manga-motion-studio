@@ -2092,6 +2092,30 @@ body.scroll-mode .topbar {
   max-width: 430px;
 }
 
+.btn-google {
+  width: 100%;
+  min-height: 44px;
+  background: #ffffff;
+  color: #111827;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-weight: 800;
+  gap: 10px;
+}
+
+.btn-google:hover {
+  background: #f3f4f6;
+  border-color: #ffffff;
+}
+
+.account-avatar img,
+.lib-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
+
 .auth-error {
   background: rgba(225, 29, 72, 0.14);
   border: 1px solid rgba(244, 63, 94, 0.5);

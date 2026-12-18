@@ -94,17 +94,21 @@ export function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function createSessionToken(username) {
+export function createSessionToken(username, extra = {}) {
   const payload = {
     u: normalizeUsername(username),
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SEC,
   };
+  if (extra.displayName) payload.dn = String(extra.displayName).slice(0, 40);
+  if (extra.avatarUrl) payload.av = String(extra.avatarUrl).slice(0, 300);
+  if (extra.avatarColor) payload.ac = String(extra.avatarColor).slice(0, 16);
+  if (extra.provider) payload.pr = String(extra.provider).slice(0, 16);
   const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(b64).digest('base64url');
   return `${b64}.${sig}`;
 }
 
-export function verifySessionToken(token) {
+export function verifySessionPayload(token) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [b64, sig] = token.split('.');
   const expected = crypto.createHmac('sha256', SESSION_SECRET).update(b64).digest('base64url');
@@ -114,10 +118,14 @@ export function verifySessionToken(token) {
   try {
     const payload = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
     if (!payload?.u || !payload?.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return payload.u;
+    return payload;
   } catch {
     return null;
   }
+}
+
+export function verifySessionToken(token) {
+  return verifySessionPayload(token)?.u || null;
 }
 
 export function parseCookies(cookieHeader = '') {
@@ -144,9 +152,21 @@ export function buildSessionCookieHeader(token, clear = false) {
   return `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SEC}${secure}`;
 }
 
-export function getSessionUsername(req) {
+export function buildOauthStateCookieHeader(stateVal, clear = false, isHttps = IS_VERCEL) {
+  const secure = isHttps ? '; Secure' : '';
+  if (clear) {
+    return `mm_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+  }
+  return `mm_oauth_state=${encodeURIComponent(stateVal)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`;
+}
+
+export function getSessionPayload(req) {
   const cookies = parseCookies(req.headers?.cookie || '');
-  return verifySessionToken(cookies[COOKIE_NAME]);
+  return verifySessionPayload(cookies[COOKIE_NAME]);
+}
+
+export function getSessionUsername(req) {
+  return getSessionPayload(req)?.u || null;
 }
 
 export function defaultUserData() {
@@ -220,11 +240,51 @@ export async function saveUser(baseDir, userObj) {
   await writeLocalDb(baseDir, db).catch(() => {});
 }
 
+export async function findOrCreateGoogleUser(baseDir, profile) {
+  const sub = String(profile?.sub || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (!sub) throw new Error('Invalid Google profile sub');
+  const key = normalizeUsername(`g_${sub}`);
+  const existing = await getUser(baseDir, key);
+  const email = String(profile.email || '').trim().slice(0, 120);
+  const displayName = String(profile.name || (email ? email.split('@')[0] : 'قارئ Google')).trim().slice(0, 40);
+  const avatarUrl = typeof profile.picture === 'string' && /^https:\/\//i.test(profile.picture)
+    ? profile.picture.slice(0, 300)
+    : '';
+
+  if (existing) {
+    existing.displayName = displayName || existing.displayName;
+    if (email) existing.email = email;
+    if (avatarUrl) existing.avatarUrl = avatarUrl;
+    existing.provider = 'google';
+    await saveUser(baseDir, existing);
+    return existing;
+  }
+
+  const palette = ['#e11d48', '#f59e0b', '#10b981', '#6366f1', '#0ea5e9'];
+  const avatarColor = palette[sub.charCodeAt(0) % palette.length];
+  const userObj = {
+    username: key,
+    displayName,
+    email,
+    avatarUrl,
+    avatarColor,
+    provider: 'google',
+    googleSub: sub,
+    createdAt: new Date().toISOString(),
+    data: defaultUserData(),
+  };
+  await saveUser(baseDir, userObj);
+  return userObj;
+}
+
 export function toPublicProfile(userObj) {
   return {
     username: userObj.username,
     displayName: userObj.displayName || userObj.username,
+    email: userObj.email || '',
+    avatarUrl: userObj.avatarUrl || '',
     avatarColor: userObj.avatarColor || '#e11d48',
+    provider: userObj.provider || 'local',
     createdAt: userObj.createdAt,
     storageMode: getStorageMode(),
     data: sanitizeUserData(userObj.data),

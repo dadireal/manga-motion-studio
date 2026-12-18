@@ -84,6 +84,7 @@ const ui = {
   authModal: $('authModal'),
   authModalTitle: $('authModalTitle'),
   closeAuthModalBtn: $('closeAuthModalBtn'),
+  authGoogleBtn: $('authGoogleBtn'),
   authTabLogin: $('authTabLogin'),
   authTabRegister: $('authTabRegister'),
   authForm: $('authForm'),
@@ -3421,7 +3422,8 @@ function mergeUserData(localData, remoteData) {
 }
 
 const userState = {
-  user: null, // { username, displayName, avatarColor, storageMode }
+  user: null, // { username, displayName, email, avatarUrl, avatarColor, provider }
+  providers: { google: false },
   storageMode: 'local',
   activeShelf: 'all',
   authMode: 'login', // 'login' | 'register'
@@ -3574,11 +3576,28 @@ function updateSyncBadge(textOverride = '') {
   }
 }
 
+function renderAvatarInto(el, user) {
+  const initial = (user?.displayName || user?.username || 'م').trim().charAt(0).toUpperCase();
+  el.innerHTML = '';
+  el.style.background = user?.avatarColor || '#e11d48';
+  if (user?.avatarUrl) {
+    const img = document.createElement('img');
+    img.src = user.avatarUrl;
+    img.alt = user.displayName || '';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => {
+      el.innerHTML = '';
+      el.textContent = initial;
+    });
+    el.appendChild(img);
+  } else {
+    el.textContent = initial;
+  }
+}
+
 function updateAccountHeaderUi() {
   if (userState.user) {
-    const initial = (userState.user.displayName || userState.user.username || 'م').trim().charAt(0).toUpperCase();
-    ui.accountAvatar.textContent = initial;
-    ui.accountAvatar.style.background = userState.user.avatarColor || '#e11d48';
+    renderAvatarInto(ui.accountAvatar, userState.user);
     ui.accountAvatar.classList.remove('hidden');
     ui.accountLabel.textContent = userState.user.displayName || userState.user.username;
   } else {
@@ -3684,17 +3703,20 @@ function renderLibraryView() {
   // Profile header
   if (userState.user) {
     const name = userState.user.displayName || userState.user.username;
-    ui.libProfileAvatar.textContent = name.trim().charAt(0).toUpperCase();
-    ui.libProfileAvatar.style.background = userState.user.avatarColor || '#e11d48';
+    renderAvatarInto(ui.libProfileAvatar, userState.user);
     ui.libProfileName.textContent = name;
-    ui.libProfileSub.textContent = `@${userState.user.username} • يتم حفظ مكتبتك وتقدمك في القراءة تلقائياً.`;
+    const handleText = userState.user.provider === 'google'
+      ? (userState.user.email ? `حساب Google (${userState.user.email})` : 'حساب Google')
+      : `@${userState.user.username}`;
+    ui.libProfileSub.textContent = `${handleText} • يتم حفظ مكتبتك وتقدمك في القراءة تلقائياً.`;
     ui.libAuthBtn.classList.add('hidden');
     ui.libLogoutBtn.classList.remove('hidden');
   } else {
+    ui.libProfileAvatar.innerHTML = '';
     ui.libProfileAvatar.textContent = 'م';
     ui.libProfileAvatar.style.background = '#e11d48';
     ui.libProfileName.textContent = 'قارئ زائر';
-    ui.libProfileSub.textContent = 'مكتبتك وسجل قراءتك محفوظان تلقائياً على هذا الجهاز — سجّل حساباً لحفظها ومزامنتها.';
+    ui.libProfileSub.textContent = 'مكتبتك وسجل قراءتك محفوظان تلقائياً على هذا الجهاز — سجّل حساباً (بـ Google أو اسم مستخدم) لحفظها ومزامنتها.';
     ui.libAuthBtn.classList.remove('hidden');
     ui.libLogoutBtn.classList.add('hidden');
   }
@@ -3954,16 +3976,32 @@ function openAuthModal(mode = 'login') {
 
 async function bootstrapAuthSession() {
   updateAccountHeaderUi();
+  const params = new URLSearchParams(window.location.search);
+  const authOutcome = params.get('auth');
+  const authErr = params.get('auth_err');
+  if (authOutcome || authErr) {
+    try {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('auth');
+      cleanUrl.searchParams.delete('auth_err');
+      window.history.replaceState({}, '', cleanUrl.pathname + (cleanUrl.search || ''));
+    } catch {}
+  }
+
   try {
     const res = await fetch('/api/auth/me');
     if (!res.ok) return;
     const out = await res.json();
     if (out.storageMode) userState.storageMode = out.storageMode;
+    if (out.providers) userState.providers = out.providers;
     if (out.authenticated && out.user) {
       userState.user = {
         username: out.user.username,
         displayName: out.user.displayName,
+        email: out.user.email || '',
+        avatarUrl: out.user.avatarUrl || '',
         avatarColor: out.user.avatarColor,
+        provider: out.user.provider || 'local',
       };
       if (out.user.data) {
         userState.data = mergeUserData(userState.data, out.user.data);
@@ -3973,11 +4011,33 @@ async function bootstrapAuthSession() {
       updateSyncBadge();
       if (state.activeView === 'library') renderLibraryView();
       if (mdCatalog.selectedItem) syncSeriesLibraryControls(mdCatalog.selectedItem);
+      if (authOutcome === 'google_ok') {
+        scheduleUserSync();
+        showToast(`أهلاً بك ${userState.user.displayName}! تم تسجيل الدخول بحساب Google ✓`);
+      }
     }
   } catch {}
+
+  if (authErr === 'google_not_configured') {
+    showToast('تسجيل الدخول عبر Google يحتاج إضافة GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في إعدادات البيئة', true);
+  } else if (authErr === 'cancelled') {
+    showToast('تم إلغاء تسجيل الدخول بحساب Google');
+  } else if (authErr) {
+    showToast('تعذر إكمال تسجيل الدخول بحساب Google — جرّب مرة أخرى', true);
+  }
 }
 
 // Account, Library & Series Status Event Bindings
+ui.authGoogleBtn.addEventListener('click', () => {
+  if (!userState.providers?.google) {
+    ui.authErrorText.textContent =
+      'لتفعيل زر Google على موقعك، أضف GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في إعدادات Vercel (Environment Variables). يمكنك التسجيل باسم المستخدم الآن فوراً!';
+    ui.authErrorText.classList.remove('hidden');
+    return;
+  }
+  saveLocalUserData();
+  window.location.href = '/api/auth/google';
+});
 ui.libraryNavBtn.addEventListener('click', () => setActiveView('library'));
 ui.accountNavBtn.addEventListener('click', () => {
   if (userState.user) setActiveView('library');

@@ -27,12 +27,16 @@ import {
   hashPassword,
   verifyPassword,
   createSessionToken,
+  parseCookies,
   buildSessionCookieHeader,
+  buildOauthStateCookieHeader,
+  getSessionPayload,
   getSessionUsername,
   defaultUserData,
   sanitizeUserData,
   getUser,
   saveUser,
+  findOrCreateGoogleUser,
   toPublicProfile,
 } from './store.mjs';
 
@@ -1655,20 +1659,150 @@ export async function handleRequest(req, res) {
       return;
     }
 
-    // ===================== USER ACCOUNTS, LIBRARY & PROGRESS SYNC =====================
+    // ===================== USER ACCOUNTS, GOOGLE OAUTH, LIBRARY & PROGRESS SYNC =====================
+    const googleClientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const googleClientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    const googleAuthEnabled = Boolean(googleClientId && googleClientSecret);
+
+    const getOriginInfo = () => {
+      const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+      const xfHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+      const host = xfHost || req.headers.host || `127.0.0.1:${PORT}`;
+      const proto = xfProto || (IS_VERCEL ? 'https' : 'http');
+      return { origin: `${proto}://${host}`, isHttps: proto === 'https' };
+    };
+
+    const redirectTo = (location, cookies = []) => {
+      const headers = { Location: location, 'Cache-Control': 'no-store' };
+      if (cookies.length) headers['Set-Cookie'] = cookies;
+      res.writeHead(302, headers);
+      res.end();
+    };
+
     if (reqUrl.pathname === '/api/auth/me' && req.method === 'GET') {
-      const uname = getSessionUsername(req);
-      if (!uname) {
-        await sendJson(req, res, 200, { authenticated: false, user: null, storageMode: getStorageMode() });
+      const providers = { google: googleAuthEnabled };
+      const sess = getSessionPayload(req);
+      if (!sess?.u) {
+        await sendJson(req, res, 200, { authenticated: false, user: null, storageMode: getStorageMode(), providers });
         return;
       }
-      const userObj = await getUser(__dirname, uname);
+      let userObj = await getUser(__dirname, sess.u);
+      if (!userObj && sess.dn) {
+        // Ephemeral serverless cold-start fallback: reconstruct signed session profile seamlessly!
+        userObj = {
+          username: sess.u,
+          displayName: sess.dn,
+          avatarUrl: sess.av || '',
+          avatarColor: sess.ac || '#e11d48',
+          provider: sess.pr || 'local',
+          createdAt: new Date().toISOString(),
+          data: defaultUserData(),
+        };
+        await saveUser(__dirname, userObj);
+      }
       if (!userObj) {
         res.setHeader('Set-Cookie', buildSessionCookieHeader('', true));
-        await sendJson(req, res, 200, { authenticated: false, user: null, storageMode: getStorageMode() });
+        await sendJson(req, res, 200, { authenticated: false, user: null, storageMode: getStorageMode(), providers });
         return;
       }
-      await sendJson(req, res, 200, { authenticated: true, user: toPublicProfile(userObj), storageMode: getStorageMode() });
+      await sendJson(req, res, 200, {
+        authenticated: true,
+        user: toPublicProfile(userObj),
+        storageMode: getStorageMode(),
+        providers,
+      });
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/auth/google' && req.method === 'GET') {
+      const { origin, isHttps } = getOriginInfo();
+      if (!googleAuthEnabled) {
+        redirectTo('/?view=library&auth_err=google_not_configured');
+        return;
+      }
+      const oauthState = crypto.randomBytes(24).toString('hex');
+      const redirectUri = `${origin}/api/auth/google/callback`;
+      const params = new URLSearchParams({
+        client_id: googleClientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'openid email profile',
+        state: oauthState,
+        prompt: 'select_account',
+      });
+      redirectTo(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`, [
+        buildOauthStateCookieHeader(oauthState, false, isHttps),
+      ]);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/auth/google/callback' && req.method === 'GET') {
+      const { origin, isHttps } = getOriginInfo();
+      const clearStateCookie = buildOauthStateCookieHeader('', true, isHttps);
+      if (!googleAuthEnabled) {
+        redirectTo('/?view=library&auth_err=google_not_configured', [clearStateCookie]);
+        return;
+      }
+      const errParam = reqUrl.searchParams.get('error');
+      if (errParam) {
+        redirectTo('/?view=library&auth_err=cancelled', [clearStateCookie]);
+        return;
+      }
+      const code = reqUrl.searchParams.get('code') || '';
+      const returnedState = reqUrl.searchParams.get('state') || '';
+      const cookies = parseCookies(req.headers?.cookie || '');
+      const expectedState = cookies.mm_oauth_state || '';
+
+      const a = Buffer.from(returnedState);
+      const b = Buffer.from(expectedState);
+      if (!code || !returnedState || !expectedState || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        redirectTo('/?view=library&auth_err=invalid_state', [clearStateCookie]);
+        return;
+      }
+
+      try {
+        const redirectUri = `${origin}/api/auth/google/callback`;
+        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            code,
+            client_id: googleClientId,
+            client_secret: googleClientSecret,
+            redirect_uri: redirectUri,
+            grant_type: 'authorization_code',
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const tokenData = await tokenRes.json();
+        if (!tokenRes.ok || !tokenData.access_token) {
+          throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed');
+        }
+
+        const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+          headers: { Authorization: `Bearer ${tokenData.access_token}` },
+          signal: AbortSignal.timeout(8000),
+        });
+        const profile = await profileRes.json();
+        if (!profileRes.ok || !profile.sub) {
+          throw new Error('Failed to fetch Google userinfo');
+        }
+
+        const userObj = await findOrCreateGoogleUser(__dirname, profile);
+        const sessionToken = createSessionToken(userObj.username, {
+          displayName: userObj.displayName,
+          avatarUrl: userObj.avatarUrl,
+          avatarColor: userObj.avatarColor,
+          provider: 'google',
+        });
+        redirectTo('/?view=library&auth=google_ok', [
+          clearStateCookie,
+          buildSessionCookieHeader(sessionToken, false),
+        ]);
+      } catch (err) {
+        console.error('[Google OAuth Error]', err.message);
+        redirectTo('/?view=library&auth_err=google_failed', [clearStateCookie]);
+      }
       return;
     }
 
@@ -1709,7 +1843,11 @@ export async function handleRequest(req, res) {
       };
       await saveUser(__dirname, userObj);
 
-      const token = createSessionToken(norm);
+      const token = createSessionToken(norm, {
+        displayName: userObj.displayName,
+        avatarColor: userObj.avatarColor,
+        provider: 'local',
+      });
       res.setHeader('Set-Cookie', buildSessionCookieHeader(token, false));
       await sendJson(req, res, 201, { ok: true, user: toPublicProfile(userObj) });
       return;
@@ -1728,7 +1866,11 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
         return;
       }
-      const token = createSessionToken(norm);
+      const token = createSessionToken(norm, {
+        displayName: userObj.displayName,
+        avatarColor: userObj.avatarColor,
+        provider: userObj.provider || 'local',
+      });
       res.setHeader('Set-Cookie', buildSessionCookieHeader(token, false));
       await sendJson(req, res, 200, { ok: true, user: toPublicProfile(userObj) });
       return;
@@ -1741,12 +1883,23 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/user/sync' && (req.method === 'GET' || req.method === 'POST')) {
-      const uname = getSessionUsername(req);
-      if (!uname) {
+      const sess = getSessionPayload(req);
+      if (!sess?.u) {
         await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول أولاً' });
         return;
       }
-      const userObj = await getUser(__dirname, uname);
+      let userObj = await getUser(__dirname, sess.u);
+      if (!userObj && sess.dn) {
+        userObj = {
+          username: sess.u,
+          displayName: sess.dn,
+          avatarUrl: sess.av || '',
+          avatarColor: sess.ac || '#e11d48',
+          provider: sess.pr || 'local',
+          createdAt: new Date().toISOString(),
+          data: defaultUserData(),
+        };
+      }
       if (!userObj) {
         await sendJson(req, res, 401, { error: 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' });
         return;
