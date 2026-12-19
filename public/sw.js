@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'mangamotion-shell-v22';
+const SHELL_CACHE = 'mangamotion-shell-v23';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
 const OFFLINE_CACHE = 'mangamotion-offline-v1';
 
@@ -37,7 +37,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/admin' ||
     url.pathname === '/admin.html' ||
     url.pathname === '/css/admin.css' ||
-    url.pathname === '/js/admin.js'
+    url.pathname === '/js/admin.js' ||
+    url.pathname === '/js/admin-theme.js'
   ) return;
 
   // Offline-saved chapters & proxied page images: check offline cache first for instant zero-network reading!

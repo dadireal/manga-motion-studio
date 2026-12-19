@@ -46,6 +46,7 @@ import {
   sanitizeUserData,
   getUser,
   saveUser,
+  updateUserDataOnly,
   findOrCreateGoogleUser,
   isAdminUser,
   toPublicProfile,
@@ -66,6 +67,15 @@ import {
   listAdminComments,
   adminDeleteComment,
   resetWeeklyVotes,
+  adminDeleteUser,
+  recordPresencePing,
+  getLivePresenceStats,
+  createContentReport,
+  listAdminReports,
+  updateReportStatus,
+  deleteReport,
+  recordAdminAudit,
+  listAdminAuditLog,
 } from './store.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
@@ -347,13 +357,16 @@ function isPrivateIp(ip) {
     if (parts[0] === 169 && parts[1] === 254) return true;
     if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
     if (parts[0] === 192 && parts[1] === 168) return true;
+    if (parts[0] === 192 && parts[1] === 0 && parts[2] === 0) return true;
+    if (parts[0] === 198 && (parts[1] === 18 || parts[1] === 19)) return true;
     if (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) return true;
+    if (parts[0] >= 224) return true; // Multicast & reserved
     return false;
   }
   if (net.isIPv6(ip)) {
     const lower = ip.toLowerCase();
     if (lower === '::1' || lower === '::') return true;
-    if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80')) return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd') || lower.startsWith('fe80') || /^fe[c-f]/i.test(lower) || lower.startsWith('ff')) return true;
     if (lower.startsWith('::ffff:')) {
       return isPrivateIp(lower.slice(7));
     }
@@ -397,6 +410,41 @@ async function assertSafeExternalUrl(rawUrl) {
     throw err;
   }
   return parsed;
+}
+
+// Hop-by-hop SSRF-safe external fetch: validates EVERY redirect target BEFORE connecting
+async function safeFetchExternal(rawUrl, init = {}, maxHops = 4) {
+  let currentUrl = rawUrl;
+  let initialHost = '';
+  for (let hop = 0; hop <= maxHops; hop++) {
+    const parsed = await assertSafeExternalUrl(currentUrl);
+    if (hop === 0) initialHost = parsed.hostname.toLowerCase();
+    const hopHeaders = { ...(init.headers || {}) };
+    if (hop > 0 && parsed.hostname.toLowerCase() !== initialHost) {
+      delete hopHeaders.Authorization;
+      delete hopHeaders.authorization;
+      delete hopHeaders.Cookie;
+      delete hopHeaders.cookie;
+      delete hopHeaders.Referer;
+      delete hopHeaders.referer;
+    }
+    const res = await fetch(parsed.href, { ...init, headers: hopHeaders, redirect: 'manual' });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get('location');
+      res.body?.cancel?.().catch(() => {});
+      if (!loc || hop >= maxHops) {
+        const err = new Error('عدد عمليات إعادة التوجيه غير مسموح');
+        err.statusCode = 502;
+        throw err;
+      }
+      currentUrl = new URL(loc, parsed.href).href;
+      continue;
+    }
+    return { res, parsed, finalUrl: parsed.href };
+  }
+  const err = new Error('تجاوز حد إعادة التوجيه');
+  err.statusCode = 502;
+  throw err;
 }
 
 function decodeHtmlEntities(str) {
@@ -1277,14 +1325,18 @@ async function extractChapter(chapterUrl, bypassCache = false, { skipNav = false
   }
 
   if (!payload) {
-    const res = await fetch(parsed.href, {
-      headers: {
-        'User-Agent': USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'ar,en-US;q=0.9,en;q=0.8',
+    const { res } = await safeFetchExternal(
+      parsed.href,
+      {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'ar,en-US;q=0.9,en;q=0.8',
+        },
+        signal: AbortSignal.timeout(15000),
       },
-      redirect: 'follow',
-    });
+      4
+    );
 
     if (!res.ok) {
       const cfMitigated = res.headers.get('cf-mitigated');
@@ -1554,14 +1606,10 @@ async function handleImageProxy(req, reqUrl, res) {
     headers.Referer = referer;
   }
 
-  const upstream = await fetch(parsed.href, { headers, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  const { res: upstream } = await safeFetchExternal(parsed.href, { headers, signal: AbortSignal.timeout(15000) }, 4);
   if (!upstream.ok) {
     await sendJson(req, res, upstream.status, { error: `Failed to fetch image (${upstream.status})` });
     return;
-  }
-  // Re-validate final URL after any HTTP redirect to block redirect-to-internal SSRF!
-  if (upstream.url && upstream.url !== parsed.href) {
-    await assertSafeExternalUrl(upstream.url);
   }
 
   const rawContentType = (upstream.headers.get('content-type') || 'image/jpeg').split(';')[0].trim().toLowerCase();
@@ -1683,14 +1731,31 @@ function buildStoryDirectorPrompt({ mangaTitle, panelCount, panelRects, previous
 }
 
 async function handleAiDirect(req, res) {
-  const body = await readJsonBody(req);
+  if (!isSameOriginRequest(req)) {
+    await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+    return;
+  }
+  const username = getSessionUsername(req);
+  if (!username) {
+    await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول لاستخدام ميزة الإخراج الذكي' });
+    return;
+  }
+  if (!checkRateLimit(`ai:${username}`, 10, 60 * 1000)) {
+    await sendJson(req, res, 429, { error: 'تجاوزت الحد المسموح لطلبات الذكاء الاصطناعي — انتظر دقيقة' });
+    return;
+  }
+
+  const body = await readJsonBody(req, 6 * 1024 * 1024);
   const envGemini = process.env.GEMINI_API_KEY || '';
   const envOpenAi = process.env.OPENAI_API_KEY || '';
+  const rawProvider = String(body.provider || '').toLowerCase();
+  const provider = rawProvider === 'openai' || rawProvider === 'gemini'
+    ? rawProvider
+    : (body.apiKey ? 'gemini' : envGemini ? 'gemini' : envOpenAi ? 'openai' : 'gemini');
+  const clientKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+  const rawBaseUrl = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : '';
+  const rawModel = typeof body.model === 'string' ? body.model.trim() : String(process.env.AI_MODEL || '').trim();
   const {
-    provider = body.apiKey ? 'gemini' : envGemini ? 'gemini' : envOpenAi ? 'openai' : 'gemini',
-    apiKey: clientKey,
-    baseUrl = process.env.OPENAI_BASE_URL || '',
-    model = process.env.AI_MODEL || '',
     imageBase64,
     mimeType = 'image/jpeg',
     panelCount = 4,
@@ -1700,15 +1765,17 @@ async function handleAiDirect(req, res) {
     currentEnv = 'silence',
   } = body;
 
-  const apiKey = (clientKey && String(clientKey).trim()) || (provider === 'openai' ? envOpenAi : envGemini);
+  const usingServerKey = !clientKey;
+  const apiKey = clientKey || (provider === 'openai' ? envOpenAi : envGemini);
   if (!apiKey) {
     await sendJson(req, res, 400, { error: 'لا يوجد مفتاح AI مهيأ في الخادم أو المتصفح' });
     return;
   }
-  if (!imageBase64 || typeof imageBase64 !== 'string') {
-    await sendJson(req, res, 400, { error: 'الصورة مفقودة' });
+  if (!imageBase64 || typeof imageBase64 !== 'string' || imageBase64.length > 5 * 1024 * 1024) {
+    await sendJson(req, res, 400, { error: 'الصورة مفقودة أو أكبر من الحد المسموح' });
     return;
   }
+  const safeMime = /^image\/(jpeg|jpg|png|webp)$/i.test(String(mimeType)) ? String(mimeType) : 'image/jpeg';
 
   const prompt = buildStoryDirectorPrompt({
     mangaTitle,
@@ -1721,47 +1788,74 @@ async function handleAiDirect(req, res) {
   let rawText = '{}';
 
   if (provider === 'openai') {
-    const endpointBase = (baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-    await assertSafeExternalUrl(endpointBase);
-    const chosenModel = model || 'gpt-4o-mini';
-    const openaiRes = await fetch(`${endpointBase}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey.trim()}`,
+    // SECURITY: NEVER send server API keys to a client-supplied baseUrl!
+    // Even with a client key, pin allowed hosts to official OpenAI / OpenRouter endpoints.
+    const ALLOWED_OPENAI_HOSTS = new Set(['api.openai.com', 'openrouter.ai']);
+    let endpointBase = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+    if (rawBaseUrl) {
+      if (usingServerKey) {
+        await sendJson(req, res, 403, { error: 'لا يُسمح بتغيير عنوان الخادم عند استخدام مفتاح المنصة' });
+        return;
+      }
+      let parsedBase;
+      try {
+        parsedBase = new URL(rawBaseUrl);
+      } catch {
+        await sendJson(req, res, 400, { error: 'عنوان الخادم غير صالح' });
+        return;
+      }
+      if (parsedBase.protocol !== 'https:' || !ALLOWED_OPENAI_HOSTS.has(parsedBase.hostname.toLowerCase())) {
+        await sendJson(req, res, 400, { error: 'يُسمح فقط بنطاق api.openai.com أو openrouter.ai' });
+        return;
+      }
+      await assertSafeExternalUrl(parsedBase.href);
+      endpointBase = parsedBase.href.replace(/\/+$/, '');
+    }
+    const chosenModel = /^[a-zA-Z0-9._:/-]{1,80}$/.test(rawModel) ? rawModel : 'gpt-4o-mini';
+    const { res: openaiRes } = await safeFetchExternal(
+      `${endpointBase}/chat/completions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: chosenModel,
+          temperature: 0.25,
+          response_format: { type: 'json_object' },
+          messages: [
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: prompt },
+                {
+                  type: 'image_url',
+                  image_url: { url: `data:${safeMime};base64,${imageBase64}` },
+                },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(25000),
       },
-      body: JSON.stringify({
-        model: chosenModel,
-        temperature: 0.25,
-        response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              {
-                type: 'image_url',
-                image_url: { url: `data:${mimeType};base64,${imageBase64}` },
-              },
-            ],
-          },
-        ],
-      }),
-    });
+      0 // Zero redirects allowed when sending Bearer credentials
+    );
 
     if (!openaiRes.ok) {
-      const errText = await openaiRes.text();
-      await sendJson(req, res, openaiRes.status, { error: `خطأ من OpenAI Vision API: ${errText.slice(0, 220)}` });
+      await sendJson(req, res, 502, { error: `تعذر الاتصال بخدمة OpenAI Vision (HTTP ${openaiRes.status})` });
       return;
     }
     const data = await openaiRes.json();
     rawText = data?.choices?.[0]?.message?.content || '{}';
   } else {
-    const chosenModel = model || 'gemini-2.5-flash';
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(apiKey.trim())}`;
+    const chosenModel = /^[a-zA-Z0-9._-]{1,80}$/.test(rawModel) ? rawModel : 'gemini-2.5-flash';
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const geminiRes = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(25000),
       body: JSON.stringify({
         contents: [
           {
@@ -1769,7 +1863,7 @@ async function handleAiDirect(req, res) {
               { text: prompt },
               {
                 inline_data: {
-                  mime_type: mimeType,
+                  mime_type: safeMime,
                   data: imageBase64,
                 },
               },
@@ -1784,8 +1878,7 @@ async function handleAiDirect(req, res) {
     });
 
     if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      await sendJson(req, res, geminiRes.status, { error: `خطأ من Gemini API: ${errText.slice(0, 220)}` });
+      await sendJson(req, res, 502, { error: `تعذر الاتصال بخدمة Gemini API (HTTP ${geminiRes.status})` });
       return;
     }
 
@@ -1807,7 +1900,7 @@ async function handleAiDirect(req, res) {
 async function serveStatic(req, reqPath, res) {
   const cleanPath = reqPath === '/' ? '/index.html' : (reqPath === '/admin' || reqPath === '/admin/' ? '/admin.html' : reqPath);
   const fullPath = path.normalize(path.join(PUBLIC_DIR, cleanPath));
-  if (!fullPath.startsWith(PUBLIC_DIR)) {
+  if (fullPath !== PUBLIC_DIR && !fullPath.startsWith(PUBLIC_DIR + path.sep)) {
     await sendPayload(req, res, 403, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Forbidden');
     return;
   }
@@ -1972,8 +2065,7 @@ export async function handleRequest(req, res) {
         return;
       }
       let userObj = await getUser(__dirname, sess.u);
-      if (!userObj && sess.dn) {
-        // Ephemeral serverless cold-start fallback: reconstruct signed session profile seamlessly!
+      if (!userObj && sess.dn && getStorageMode() === 'ephemeral-sync') {
         userObj = {
           username: sess.u,
           displayName: sess.dn,
@@ -2094,7 +2186,16 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/auth/register' && req.method === 'POST') {
-      const body = await readJsonBody(req);
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const regIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      if (!checkRateLimit(`reg:${regIp}`, 4, 15 * 60 * 1000)) {
+        await sendJson(req, res, 429, { error: 'محاولات تسجيل كثيرة جداً — انتظر 15 دقيقة' });
+        return;
+      }
+      const body = await readJsonBody(req, 64 * 1024);
       const rawUser = String(body.username || '').trim();
       const password = String(body.password || '');
       const displayName = String(body.displayName || rawUser).trim().slice(0, 32);
@@ -2104,12 +2205,22 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 400, { error: userErr });
         return;
       }
-      if (password.length < 4 || password.length > 72) {
-        await sendJson(req, res, 400, { error: 'كلمة المرور يجب أن تكون 4 أحرف على الأقل' });
+      if (password.length < 6 || password.length > 72) {
+        await sendJson(req, res, 400, { error: 'كلمة المرور يجب أن تكون 6 أحرف على الأقل' });
         return;
       }
 
       const norm = normalizeUsername(rawUser);
+      const RESERVED_NAMES = new Set(['admin', 'administrator', 'root', 'moderator', 'mod', 'system', 'support', 'staff', 'owner']);
+      const configuredAdminNames = String(process.env.ADMIN_USERNAMES || '')
+        .split(',')
+        .map((s) => normalizeUsername(s))
+        .filter(Boolean);
+      for (const aName of configuredAdminNames) RESERVED_NAMES.add(aName);
+      if (norm.startsWith('g_') || RESERVED_NAMES.has(norm)) {
+        await sendJson(req, res, 400, { error: 'اسم المستخدم هذا محجوز للنظام — اختر اسماً آخر' });
+        return;
+      }
       const existing = await getUser(__dirname, norm);
       if (existing) {
         await sendJson(req, res, 409, { error: 'اسم المستخدم مسجّل بالفعل — جرّب تسجيل الدخول أو اختر اسماً آخر' });
@@ -2124,6 +2235,7 @@ export async function handleRequest(req, res) {
         username: norm,
         displayName: displayName || rawUser,
         avatarColor,
+        provider: 'local',
         passwordHash: hashPassword(password),
         createdAt: new Date().toISOString(),
         data: initialData,
@@ -2141,11 +2253,24 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/auth/login' && req.method === 'POST') {
-      const body = await readJsonBody(req);
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const loginIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      if (!checkRateLimit(`login-ip:${loginIp}`, 12, 10 * 60 * 1000)) {
+        await sendJson(req, res, 429, { error: 'محاولات دخول كثيرة جداً — انتظر 10 دقائق' });
+        return;
+      }
+      const body = await readJsonBody(req, 8 * 1024);
       const norm = normalizeUsername(body.username || '');
       const password = String(body.password || '');
       if (!norm || !password) {
         await sendJson(req, res, 400, { error: 'يرجى إدخال اسم المستخدم وكلمة المرور' });
+        return;
+      }
+      if (!checkRateLimit(`login-u:${loginIp}:${norm}`, 8, 10 * 60 * 1000)) {
+        await sendJson(req, res, 429, { error: 'محاولات دخول متكررة لهذا الحساب — انتظر 10 دقائق' });
         return;
       }
       const userObj = await getUser(__dirname, norm);
@@ -2164,19 +2289,27 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/auth/logout' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
       res.setHeader('Set-Cookie', buildSessionCookieHeader('', true));
       await sendJson(req, res, 200, { ok: true });
       return;
     }
 
     if (reqUrl.pathname === '/api/user/sync' && (req.method === 'GET' || req.method === 'POST')) {
+      if (req.method === 'POST' && !isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
       const sess = getSessionPayload(req);
       if (!sess?.u) {
         await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول أولاً' });
         return;
       }
       let userObj = await getUser(__dirname, sess.u);
-      if (!userObj && sess.dn) {
+      if (!userObj && sess.dn && getStorageMode() === 'ephemeral-sync') {
         userObj = {
           username: sess.u,
           displayName: sess.dn,
@@ -2195,13 +2328,18 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 200, { ok: true, user: toPublicProfile(userObj) });
         return;
       }
-      const body = await readJsonBody(req);
-      userObj.data = sanitizeUserData(body.data || body);
-      if (body.displayName && typeof body.displayName === 'string') {
-        userObj.displayName = body.displayName.trim().slice(0, 32) || userObj.displayName;
+      if (!checkRateLimit(`sync:${sess.u}`, 30, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات مزامنة كثيرة جداً' });
+        return;
       }
-      await saveUser(__dirname, userObj);
-      await sendJson(req, res, 200, { ok: true, user: toPublicProfile(userObj) });
+      const body = await readJsonBody(req, 512 * 1024);
+      const nextDisplayName = typeof body.displayName === 'string' ? body.displayName : '';
+      const updatedUser = await updateUserDataOnly(__dirname, sess.u, body.data || body, nextDisplayName);
+      if (!updatedUser) {
+        await sendJson(req, res, 401, { error: 'الحساب غير موجود — يرجى تسجيل الدخول مجدداً' });
+        return;
+      }
+      await sendJson(req, res, 200, { ok: true, user: toPublicProfile(updatedUser) });
       return;
     }
 
@@ -2274,11 +2412,18 @@ export async function handleRequest(req, res) {
         return;
       }
       const body = await readJsonBody(req, 8 * 1024);
-      const userObj = (await getUser(__dirname, sess.u)) || {
-        username: sess.u,
-        displayName: sess.dn || sess.u,
-        avatarColor: sess.ac || '#e11d48',
-      };
+      let userObj = await getUser(__dirname, sess.u);
+      if (!userObj && getStorageMode() === 'ephemeral-sync') {
+        userObj = {
+          username: sess.u,
+          displayName: sess.dn || sess.u,
+          avatarColor: sess.ac || '#e11d48',
+        };
+      }
+      if (!userObj) {
+        await sendJson(req, res, 401, { error: 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' });
+        return;
+      }
       if (userObj?.muted) {
         await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التعليق من قبل الإدارة' });
         return;
@@ -2399,17 +2544,85 @@ export async function handleRequest(req, res) {
       return;
     }
 
-    // ===================== PUBLIC SITE CONFIG (ANNOUNCEMENT BANNER) =====================
+    // ===================== PUBLIC SITE CONFIG, PRESENCE HEARTBEAT & CONTENT REPORTS =====================
 
     if (reqUrl.pathname === '/api/site/config' && req.method === 'GET') {
       const cfg = await getSiteConfig(__dirname);
+      let liveCount = null;
+      if (cfg.features?.showLiveVisitors) {
+        const p = await getLivePresenceStats(__dirname).catch(() => null);
+        if (p) liveCount = { onlineNow: p.onlineNow, readingNow: p.readingNow };
+      }
       await sendJson(
         req,
         res,
         200,
-        { announcement: cfg.announcement },
-        { 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=120' }
+        {
+          announcement: cfg.announcement,
+          maintenance: cfg.maintenance,
+          features: cfg.features,
+          liveCount,
+        },
+        { 'Cache-Control': 'public, max-age=20, s-maxage=30, stale-while-revalidate=60' }
       );
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/presence/ping' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'Origin mismatch' });
+        return;
+      }
+      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      if (!checkRateLimit(`ping:${clientIp}`, 12, 60000)) {
+        await sendJson(req, res, 200, { ok: true, throttled: true });
+        return;
+      }
+      const body = await readJsonBody(req, 2 * 1024);
+      const sess = getSessionPayload(req);
+      await recordPresencePing(__dirname, {
+        vid: body.vid,
+        view: body.view,
+        title: body.title,
+        isSignedIn: Boolean(sess?.u),
+      });
+      await sendJson(req, res, 200, { ok: true });
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/reports' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const sess = getSessionPayload(req);
+      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      const rlKey = sess?.u ? `rep:u:${sess.u}` : `rep:ip:${clientIp}`;
+      if (!checkRateLimit(rlKey, 5, 10 * 60 * 1000)) {
+        await sendJson(req, res, 429, { error: 'أرسلت عدة بلاغات مؤخراً — انتظر بضع دقائق' });
+        return;
+      }
+      if (sess?.u) {
+        const repUser = await getUser(__dirname, sess.u);
+        if (repUser?.muted) {
+          await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من الإبلاغ والتفاعل' });
+          return;
+        }
+      }
+      const body = await readJsonBody(req, 4 * 1024);
+      try {
+        const created = await createContentReport(__dirname, {
+          targetType: body.targetType,
+          targetTitle: body.targetTitle,
+          targetUrl: body.targetUrl,
+          reason: body.reason,
+          note: body.note,
+          reporter: sess?.u ? `@${sess.u}` : 'زائر',
+        });
+        await sendJson(req, res, 201, { ok: true, report: created });
+      } catch (e) {
+        await sendJson(req, res, 400, { error: e.message || 'تعذر إرسال البلاغ' });
+      }
       return;
     }
 
@@ -2429,28 +2642,30 @@ export async function handleRequest(req, res) {
         return;
       }
 
-      let adminObj = await getUser(__dirname, sess.u);
-      if (!adminObj && sess.dn) {
-        adminObj = {
-          username: sess.u,
-          displayName: sess.dn,
-          email: sess.em || '',
-          avatarUrl: sess.av || '',
-          avatarColor: sess.ac || '#e11d48',
-          provider: sess.pr || 'local',
-        };
-      }
+      // STRICT DB-BACKED ADMIN CHECK: never grant admin from ephemeral cookie fallback alone!
+      const adminObj = await getUser(__dirname, sess.u);
       if (!adminObj || !isAdminUser(adminObj)) {
         await sendJson(req, res, 403, { error: 'الوصول مرفوض — هذه اللوحة مخصصة لمدير الموقع فقط' });
         return;
       }
 
+      const adminLabel = adminObj.displayName || adminObj.username;
+
+      if (reqUrl.pathname === '/api/admin/presence' && req.method === 'GET') {
+        const presence = await getLivePresenceStats(__dirname);
+        await sendJson(req, res, 200, { ok: true, presence });
+        return;
+      }
+
       if (reqUrl.pathname === '/api/admin/overview' && req.method === 'GET') {
-        const [stats, siteConfig, nominees, pool] = await Promise.all([
+        const [stats, siteConfig, nominees, pool, presence, reportsSummary, auditLog] = await Promise.all([
           getAdminOverviewStats(__dirname),
           getSiteConfig(__dirname),
           getWeeklyNominees(),
           loadVerifiedCatalogPool(),
+          getLivePresenceStats(__dirname),
+          listAdminReports(__dirname, { status: 'open', limit: 1, offset: 0 }),
+          listAdminAuditLog(__dirname, 20),
         ]);
         const summary = await getWeeklyVoteSummary(__dirname, nominees.map((n) => n.key), null);
         const mergedPool = [];
@@ -2470,8 +2685,10 @@ export async function handleRequest(req, res) {
         }
         await sendJson(req, res, 200, {
           admin: toPublicProfile(adminObj),
-          stats,
+          stats: { ...stats, openReportsCount: reportsSummary.openCount || 0 },
+          presence,
           siteConfig,
+          auditLog,
           weeklyPick: {
             weekId: summary.weekId,
             totalVotes: summary.totalVotes,
@@ -2490,10 +2707,38 @@ export async function handleRequest(req, res) {
 
       if (reqUrl.pathname === '/api/admin/users' && req.method === 'GET') {
         const q = reqUrl.searchParams.get('q') || '';
+        const filter = reqUrl.searchParams.get('filter') || 'all';
         const limit = Number(reqUrl.searchParams.get('limit') || 60);
         const offset = Number(reqUrl.searchParams.get('offset') || 0);
-        const data = await listAdminUsers(__dirname, { q, limit, offset });
+        const data = await listAdminUsers(__dirname, { q, filter, limit, offset });
         await sendJson(req, res, 200, data);
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/users' && req.method === 'DELETE') {
+        const target = normalizeUsername(reqUrl.searchParams.get('username') || '');
+        if (!target) {
+          await sendJson(req, res, 400, { error: 'اسم المستخدم مطلوب' });
+          return;
+        }
+        if (target === normalizeUsername(adminObj.username)) {
+          await sendJson(req, res, 400, { error: 'لا يمكنك حذف حسابك الإداري' });
+          return;
+        }
+        const targetObj = await getUser(__dirname, target);
+        if (!targetObj) {
+          await sendJson(req, res, 404, { error: 'المستخدم غير موجود' });
+          return;
+        }
+        if (isAdminUser(targetObj)) {
+          await sendJson(req, res, 400, { error: 'لا يمكن حذف حساب إداري آخر' });
+          return;
+        }
+        const deleted = await adminDeleteUser(__dirname, target, { purgeContent: true });
+        if (deleted) {
+          await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'delete_user', target: `@${target}`, detail: 'حذف الحساب ومحتواه' }).catch(() => {});
+        }
+        await sendJson(req, res, 200, { ok: true, username: target });
         return;
       }
 
@@ -2518,6 +2763,12 @@ export async function handleRequest(req, res) {
           return;
         }
         const updated = await setUserMuted(__dirname, target, Boolean(body.muted), body.reason || '');
+        await recordAdminAudit(__dirname, {
+          adminUser: adminLabel,
+          action: body.muted ? 'mute_user' : 'unmute_user',
+          target: `@${target}`,
+          detail: body.muted ? 'تقييد التفاعل' : 'إلغاء التقييد',
+        }).catch(() => {});
         await sendJson(req, res, 200, { ok: true, user: updated });
         return;
       }
@@ -2525,7 +2776,7 @@ export async function handleRequest(req, res) {
       if (reqUrl.pathname === '/api/admin/comments' && req.method === 'GET') {
         const q = reqUrl.searchParams.get('q') || '';
         const onlySpoilers = reqUrl.searchParams.get('spoiler') === '1';
-        const limit = Number(reqUrl.searchParams.get('limit') || 80);
+        const limit = Number(reqUrl.searchParams.get('limit') || 60);
         const offset = Number(reqUrl.searchParams.get('offset') || 0);
         const data = await listAdminComments(__dirname, { q, onlySpoilers, limit, offset });
         await sendJson(req, res, 200, data);
@@ -2543,6 +2794,40 @@ export async function handleRequest(req, res) {
           await sendJson(req, res, 404, { error: 'التعليق غير موجود' });
           return;
         }
+        await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'delete_comment', target: id, detail: 'حذف تعليق مخالف' }).catch(() => {});
+        await sendJson(req, res, 200, { ok: true, id });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/reports' && req.method === 'GET') {
+        const status = reqUrl.searchParams.get('status') || 'open';
+        const limit = Number(reqUrl.searchParams.get('limit') || 60);
+        const offset = Number(reqUrl.searchParams.get('offset') || 0);
+        const data = await listAdminReports(__dirname, { status, limit, offset });
+        await sendJson(req, res, 200, data);
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/reports' && req.method === 'POST') {
+        const body = await readJsonBody(req, 4 * 1024);
+        const ok = await updateReportStatus(__dirname, body.id, body.status);
+        if (!ok) {
+          await sendJson(req, res, 404, { error: 'البلاغ غير موجود أو الحالة غير صالحة' });
+          return;
+        }
+        await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'update_report', target: String(body.id || ''), detail: `الحالة -> ${body.status}` }).catch(() => {});
+        await sendJson(req, res, 200, { ok: true, id: body.id, status: body.status });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/reports' && req.method === 'DELETE') {
+        const id = reqUrl.searchParams.get('id') || '';
+        const ok = await deleteReport(__dirname, id);
+        if (!ok) {
+          await sendJson(req, res, 404, { error: 'البلاغ غير موجود' });
+          return;
+        }
+        await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'delete_report', target: id, detail: 'حذف البلاغ' }).catch(() => {});
         await sendJson(req, res, 200, { ok: true, id });
         return;
       }
@@ -2558,7 +2843,39 @@ export async function handleRequest(req, res) {
             linkLabel: String(body.linkLabel || ''),
           },
         });
+        await recordAdminAudit(__dirname, {
+          adminUser: adminLabel,
+          action: 'update_announcement',
+          target: updated.announcement.enabled ? 'مفعّل' : 'متوقف',
+          detail: updated.announcement.text.slice(0, 80),
+        }).catch(() => {});
         await sendJson(req, res, 200, { ok: true, announcement: updated.announcement });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/config/operations' && req.method === 'POST') {
+        const body = await readJsonBody(req, 8 * 1024);
+        const patch = {};
+        if (body.maintenance && typeof body.maintenance === 'object') {
+          patch.maintenance = {
+            enabled: Boolean(body.maintenance.enabled),
+            message: String(body.maintenance.message || ''),
+          };
+        }
+        if (body.features && typeof body.features === 'object') {
+          patch.features = {
+            showLiveVisitors: Boolean(body.features.showLiveVisitors),
+            disabledSources: Array.isArray(body.features.disabledSources) ? body.features.disabledSources : [],
+          };
+        }
+        const updated = await updateSiteConfig(__dirname, patch);
+        await recordAdminAudit(__dirname, {
+          adminUser: adminLabel,
+          action: 'update_operations',
+          target: updated.maintenance.enabled ? 'صيانة: مفعلة' : 'صيانة: متوقفة',
+          detail: `مصادر معطلة: ${updated.features.disabledSources.length} • إظهار المتصلين: ${updated.features.showLiveVisitors ? 'نعم' : 'لا'}`,
+        }).catch(() => {});
+        await sendJson(req, res, 200, { ok: true, maintenance: updated.maintenance, features: updated.features });
         return;
       }
 
@@ -2566,6 +2883,7 @@ export async function handleRequest(req, res) {
         const body = await readJsonBody(req, 8 * 1024);
         if (body.action === 'reset') {
           const r = await resetWeeklyVotes(__dirname);
+          await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'reset_weekly_votes', target: r.weekId, detail: `تصفير ${r.clearedCount} صوت` }).catch(() => {});
           await sendJson(req, res, 200, { ok: true, ...r });
           return;
         }
@@ -2583,6 +2901,7 @@ export async function handleRequest(req, res) {
         });
         const nominees = await getWeeklyNominees();
         const summary = await getWeeklyVoteSummary(__dirname, nominees.map((n) => n.key), null);
+        await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'update_weekly_pick', target: `${nominees.length} أعمال`, detail: 'تحديث مرشحي الأسبوع' }).catch(() => {});
         await sendJson(req, res, 200, {
           ok: true,
           weeklyPickConfig: updated.weeklyPick,
@@ -2650,6 +2969,7 @@ export async function handleRequest(req, res) {
       if (reqUrl.pathname === '/api/admin/cache/clear' && req.method === 'POST') {
         const clearedImgLru = imgLru.size;
         imgLru.clear();
+        await recordAdminAudit(__dirname, { adminUser: adminLabel, action: 'clear_cache', target: `${clearedImgLru} صور`, detail: 'تفريغ كاش الصور' }).catch(() => {});
         await sendJson(req, res, 200, { ok: true, clearedImgLru });
         return;
       }
@@ -2939,7 +3259,21 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/script' && req.method === 'POST') {
-      const body = await readJsonBody(req);
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const scriptUser = getSessionUsername(req);
+      if (!scriptUser) {
+        await sendJson(req, res, 401, { error: 'يتطلب صلاحيات الإدارة لحفظ سيناريو الإخراج' });
+        return;
+      }
+      const scriptUserObj = await getUser(__dirname, scriptUser);
+      if (!scriptUserObj || !isAdminUser(scriptUserObj)) {
+        await sendJson(req, res, 403, { error: 'غير مصرح — حفظ السيناريو متاح للإدارة فقط' });
+        return;
+      }
+      const body = await readJsonBody(req, 256 * 1024);
       if (!body.sourceUrl || !body.script) {
         await sendJson(req, res, 400, { error: 'sourceUrl و script مطلوبان' });
         return;

@@ -1,8 +1,51 @@
 const $ = (id) => document.getElementById(id);
 
+const ALL_SOURCES = [
+  { key: 'mangatime', label: 'مانجا تايم (MangaTime)' },
+  { key: 'onma', label: 'مانجا أون لاين (Onma)' },
+  { key: '3asq', label: 'مانجا العاشق (3asq)' },
+  { key: 'azora', label: 'أزورا مانجا (Azora)' },
+  { key: 'fareeqx', label: 'تيم إكس (FareeqX)' },
+  { key: 'xsano', label: 'xsano عربي' },
+  { key: 'mangadex', label: 'MangaDex عربي' },
+];
+
+const REPORT_REASON_AR = {
+  broken_images: 'صور لا تعمل / معطّلة',
+  wrong_chapter: 'فصل خاطئ أو مكرر',
+  missing_pages: 'صفحات ناقصة',
+  bad_translation: 'مشكلة في الترجمة',
+  offensive: 'محتوى مخالف',
+  other: 'مشكلة أخرى',
+};
+
+const AUDIT_ACTION_AR = {
+  delete_user: '🗑️ حذف حساب',
+  mute_user: '🔇 تقييد مستخدم',
+  unmute_user: '🔓 فك تقييد',
+  delete_comment: '🗑️ حذف تعليق',
+  update_report: '🚩 تحديث بلاغ',
+  delete_report: '🗑️ حذف بلاغ',
+  update_announcement: '📣 تحديث الإعلان',
+  update_operations: '⚙️ إعدادات التشغيل',
+  update_weekly_pick: '🏆 تحديث عمل الأسبوع',
+  reset_weekly_votes: '↻ تصفير الأصوات',
+  clear_cache: '🧹 تفريغ الكاش',
+};
+
 const state = {
   overview: null,
   selectedNominees: new Set(),
+  disabledSources: new Set(),
+  usersFilter: 'all',
+  usersOffset: 0,
+  usersTotal: 0,
+  commentsOffset: 0,
+  commentsTotal: 0,
+  reportsStatus: 'open',
+  reportsOffset: 0,
+  reportsTotal: 0,
+  liveTimer: null,
   toastTimer: null,
 };
 
@@ -18,10 +61,7 @@ function showToast(msg) {
 function fmtDate(iso) {
   if (!iso) return '—';
   try {
-    return new Intl.DateTimeFormat('ar-EG', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(iso));
+    return new Intl.DateTimeFormat('ar-EG', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
   } catch {
     return String(iso).slice(0, 16);
   }
@@ -65,6 +105,7 @@ function setActiveTab(tabName) {
   });
   const map = {
     overview: $('tabOverview'),
+    reports: $('tabReports'),
     comments: $('tabComments'),
     users: $('tabUsers'),
     content: $('tabContent'),
@@ -73,15 +114,96 @@ function setActiveTab(tabName) {
   for (const [k, el] of Object.entries(map)) {
     el?.classList.toggle('hidden', k !== tabName);
   }
-  if (tabName === 'comments') loadComments();
-  if (tabName === 'users') loadUsers();
+  if (tabName === 'reports') loadReports(true);
+  if (tabName === 'comments') loadComments(true);
+  if (tabName === 'users') loadUsers(true);
+}
+
+function renderPresenceWidgets(p) {
+  const pres = p || {};
+  $('admLiveTopCount').textContent = String(pres.onlineNow || 0);
+  $('admLiveTopPill').classList.remove('hidden');
+
+  // 7-day trend bar chart
+  const chart = $('admTrendChart');
+  const trend = pres.dailyTrend || [];
+  const total7 = trend.reduce((a, b) => a + (Number(b.count) || 0), 0);
+  $('admTrendSummary').textContent = `اليوم: ${pres.todayVisitors || 0} • آخر 7 أيام: ${total7}`;
+  chart.textContent = '';
+  const maxC = Math.max(1, ...trend.map((x) => Number(x.count) || 0));
+  for (const pt of trend) {
+    const col = document.createElement('div');
+    col.className = 'adm-trend-col';
+    const val = document.createElement('span');
+    val.className = 'adm-trend-val';
+    val.textContent = String(pt.count || 0);
+    const wrap = document.createElement('div');
+    wrap.className = 'adm-trend-bar-wrap';
+    const bar = document.createElement('div');
+    bar.className = 'adm-trend-bar';
+    bar.style.height = `${Math.max(5, Math.round(((Number(pt.count) || 0) / maxC) * 100))}%`;
+    wrap.appendChild(bar);
+    const day = document.createElement('span');
+    day.className = 'adm-trend-day';
+    day.textContent = String(pt.day || '').slice(5);
+    col.append(val, wrap, day);
+    chart.appendChild(col);
+  }
+
+  // Live Readings Now
+  const list = $('admLiveReadingsList');
+  list.textContent = '';
+  const readings = pres.liveReadings || [];
+  if (!readings.length) {
+    const empty = document.createElement('p');
+    empty.className = 'adm-muted';
+    empty.textContent = 'لا يوجد قارئ داخل فصل في هذه اللحظة.';
+    list.appendChild(empty);
+    return;
+  }
+  for (const item of readings) {
+    const row = document.createElement('div');
+    row.className = 'adm-kv-row';
+    const title = document.createElement('span');
+    title.textContent = item.title;
+    const cnt = document.createElement('strong');
+    cnt.textContent = `${item.count} يقرأ الآن`;
+    row.append(title, cnt);
+    list.appendChild(row);
+  }
+}
+
+function renderAuditLog(entries) {
+  const list = $('admAuditList');
+  list.textContent = '';
+  if (!entries?.length) {
+    const p = document.createElement('p');
+    p.className = 'adm-muted';
+    p.textContent = 'لا توجد إجراءات مسجّلة بعد.';
+    list.appendChild(p);
+    return;
+  }
+  for (const row of entries) {
+    const div = document.createElement('div');
+    div.className = 'adm-audit-row';
+    const left = document.createElement('span');
+    left.textContent = `${AUDIT_ACTION_AR[row.action] || row.action} — ${row.target}${row.detail ? ` (${row.detail})` : ''}`;
+    const right = document.createElement('span');
+    right.className = 'adm-muted';
+    right.style.fontSize = '11.5px';
+    right.textContent = `${row.adminUser} • ${fmtDate(row.createdAt)}`;
+    div.append(left, right);
+    list.appendChild(div);
+  }
 }
 
 function renderOverview(data) {
   state.overview = data;
   const s = data.stats || {};
+  const p = data.presence || {};
   const rt = data.runtime || {};
 
+  $('admTabReportsCount').textContent = String(s.openReportsCount || 0);
   $('admTabCommentsCount').textContent = String(s.commentsCount || 0);
   $('admTabUsersCount').textContent = String(s.usersCount || 0);
 
@@ -92,18 +214,24 @@ function renderOverview(data) {
   }
 
   const kpis = [
-    { label: 'إجمالي المستخدمين', val: s.usersCount || 0, sub: `${s.googleUsersCount || 0} عبر Google • ${s.mutedUsersCount || 0} مقيّد` },
-    { label: 'الفصول المقروءة', val: s.totalChaptersRead || 0, sub: `${s.totalLibraryEntries || 0} عمل في مكتبات القرّاء` },
-    { label: 'التعليقات', val: s.commentsCount || 0, sub: 'أعمال وفصول مع دعم الحرق' },
-    { label: 'التقييمات', val: s.ratingsCount || 0, sub: `${s.likesCount || 0} إعجاب بالفصول` },
-    { label: 'أصوات الأسبوع', val: s.weeklyVotesCount || 0, sub: `الأسبوع ${s.weekId || ''}` },
+    {
+      label: '🟢 المتواجدون الآن',
+      val: p.onlineNow || 0,
+      sub: `${p.readingNow || 0} يقرؤون • ${p.guestOnline || 0} زائر • ${p.signedInOnline || 0} مسجّل`,
+      live: true,
+    },
+    { label: '📅 زوار اليوم', val: p.todayVisitors || 0, sub: `${p.weekVisitors || 0} زائر خلال 7 أيام` },
+    { label: '👥 الحسابات المسجّلة', val: s.usersCount || 0, sub: `${s.googleUsersCount || 0} Google • ${s.mutedUsersCount || 0} مقيّد` },
+    { label: '📖 الفصول المقروءة', val: s.totalChaptersRead || 0, sub: `${s.totalLibraryEntries || 0} عمل في المكتبات` },
+    { label: '🚩 بلاغات مفتوحة', val: s.openReportsCount || 0, sub: 'تنتظر المراجعة' },
+    { label: '💬 التعليقات والتفاعل', val: s.commentsCount || 0, sub: `${s.ratingsCount || 0} تقييم • ${s.likesCount || 0} إعجاب` },
   ];
 
   const kpiGrid = $('admKpiGrid');
   kpiGrid.textContent = '';
   for (const k of kpis) {
     const card = document.createElement('div');
-    card.className = 'adm-kpi-card';
+    card.className = 'adm-kpi-card' + (k.live ? ' is-live' : '');
     const lbl = document.createElement('span');
     lbl.className = 'adm-kpi-label';
     lbl.textContent = k.label;
@@ -117,15 +245,17 @@ function renderOverview(data) {
     kpiGrid.appendChild(card);
   }
 
+  renderPresenceWidgets(p);
+
   const storagePill = $('admStoragePill');
   storagePill.textContent = s.storageMode === 'postgres' ? 'Neon Postgres متصل ✓' : `تخزين: ${s.storageMode || 'local'}`;
 
   const kvRows = [
     ['بيئة التشغيل', rt.env === 'vercel' ? 'Vercel Serverless' : 'Node.js محلي'],
     ['قاعدة البيانات', s.storageMode || '—'],
-    ['كاش الصور بالذاكرة', `${rt.imgLruEntries ?? 0} صورة`],
-    ['استهلاك الذاكرة (RSS)', `${rt.memoryMb ?? 0} MB`],
-    ['وقت التشغيل', `${rt.uptimeSec ?? 0} ثانية`],
+    ['وضع الصيانة', data.siteConfig?.maintenance?.enabled ? '🚧 مفعّل' : '✅ متوقف (الموقع مفتوح)'],
+    ['المصادر المعطّلة', `${(data.siteConfig?.features?.disabledSources || []).length} من 7`],
+    ['كاش الصور بالذاكرة', `${rt.imgLruEntries ?? 0} صورة • ${rt.memoryMb ?? 0} MB`],
   ];
   const kvList = $('admRuntimeList');
   kvList.textContent = '';
@@ -141,6 +271,7 @@ function renderOverview(data) {
   }
 
   renderWeeklySummary(data.weeklyPick);
+  renderAuditLog(data.auditLog || []);
   hydrateContentTab(data);
 }
 
@@ -192,6 +323,28 @@ function updateAnnPreview() {
   prev.textContent = `${enabled ? '🟢 مفعل: ' : '⚪ متوقف (مسودة): '}${txt}${linkLabel ? `  [${linkLabel}]` : ''}`;
 }
 
+function renderSourceSwitches() {
+  const wrap = $('admSourceSwitches');
+  wrap.textContent = '';
+  for (const src of ALL_SOURCES) {
+    const isOff = state.disabledSources.has(src.key);
+    const lbl = document.createElement('label');
+    lbl.className = 'adm-src-toggle' + (isOff ? ' is-off' : '');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !isOff;
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.disabledSources.delete(src.key);
+      else state.disabledSources.add(src.key);
+      lbl.classList.toggle('is-off', !cb.checked);
+    });
+    const span = document.createElement('span');
+    span.textContent = src.label;
+    lbl.append(cb, span);
+    wrap.appendChild(lbl);
+  }
+}
+
 function hydrateContentTab(data) {
   const ann = data.siteConfig?.announcement || {};
   $('admAnnEnabled').checked = Boolean(ann.enabled);
@@ -200,6 +353,14 @@ function hydrateContentTab(data) {
   $('admAnnLinkUrl').value = ann.linkUrl || '';
   $('admAnnLinkLabel').value = ann.linkLabel || '';
   updateAnnPreview();
+
+  const maint = data.siteConfig?.maintenance || {};
+  const feat = data.siteConfig?.features || {};
+  $('admMaintEnabled').checked = Boolean(maint.enabled);
+  $('admMaintMessage').value = maint.message || '';
+  $('admShowLiveVisitors').checked = Boolean(feat.showLiveVisitors);
+  state.disabledSources = new Set(feat.disabledSources || []);
+  renderSourceSwitches();
 
   state.selectedNominees = new Set(data.siteConfig?.weeklyPick?.customNomineeKeys || []);
   renderNomineePool(data.catalogPool || []);
@@ -243,22 +404,146 @@ function renderNomineePool(pool) {
   updateCount();
 }
 
-async function loadComments() {
+async function loadReports(reset = true) {
+  const list = $('admReportsList');
+  if (reset) {
+    state.reportsOffset = 0;
+    list.textContent = 'جارٍ تحميل البلاغات…';
+  }
+  try {
+    const data = await apiJson(`/api/admin/reports?status=${encodeURIComponent(state.reportsStatus)}&limit=40&offset=${state.reportsOffset}`);
+    $('admTabReportsCount').textContent = String(data.openCount || 0);
+    state.reportsTotal = data.total || 0;
+    if (reset) list.textContent = '';
+    if (!data.items?.length && reset) {
+      const p = document.createElement('p');
+      p.className = 'adm-muted';
+      p.textContent = 'لا توجد بلاغات في هذا القسم حالياً 🎉';
+      list.appendChild(p);
+      $('admReportsMoreWrap').classList.add('hidden');
+      return;
+    }
+    for (const r of data.items || []) {
+      const card = document.createElement('div');
+      card.className = 'adm-row-card';
+      const main = document.createElement('div');
+      main.className = 'adm-row-main';
+      const top = document.createElement('div');
+      top.className = 'adm-row-top';
+      const title = document.createElement('strong');
+      title.textContent = r.targetTitle;
+      const reasonPill = document.createElement('span');
+      reasonPill.className = 'adm-pill warn';
+      reasonPill.textContent = REPORT_REASON_AR[r.reason] || r.reason;
+      const statusPill = document.createElement('span');
+      statusPill.className = `adm-pill ${r.status === 'resolved' ? 'ok' : r.status === 'open' ? 'danger' : ''}`;
+      statusPill.textContent = r.status === 'open' ? 'مفتوح' : r.status === 'resolved' ? 'تم الحل' : 'متجاهل';
+      top.append(title, reasonPill, statusPill);
+
+      const meta = document.createElement('div');
+      meta.className = 'adm-muted';
+      meta.textContent = `بواسطة: ${r.reporter} • ${fmtDate(r.createdAt)}`;
+      main.append(top, meta);
+
+      if (r.note) {
+        const note = document.createElement('p');
+        note.className = 'adm-comment-body';
+        note.textContent = r.note;
+        main.appendChild(note);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'adm-row-actions';
+      // Only link to safe internal same-origin paths (never lure Admin to guest-submitted external phishing URLs)
+      if (r.targetUrl && r.targetUrl.startsWith('/') && !r.targetUrl.startsWith('//') && !r.targetUrl.includes('\\')) {
+        const openLink = document.createElement('a');
+        openLink.className = 'adm-btn adm-btn-sm adm-btn-ghost';
+        openLink.href = r.targetUrl;
+        openLink.target = '_blank';
+        openLink.rel = 'noopener noreferrer';
+        openLink.textContent = '🔗 فحص';
+        actions.appendChild(openLink);
+      }
+      if (r.status !== 'resolved') {
+        const resBtn = document.createElement('button');
+        resBtn.type = 'button';
+        resBtn.className = 'adm-btn adm-btn-sm adm-btn-primary';
+        resBtn.textContent = '✓ تم الحل';
+        resBtn.addEventListener('click', async () => {
+          resBtn.disabled = true;
+          try {
+            await apiJson('/api/admin/reports', { method: 'POST', body: JSON.stringify({ id: r.id, status: 'resolved' }) });
+            showToast('تم تعليم البلاغ كمحلول ✓');
+            loadReports(true);
+            loadOverview(true);
+          } catch (e) { showToast(e.message); resBtn.disabled = false; }
+        });
+        actions.appendChild(resBtn);
+      }
+      if (r.status === 'open') {
+        const disBtn = document.createElement('button');
+        disBtn.type = 'button';
+        disBtn.className = 'adm-btn adm-btn-sm';
+        disBtn.textContent = 'تجاهل';
+        disBtn.addEventListener('click', async () => {
+          disBtn.disabled = true;
+          try {
+            await apiJson('/api/admin/reports', { method: 'POST', body: JSON.stringify({ id: r.id, status: 'dismissed' }) });
+            showToast('تم تجاهل البلاغ');
+            loadReports(true);
+            loadOverview(true);
+          } catch (e) { showToast(e.message); disBtn.disabled = false; }
+        });
+        actions.appendChild(disBtn);
+      }
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'adm-btn adm-btn-sm adm-btn-danger';
+      delBtn.textContent = '🗑️';
+      delBtn.setAttribute('aria-label', 'حذف البلاغ');
+      delBtn.addEventListener('click', async () => {
+        if (!window.confirm('حذف هذا البلاغ نهائياً؟')) return;
+        delBtn.disabled = true;
+        try {
+          await apiJson(`/api/admin/reports?id=${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+          card.remove();
+          showToast('تم حذف البلاغ');
+          loadOverview(true);
+        } catch (e) { showToast(e.message); delBtn.disabled = false; }
+      });
+      actions.appendChild(delBtn);
+
+      card.append(main, actions);
+      list.appendChild(card);
+    }
+    state.reportsOffset += (data.items || []).length;
+    $('admReportsMoreWrap').classList.toggle('hidden', state.reportsOffset >= state.reportsTotal);
+  } catch (e) {
+    list.textContent = e.message;
+  }
+}
+
+async function loadComments(reset = true) {
   const list = $('admCommentsList');
-  list.textContent = 'جارٍ تحميل التعليقات…';
+  if (reset) {
+    state.commentsOffset = 0;
+    list.textContent = 'جارٍ تحميل التعليقات…';
+  }
   try {
     const q = $('admCommentsSearch').value.trim();
     const sp = $('admCommentsSpoilerOnly').checked ? '1' : '0';
-    const data = await apiJson(`/api/admin/comments?q=${encodeURIComponent(q)}&spoiler=${sp}`);
-    list.textContent = '';
-    if (!data.items?.length) {
+    const data = await apiJson(`/api/admin/comments?q=${encodeURIComponent(q)}&spoiler=${sp}&limit=40&offset=${state.commentsOffset}`);
+    state.commentsTotal = data.total || 0;
+    if (reset) list.textContent = '';
+    if (!data.items?.length && reset) {
       const p = document.createElement('p');
       p.className = 'adm-muted';
       p.textContent = 'لا توجد تعليقات مطابقة.';
       list.appendChild(p);
+      $('admCommentsMoreWrap').classList.add('hidden');
       return;
     }
-    for (const c of data.items) {
+    for (const c of data.items || []) {
       const card = document.createElement('div');
       card.className = 'adm-row-card';
       const main = document.createElement('div');
@@ -315,26 +600,35 @@ async function loadComments() {
       card.append(main, delBtn);
       list.appendChild(card);
     }
+    state.commentsOffset += (data.items || []).length;
+    $('admCommentsMoreWrap').classList.toggle('hidden', state.commentsOffset >= state.commentsTotal);
   } catch (e) {
     list.textContent = e.message;
   }
 }
 
-async function loadUsers() {
+async function loadUsers(reset = true) {
   const list = $('admUsersList');
-  list.textContent = 'جارٍ تحميل المستخدمين…';
+  if (reset) {
+    state.usersOffset = 0;
+    list.textContent = 'جارٍ تحميل المستخدمين…';
+  }
   try {
     const q = $('admUsersSearch').value.trim();
-    const data = await apiJson(`/api/admin/users?q=${encodeURIComponent(q)}`);
-    list.textContent = '';
-    if (!data.items?.length) {
+    const data = await apiJson(
+      `/api/admin/users?q=${encodeURIComponent(q)}&filter=${encodeURIComponent(state.usersFilter)}&limit=40&offset=${state.usersOffset}`
+    );
+    state.usersTotal = data.total || 0;
+    if (reset) list.textContent = '';
+    if (!data.items?.length && reset) {
       const p = document.createElement('p');
       p.className = 'adm-muted';
       p.textContent = 'لا يوجد مستخدمون مطابقون.';
       list.appendChild(p);
+      $('admUsersMoreWrap').classList.add('hidden');
       return;
     }
-    for (const u of data.items) {
+    for (const u of data.items || []) {
       const card = document.createElement('div');
       card.className = 'adm-row-card';
 
@@ -379,10 +673,13 @@ async function loadUsers() {
       card.appendChild(main);
 
       if (!u.isAdmin) {
+        const actions = document.createElement('div');
+        actions.className = 'adm-row-actions';
+
         const muteBtn = document.createElement('button');
         muteBtn.type = 'button';
-        muteBtn.className = `adm-btn adm-btn-sm ${u.muted ? '' : 'adm-btn-danger'}`;
-        muteBtn.textContent = u.muted ? '🔓 إلغاء التقييد' : '🔇 تقييد التفاعل';
+        muteBtn.className = `adm-btn adm-btn-sm ${u.muted ? '' : 'adm-btn-ghost'}`;
+        muteBtn.textContent = u.muted ? '🔓 إلغاء التقييد' : '🔇 تقييد';
         muteBtn.addEventListener('click', async () => {
           muteBtn.disabled = true;
           try {
@@ -391,18 +688,40 @@ async function loadUsers() {
               body: JSON.stringify({ username: u.username, muted: !u.muted }),
             });
             showToast(!u.muted ? `تم تقييد @${u.username}` : `تم فك تقييد @${u.username}`);
-            loadUsers();
+            loadUsers(true);
             loadOverview(true);
           } catch (e) {
             showToast(e.message);
             muteBtn.disabled = false;
           }
         });
-        card.appendChild(muteBtn);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'adm-btn adm-btn-sm adm-btn-danger';
+        delBtn.textContent = '🗑️ حذف';
+        delBtn.addEventListener('click', async () => {
+          if (!window.confirm(`هل تريد حذف الحساب @${u.username} وجميع تعليقاته نهائياً؟`)) return;
+          delBtn.disabled = true;
+          try {
+            await apiJson(`/api/admin/users?username=${encodeURIComponent(u.username)}`, { method: 'DELETE' });
+            card.remove();
+            showToast(`تم حذف الحساب @${u.username} ✓`);
+            loadOverview(true);
+          } catch (e) {
+            showToast(e.message);
+            delBtn.disabled = false;
+          }
+        });
+
+        actions.append(muteBtn, delBtn);
+        card.appendChild(actions);
       }
 
       list.appendChild(card);
     }
+    state.usersOffset += (data.items || []).length;
+    $('admUsersMoreWrap').classList.toggle('hidden', state.usersOffset >= state.usersTotal);
   } catch (e) {
     list.textContent = e.message;
   }
@@ -451,6 +770,27 @@ async function runSourcesCheck() {
   }
 }
 
+async function pollLivePresence() {
+  if (document.hidden || $('admShell').classList.contains('hidden')) return;
+  try {
+    const res = await apiJson('/api/admin/presence');
+    if (res?.presence) {
+      renderPresenceWidgets(res.presence);
+      const firstKpiVal = document.querySelector('#admKpiGrid .adm-kpi-card.is-live .adm-kpi-val');
+      const firstKpiSub = document.querySelector('#admKpiGrid .adm-kpi-card.is-live .adm-kpi-sub');
+      if (firstKpiVal) firstKpiVal.textContent = Number(res.presence.onlineNow || 0).toLocaleString('en-US');
+      if (firstKpiSub) {
+        firstKpiSub.textContent = `${res.presence.readingNow || 0} يقرؤون • ${res.presence.guestOnline || 0} زائر • ${res.presence.signedInOnline || 0} مسجّل`;
+      }
+    }
+  } catch {}
+}
+
+function startLivePresencePolling() {
+  if (state.liveTimer) clearInterval(state.liveTimer);
+  state.liveTimer = setInterval(pollLivePresence, 20000);
+}
+
 async function loadOverview(silent = false) {
   try {
     const data = await apiJson('/api/admin/overview');
@@ -458,7 +798,8 @@ async function loadOverview(silent = false) {
     $('admShell').classList.remove('hidden');
     $('admRefreshBtn').classList.remove('hidden');
     renderOverview(data);
-    if (!silent) showToast('مرحباً بك في لوحة الإدارة ✓');
+    startLivePresencePolling();
+    if (!silent) showToast('تم تحديث لوحة الإدارة ✓');
   } catch (e) {
     $('admShell').classList.add('hidden');
     $('admGate').classList.remove('hidden');
@@ -477,7 +818,7 @@ async function loadOverview(silent = false) {
   }
 }
 
-// Bindings
+// Navigation & Actions
 document.querySelectorAll('.adm-nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
 });
@@ -499,17 +840,61 @@ $('admClearCacheBtn')?.addEventListener('click', async () => {
   }
 });
 
-$('admCommentsFilterForm')?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  loadComments();
+// Reports filter & load more
+document.querySelectorAll('#admReportsFilterPills .adm-chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.reportsStatus = btn.dataset.reportStatus || 'open';
+    document.querySelectorAll('#admReportsFilterPills .adm-chip').forEach((b) => b.classList.toggle('active', b === btn));
+    loadReports(true);
+  });
 });
-$('admCommentsSpoilerOnly')?.addEventListener('change', loadComments);
+$('admReportsMoreBtn')?.addEventListener('click', () => loadReports(false));
 
-$('admUsersFilterForm')?.addEventListener('submit', (e) => {
+// Comments filter & load more
+$('admCommentsFilterForm')?.addEventListener('submit', (e) => { e.preventDefault(); loadComments(true); });
+$('admCommentsSpoilerOnly')?.addEventListener('change', () => loadComments(true));
+$('admCommentsMoreBtn')?.addEventListener('click', () => loadComments(false));
+
+// Users filter & load more
+$('admUsersFilterForm')?.addEventListener('submit', (e) => { e.preventDefault(); loadUsers(true); });
+document.querySelectorAll('#admUsersFilterPills .adm-chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.usersFilter = btn.dataset.userFilter || 'all';
+    document.querySelectorAll('#admUsersFilterPills .adm-chip').forEach((b) => b.classList.toggle('active', b === btn));
+    loadUsers(true);
+  });
+});
+$('admUsersMoreBtn')?.addEventListener('click', () => loadUsers(false));
+
+// Operations form (Maintenance + Live Counter Visibility + Source Kill-Switches)
+$('admOpsForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  loadUsers();
+  const btn = $('admOpsSaveBtn');
+  btn.disabled = true;
+  try {
+    await apiJson('/api/admin/config/operations', {
+      method: 'POST',
+      body: JSON.stringify({
+        maintenance: {
+          enabled: $('admMaintEnabled').checked,
+          message: $('admMaintMessage').value,
+        },
+        features: {
+          showLiveVisitors: $('admShowLiveVisitors').checked,
+          disabledSources: [...state.disabledSources],
+        },
+      }),
+    });
+    showToast('تم حفظ إعدادات التشغيل بنجاح ✓');
+    loadOverview(true);
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
+// Announcement form
 ['admAnnEnabled', 'admAnnText', 'admAnnTone', 'admAnnLinkLabel'].forEach((id) => {
   $(id)?.addEventListener('input', updateAnnPreview);
   $(id)?.addEventListener('change', updateAnnPreview);
@@ -539,6 +924,7 @@ $('admAnnForm')?.addEventListener('submit', async (e) => {
   }
 });
 
+// Weekly Pick controls
 $('admWeeklyDefaultBtn')?.addEventListener('click', async () => {
   state.selectedNominees.clear();
   try {
@@ -549,9 +935,7 @@ $('admWeeklyDefaultBtn')?.addEventListener('click', async () => {
     renderWeeklySummary(res.weeklyPick);
     renderNomineePool(state.overview?.catalogPool || []);
     showToast('تمت إعادة مرشحي عمل الأسبوع للافتراضي ✓');
-  } catch (e) {
-    showToast(e.message);
-  }
+  } catch (e) { showToast(e.message); }
 });
 
 $('admWeeklySaveBtn')?.addEventListener('click', async () => {
@@ -567,9 +951,7 @@ $('admWeeklySaveBtn')?.addEventListener('click', async () => {
     });
     renderWeeklySummary(res.weeklyPick);
     showToast('تم تحديث مرشحي عمل الأسبوع بنجاح ✓');
-  } catch (e) {
-    showToast(e.message);
-  }
+  } catch (e) { showToast(e.message); }
 });
 
 $('admWeeklyResetBtn')?.addEventListener('click', async () => {
@@ -581,9 +963,7 @@ $('admWeeklyResetBtn')?.addEventListener('click', async () => {
     });
     showToast(`تم تصفير ${res.clearedCount || 0} صوت للأسبوع ${res.weekId} ✓`);
     loadOverview(true);
-  } catch (e) {
-    showToast(e.message);
-  }
+  } catch (e) { showToast(e.message); }
 });
 
 loadOverview(true);

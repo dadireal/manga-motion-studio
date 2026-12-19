@@ -4319,6 +4319,7 @@ function updateAccountHeaderUi() {
   const isAdmin = Boolean(userState.user?.isAdmin);
   document.getElementById('adminPanelNavBtn')?.classList.toggle('hidden', !isAdmin);
   document.getElementById('libAdminPanelBtn')?.classList.toggle('hidden', !isAdmin);
+  if (isAdmin) document.getElementById('maintenanceOverlay')?.classList.add('hidden');
   if (userState.user) {
     const label = userState.user.displayName || userState.user.username;
     renderAvatarInto(ui.accountAvatar, userState.user);
@@ -6996,50 +6997,191 @@ audio.unlockOnFirstGesture?.();
 // Restore active account session (if signed in)
 bootstrapAuthSession();
 
-// Load admin-managed site announcement banner (if enabled)
-(async function loadSiteAnnouncement() {
+// Load admin-managed site config (announcement, maintenance, disabled sources, optional live badge)
+let latestSiteConfig = null;
+function applyMaintenanceGate() {
+  const ov = document.getElementById('maintenanceOverlay');
+  const txt = document.getElementById('maintenanceMsgText');
+  if (!ov || !latestSiteConfig?.maintenance) return;
+  const shouldBlock = Boolean(latestSiteConfig.maintenance.enabled) && !Boolean(userState.user?.isAdmin);
+  ov.classList.toggle('hidden', !shouldBlock);
+  if (txt && latestSiteConfig.maintenance.message) {
+    txt.textContent = latestSiteConfig.maintenance.message;
+  }
+}
+
+(async function loadSiteConfigAndPresence() {
   const bar = document.getElementById('siteAnnouncementBar');
   const txtEl = document.getElementById('siteAnnouncementText');
   const linkEl = document.getElementById('siteAnnouncementLink');
   const dismissBtn = document.getElementById('dismissAnnouncementBtn');
-  if (!bar || !txtEl) return;
   try {
     const res = await fetch('/api/site/config');
-    if (!res.ok) return;
-    const data = await res.json();
-    const ann = data?.announcement;
-    if (!ann?.enabled || !ann.text) return;
-    const stamp = String(ann.updatedAt || ann.text);
-    try {
-      if (localStorage.getItem('mm_dismissed_ann') === stamp) return;
-    } catch {}
-    const tone = ['crimson', 'info', 'amber', 'emerald'].includes(ann.tone) ? ann.tone : 'crimson';
-    bar.className = `site-announcement tone-${tone}`;
-    txtEl.textContent = ann.text;
-    let safeHref = '';
-    if (ann.linkUrl && !/[\x00-\x1f\\]/.test(ann.linkUrl)) {
-      if (ann.linkUrl.startsWith('/') && !ann.linkUrl.startsWith('//')) {
-        try {
-          const u = new URL(ann.linkUrl, 'https://x.invalid');
-          if (u.origin === 'https://x.invalid') safeHref = `${u.pathname}${u.search}${u.hash}`;
-        } catch {}
-      } else if (/^https?:\/\//i.test(ann.linkUrl)) {
-        safeHref = ann.linkUrl;
+    if (res.ok) {
+      const data = await res.json();
+      latestSiteConfig = data;
+      applyMaintenanceGate();
+
+      // Apply source kill-switches from admin panel
+      const disabledSources = new Set(data?.features?.disabledSources || []);
+      if (disabledSources.size) {
+        document.querySelectorAll('#mdSourceTabs [data-source]').forEach((tab) => {
+          const s = tab.dataset.source;
+          if (disabledSources.has(s)) tab.classList.add('hidden');
+        });
+      }
+
+      // Optional public live visitors badge
+      const liveBadge = document.getElementById('publicLiveBadge');
+      const liveText = document.getElementById('publicLiveText');
+      if (liveBadge && liveText && data?.features?.showLiveVisitors && data?.liveCount) {
+        liveText.textContent = `${data.liveCount.onlineNow || 1} متصل الآن`;
+        liveBadge.classList.remove('hidden');
+      }
+
+      // Announcement banner
+      const ann = data?.announcement;
+      if (bar && txtEl && ann?.enabled && ann.text) {
+        const stamp = String(ann.updatedAt || ann.text);
+        let dismissed = false;
+        try { dismissed = localStorage.getItem('mm_dismissed_ann') === stamp; } catch {}
+        if (!dismissed) {
+          const tone = ['crimson', 'info', 'amber', 'emerald'].includes(ann.tone) ? ann.tone : 'crimson';
+          bar.className = `site-announcement tone-${tone}`;
+          txtEl.textContent = ann.text;
+          let safeHref = '';
+          if (ann.linkUrl && !/[\x00-\x1f\\]/.test(ann.linkUrl)) {
+            if (ann.linkUrl.startsWith('/') && !ann.linkUrl.startsWith('//')) {
+              try {
+                const u = new URL(ann.linkUrl, 'https://x.invalid');
+                if (u.origin === 'https://x.invalid') safeHref = `${u.pathname}${u.search}${u.hash}`;
+              } catch {}
+            } else if (/^https?:\/\//i.test(ann.linkUrl)) {
+              safeHref = ann.linkUrl;
+            }
+          }
+          if (linkEl && safeHref) {
+            linkEl.href = safeHref;
+            linkEl.textContent = ann.linkLabel || 'التفاصيل';
+            linkEl.classList.remove('hidden');
+          } else if (linkEl) {
+            linkEl.classList.add('hidden');
+          }
+          dismissBtn?.addEventListener('click', () => {
+            bar.classList.add('hidden');
+            try { localStorage.setItem('mm_dismissed_ann', stamp); } catch {}
+          });
+        }
       }
     }
-    if (linkEl && safeHref) {
-      linkEl.href = safeHref;
-      linkEl.textContent = ann.linkLabel || 'التفاصيل';
-      linkEl.classList.remove('hidden');
-    } else if (linkEl) {
-      linkEl.classList.add('hidden');
-    }
-    dismissBtn?.addEventListener('click', () => {
-      bar.classList.add('hidden');
-      try { localStorage.setItem('mm_dismissed_ann', stamp); } catch {}
-    });
   } catch {}
+
+  // Anonymous Real-Time Visitor Heartbeat (every 45s while tab visible)
+  let vid = '';
+  try {
+    vid = sessionStorage.getItem('mm_vid') || '';
+    if (!vid) {
+      vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      sessionStorage.setItem('mm_vid', vid);
+    }
+  } catch {
+    vid = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function sendPresencePing() {
+    if (document.hidden || !vid) return;
+    let view = 'home';
+    let title = '';
+    if (ui.readerView && !ui.readerView.classList.contains('hidden')) {
+      view = 'reader';
+      title = ui.chapterTitle?.textContent?.trim() || '';
+    } else if (ui.libraryView && !ui.libraryView.classList.contains('hidden')) {
+      view = 'library';
+    } else if (ui.mdChaptersView && !ui.mdChaptersView.classList.contains('hidden')) {
+      view = 'series';
+      title = ui.mdSelectedTitle?.textContent?.trim() || '';
+    }
+    fetch('/api/presence/ping', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vid, view, title }),
+      keepalive: true,
+    }).catch(() => {});
+  }
+
+  setTimeout(sendPresencePing, 1200);
+  setInterval(sendPresencePing, 45000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) sendPresencePing();
+  });
 })();
+
+// User Content Reports Modal (Reader + Series Detail)
+const reportState = { targetType: 'chapter', targetTitle: '', targetUrl: '' };
+function openReportModal({ targetType, targetTitle, targetUrl }) {
+  const modal = document.getElementById('reportModal');
+  const lbl = document.getElementById('reportTargetLabel');
+  const note = document.getElementById('reportNoteInput');
+  if (!modal) return;
+  reportState.targetType = targetType || 'chapter';
+  reportState.targetTitle = String(targetTitle || '').trim() || 'محتوى على مانغا موشن';
+  reportState.targetUrl = String(targetUrl || '').trim();
+  if (lbl) lbl.textContent = `الإبلاغ عن: ${reportState.targetTitle}`;
+  if (note) note.value = '';
+  modal.classList.remove('hidden');
+}
+
+document.getElementById('readerReportBtn')?.addEventListener('click', () => {
+  openReportModal({
+    targetType: 'chapter',
+    targetTitle: ui.chapterTitle?.textContent?.trim() || 'فصل حالي',
+    targetUrl: state.sourceUrl ? `/?chapter=${encodeURIComponent(state.sourceUrl)}` : window.location.pathname + window.location.search,
+  });
+});
+
+document.getElementById('mdReportSeriesBtn')?.addEventListener('click', () => {
+  const item = mdCatalog.selectedItem;
+  openReportModal({
+    targetType: 'series',
+    targetTitle: ui.mdSelectedTitle?.textContent?.trim() || item?.title || 'عمل مانغا',
+    targetUrl: item?.url || '/',
+  });
+});
+
+document.getElementById('closeReportModalBtn')?.addEventListener('click', () => {
+  document.getElementById('reportModal')?.classList.add('hidden');
+});
+
+document.getElementById('reportModal')?.addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) e.currentTarget.classList.add('hidden');
+});
+
+document.getElementById('reportForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById('reportSubmitBtn');
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const res = await fetch('/api/community/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        targetType: reportState.targetType,
+        targetTitle: reportState.targetTitle,
+        targetUrl: reportState.targetUrl,
+        reason: document.getElementById('reportReasonSelect')?.value || 'other',
+        note: document.getElementById('reportNoteInput')?.value || '',
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'تعذر إرسال البلاغ');
+    document.getElementById('reportModal')?.classList.add('hidden');
+    showToast('شكراً لك! تم إرسال البلاغ للإدارة بنجاح ✓');
+  } catch (err) {
+    showToast(err.message || 'تعذر إرسال البلاغ');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
 
 // Start render loop
 requestAnimationFrame(tick);

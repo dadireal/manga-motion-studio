@@ -11,10 +11,20 @@ const HAS_KV = Boolean(KV_URL && KV_TOKEN);
 const PG_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
 const HAS_PG = /^postgres(ql)?:\/\//i.test(PG_URL);
 
-const SESSION_SECRET =
-  process.env.SESSION_SECRET ||
-  process.env.VERCEL_PROJECT_ID ||
-  'mangamotion-studio-default-signing-secret-v2';
+// Cryptographically derive session signing secret from server-only private env vars
+// (NEVER rely on a public hardcoded fallback in production/Vercel!)
+const PRIVATE_SECRET_PARTS = [
+  process.env.SESSION_SECRET || '',
+  process.env.GOOGLE_CLIENT_SECRET || '',
+  process.env.DATABASE_URL || process.env.POSTGRES_URL || '',
+  process.env.KV_REST_API_TOKEN || '',
+].filter(Boolean);
+
+const SESSION_SECRET = PRIVATE_SECRET_PARTS.length
+  ? crypto.createHash('sha256').update(`mm-session-v3::${PRIVATE_SECRET_PARTS.join('::')}`).digest('hex')
+  : (IS_VERCEL
+      ? crypto.randomBytes(32).toString('hex')
+      : 'mangamotion-local-dev-only-secret');
 
 const COOKIE_NAME = 'mm_session';
 const SESSION_TTL_SEC = 60 * 60 * 24 * 30; // 30 days
@@ -318,6 +328,49 @@ export async function saveUser(baseDir, userObj) {
   const db = await readLocalDb(baseDir);
   db[key] = userObj;
   await writeLocalDb(baseDir, db).catch(() => {});
+}
+
+// Atomic user-data sync that NEVER overwrites admin-managed fields like `muted`
+export async function updateUserDataOnly(baseDir, username, data, optionalDisplayName = '') {
+  const key = normalizeUsername(username);
+  if (!key) return null;
+  const safeData = sanitizeUserData(data);
+  const cleanName = typeof optionalDisplayName === 'string' ? optionalDisplayName.trim().slice(0, 32) : '';
+
+  if (HAS_PG) {
+    await ensurePgSchema();
+    const rows = cleanName
+      ? await pgQuery(
+          `UPDATE mm_users
+           SET doc = CASE
+             WHEN COALESCE((doc->>'muted')::boolean, false) = true
+               THEN jsonb_set(doc, '{data}', $2::jsonb, true)
+             ELSE jsonb_set(jsonb_set(doc, '{data}', $2::jsonb, true), '{displayName}', to_jsonb($3::text), true)
+           END,
+           updated_at = now()
+           WHERE username = $1
+           RETURNING doc`,
+          [key, JSON.stringify(safeData), cleanName]
+        )
+      : await pgQuery(
+          `UPDATE mm_users
+           SET doc = jsonb_set(doc, '{data}', $2::jsonb, true),
+               updated_at = now()
+           WHERE username = $1
+           RETURNING doc`,
+          [key, JSON.stringify(safeData)]
+        );
+    const updated = rows[0]?.doc || null;
+    if (updated) memUsers.set(key, updated);
+    return updated;
+  }
+
+  const existing = await getUser(baseDir, key);
+  if (!existing) return null;
+  const next = { ...existing, data: safeData };
+  if (!existing.muted && cleanName) next.displayName = cleanName;
+  await saveUser(baseDir, next);
+  return next;
 }
 
 export async function findOrCreateGoogleUser(baseDir, profile) {
@@ -865,6 +918,8 @@ function withLocalSiteConfigLock(fn) {
   return run;
 }
 
+const KNOWN_SOURCE_KEYS = ['mangatime', 'onma', '3asq', 'azora', 'fareeqx', 'xsano', 'mangadex'];
+
 export function defaultSiteConfig() {
   return {
     announcement: {
@@ -877,6 +932,16 @@ export function defaultSiteConfig() {
     },
     weeklyPick: {
       customNomineeKeys: [],
+      updatedAt: null,
+    },
+    maintenance: {
+      enabled: false,
+      message: 'الموقع قيد تحديث سريع لتحسين الأداء — سنعود خلال دقائق.',
+      updatedAt: null,
+    },
+    features: {
+      showLiveVisitors: false,
+      disabledSources: [],
       updatedAt: null,
     },
   };
@@ -901,13 +966,17 @@ function sanitizeSafeLinkUrl(raw = '') {
 }
 
 function sanitizeSiteConfig(raw = {}) {
-  const base = defaultSiteConfig();
   const ann = raw?.announcement && typeof raw.announcement === 'object' ? raw.announcement : {};
   const allowedTones = ['crimson', 'info', 'amber', 'emerald'];
   const tone = allowedTones.includes(ann.tone) ? ann.tone : 'crimson';
   const wp = raw?.weeklyPick && typeof raw.weeklyPick === 'object' ? raw.weeklyPick : {};
   const customKeys = Array.isArray(wp.customNomineeKeys)
     ? [...new Set(wp.customNomineeKeys.map((k) => sanitizeStoreKey(k)).filter(Boolean))].slice(0, 6)
+    : [];
+  const maint = raw?.maintenance && typeof raw.maintenance === 'object' ? raw.maintenance : {};
+  const feat = raw?.features && typeof raw.features === 'object' ? raw.features : {};
+  const disabledSources = Array.isArray(feat.disabledSources)
+    ? [...new Set(feat.disabledSources.map((s) => String(s || '').trim().toLowerCase()).filter((s) => KNOWN_SOURCE_KEYS.includes(s)))]
     : [];
 
   return {
@@ -922,6 +991,16 @@ function sanitizeSiteConfig(raw = {}) {
     weeklyPick: {
       customNomineeKeys: customKeys,
       updatedAt: wp.updatedAt || null,
+    },
+    maintenance: {
+      enabled: Boolean(maint.enabled),
+      message: String(maint.message || 'الموقع قيد تحديث سريع لتحسين الأداء — سنعود خلال دقائق.').trim().slice(0, 220),
+      updatedAt: maint.updatedAt || null,
+    },
+    features: {
+      showLiveVisitors: Boolean(feat.showLiveVisitors),
+      disabledSources,
+      updatedAt: feat.updatedAt || null,
     },
   };
 }
@@ -943,13 +1022,20 @@ export async function getSiteConfig(baseDir) {
 }
 
 export async function updateSiteConfig(baseDir, patch = {}) {
+  const mergePatch = (current) => {
+    const now = new Date().toISOString();
+    return sanitizeSiteConfig({
+      announcement: patch.announcement ? { ...current.announcement, ...patch.announcement, updatedAt: now } : current.announcement,
+      weeklyPick: patch.weeklyPick ? { ...current.weeklyPick, ...patch.weeklyPick, updatedAt: now } : current.weeklyPick,
+      maintenance: patch.maintenance ? { ...current.maintenance, ...patch.maintenance, updatedAt: now } : current.maintenance,
+      features: patch.features ? { ...current.features, ...patch.features, updatedAt: now } : current.features,
+    });
+  };
+
   if (HAS_PG) {
     await ensurePgSiteConfigSchema();
     const current = await getSiteConfig(baseDir);
-    const merged = sanitizeSiteConfig({
-      announcement: patch.announcement ? { ...current.announcement, ...patch.announcement, updatedAt: new Date().toISOString() } : current.announcement,
-      weeklyPick: patch.weeklyPick ? { ...current.weeklyPick, ...patch.weeklyPick, updatedAt: new Date().toISOString() } : current.weeklyPick,
-    });
+    const merged = mergePatch(current);
     await pgQuery(
       `INSERT INTO mm_site_config (config_key, value) VALUES ($1, $2::jsonb)
        ON CONFLICT (config_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
@@ -960,10 +1046,7 @@ export async function updateSiteConfig(baseDir, patch = {}) {
 
   return withLocalSiteConfigLock(async () => {
     const current = await getSiteConfig(baseDir);
-    const merged = sanitizeSiteConfig({
-      announcement: patch.announcement ? { ...current.announcement, ...patch.announcement, updatedAt: new Date().toISOString() } : current.announcement,
-      weeklyPick: patch.weeklyPick ? { ...current.weeklyPick, ...patch.weeklyPick, updatedAt: new Date().toISOString() } : current.weeklyPick,
-    });
+    const merged = mergePatch(current);
     const filePath = getLocalSiteConfigPath(baseDir);
     await fs.mkdir(path.dirname(filePath), { recursive: true });
     const tmpPath = `${filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
@@ -1065,24 +1148,30 @@ export async function getAdminOverviewStats(baseDir) {
   };
 }
 
-export async function listAdminUsers(baseDir, { q = '', limit = 60, offset = 0 } = {}) {
+export async function listAdminUsers(baseDir, { q = '', filter = 'all', limit = 60, offset = 0 } = {}) {
   const safeLimit = Math.min(Math.max(1, Number(limit) || 60), 150);
   const safeOffset = Math.max(0, Number(offset) || 0);
   const term = String(q || '').trim().slice(0, 100);
+  const safeFilter = ['all', 'google', 'local', 'muted'].includes(filter) ? filter : 'all';
 
   if (HAS_PG) {
     await ensurePgSchema();
     const params = [];
-    let whereSql = '';
+    const clauses = [];
+    if (safeFilter === 'google') clauses.push(`COALESCE(doc->>'provider', 'local') = 'google'`);
+    else if (safeFilter === 'local') clauses.push(`COALESCE(doc->>'provider', 'local') <> 'google'`);
+    else if (safeFilter === 'muted') clauses.push(`COALESCE((doc->>'muted')::boolean, false) = true`);
     if (term) {
       params.push(`%${term}%`);
-      whereSql = `WHERE (
-        username ILIKE $1
-        OR COALESCE(doc->>'displayName', '') ILIKE $1
-        OR COALESCE(doc->>'email', '') ILIKE $1
-        OR COALESCE(doc->>'provider', '') ILIKE $1
-      )`;
+      const idx = params.length;
+      clauses.push(`(
+        username ILIKE $${idx}
+        OR COALESCE(doc->>'displayName', '') ILIKE $${idx}
+        OR COALESCE(doc->>'email', '') ILIKE $${idx}
+        OR COALESCE(doc->>'provider', '') ILIKE $${idx}
+      )`);
     }
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const countRows = await pgQuery(`SELECT COUNT(*)::int AS cnt FROM mm_users ${whereSql}`, params);
     const total = Number(countRows[0]?.cnt) || 0;
     const limIdx = params.length + 1;
@@ -1142,6 +1231,9 @@ export async function listAdminUsers(baseDir, { q = '', limit = 60, offset = 0 }
   let list = Object.values(db || {})
     .map((doc) => summarizeUserForAdmin(doc))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  if (safeFilter === 'google') list = list.filter((u) => u.provider === 'google');
+  else if (safeFilter === 'local') list = list.filter((u) => u.provider !== 'google');
+  else if (safeFilter === 'muted') list = list.filter((u) => u.muted);
   if (term) {
     const low = term.toLowerCase();
     list = list.filter((u) =>
@@ -1268,4 +1360,469 @@ export async function resetWeeklyVotes(baseDir) {
     await writeLocalCommunity(baseDir, db);
     return { weekId, clearedCount: prev };
   });
+}
+
+export async function adminDeleteUser(baseDir, targetUsername, { purgeContent = true } = {}) {
+  const norm = normalizeUsername(targetUsername);
+  if (!norm) throw new Error('اسم المستخدم مطلوب');
+  memUsers.delete(norm);
+  if (HAS_PG) {
+    await ensurePgSchema();
+    const del = await pgQuery('DELETE FROM mm_users WHERE username = $1 RETURNING username', [norm]);
+    if (!del.length) return false;
+    if (purgeContent) {
+      await ensurePgCommunitySchema();
+      await Promise.all([
+        pgQuery('DELETE FROM mm_comments WHERE username = $1', [norm]),
+        pgQuery('DELETE FROM mm_ratings WHERE username = $1', [norm]),
+        pgQuery('DELETE FROM mm_chapter_likes WHERE username = $1', [norm]),
+        pgQuery('DELETE FROM mm_weekly_votes WHERE username = $1', [norm]),
+      ]).catch(() => {});
+    }
+    return true;
+  }
+
+  const db = await readLocalDb(baseDir);
+  if (!Object.hasOwn(db, norm)) return false;
+  delete db[norm];
+  await writeLocalDb(baseDir, db);
+  if (purgeContent) {
+    await withLocalCommunityLock(async () => {
+      const cdb = await readLocalCommunity(baseDir);
+      cdb.comments = (cdb.comments || []).filter((c) => normalizeUsername(c.username) !== norm);
+      for (const k of Object.keys(cdb.ratings || {})) {
+        if (Object.hasOwn(cdb.ratings[k], norm)) delete cdb.ratings[k][norm];
+      }
+      for (const k of Object.keys(cdb.likes || {})) {
+        if (Array.isArray(cdb.likes[k])) cdb.likes[k] = cdb.likes[k].filter((u) => u !== norm);
+      }
+      for (const wk of Object.keys(cdb.weeklyVotes || {})) {
+        if (Object.hasOwn(cdb.weeklyVotes[wk], norm)) delete cdb.weeklyVotes[wk][norm];
+      }
+      await writeLocalCommunity(baseDir, cdb);
+    }).catch(() => {});
+  }
+  return true;
+}
+
+// ===================== LIVE VISITOR PRESENCE, REPORTS & ADMIN AUDIT LOG =====================
+
+let pgOpsSchemaReady = null;
+function ensurePgOpsSchema() {
+  if (!pgOpsSchemaReady) {
+    pgOpsSchemaReady = (async () => {
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_presence (
+           vid           TEXT PRIMARY KEY,
+           last_seen     TIMESTAMPTZ NOT NULL DEFAULT now(),
+           visit_day     DATE NOT NULL DEFAULT CURRENT_DATE,
+           current_view  TEXT NOT NULL DEFAULT 'home',
+           current_title TEXT NOT NULL DEFAULT '',
+           is_signed_in  BOOLEAN NOT NULL DEFAULT false
+         )`
+      );
+      await pgQuery('CREATE INDEX IF NOT EXISTS idx_mm_presence_seen ON mm_presence (last_seen DESC)');
+      await pgQuery('CREATE INDEX IF NOT EXISTS idx_mm_presence_day ON mm_presence (visit_day)');
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_reports (
+           id           TEXT PRIMARY KEY,
+           target_type  TEXT NOT NULL,
+           target_title TEXT NOT NULL,
+           target_url   TEXT NOT NULL DEFAULT '',
+           reason       TEXT NOT NULL,
+           note         TEXT NOT NULL DEFAULT '',
+           reporter     TEXT NOT NULL DEFAULT 'guest',
+           status       TEXT NOT NULL DEFAULT 'open',
+           created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+         )`
+      );
+      await pgQuery('CREATE INDEX IF NOT EXISTS idx_mm_reports_status ON mm_reports (status, created_at DESC)');
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_audit_log (
+           id         TEXT PRIMARY KEY,
+           admin_user TEXT NOT NULL,
+           action     TEXT NOT NULL,
+           target     TEXT NOT NULL DEFAULT '',
+           detail     TEXT NOT NULL DEFAULT '',
+           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+         )`
+      );
+      await pgQuery('CREATE INDEX IF NOT EXISTS idx_mm_audit_created ON mm_audit_log (created_at DESC)');
+    })().catch((err) => {
+      pgOpsSchemaReady = null;
+      throw err;
+    });
+  }
+  return pgOpsSchemaReady;
+}
+
+function getLocalOpsPath(baseDir) {
+  return IS_VERCEL
+    ? path.join('/tmp', 'mangamotion_ops.json')
+    : path.join(baseDir, '.cache', 'ops.json');
+}
+
+let localOpsQueue = Promise.resolve();
+function withLocalOpsLock(fn) {
+  const run = localOpsQueue.then(fn, fn);
+  localOpsQueue = run.catch(() => {});
+  return run;
+}
+
+async function readLocalOps(baseDir) {
+  try {
+    const parsed = JSON.parse(await fs.readFile(getLocalOpsPath(baseDir), 'utf8'));
+    return {
+      presence: parsed?.presence && typeof parsed.presence === 'object' ? parsed.presence : {},
+      reports: Array.isArray(parsed?.reports) ? parsed.reports : [],
+      audit: Array.isArray(parsed?.audit) ? parsed.audit : [],
+    };
+  } catch {
+    return { presence: {}, reports: [], audit: [] };
+  }
+}
+
+async function writeLocalOps(baseDir, ops) {
+  const filePath = getLocalOpsPath(baseDir);
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  await fs.writeFile(tmpPath, JSON.stringify(ops, null, 2), 'utf8');
+  await fs.rename(tmpPath, filePath);
+}
+
+function sanitizeVisitorId(raw = '') {
+  const clean = String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  return clean.length >= 8 ? clean : '';
+}
+
+let lastPresencePruneTs = 0;
+
+export async function recordPresencePing(baseDir, { vid, view = 'home', title = '', isSignedIn = false }) {
+  const safeVid = sanitizeVisitorId(vid);
+  if (!safeVid) return { ok: false };
+  const safeView = ['home', 'series', 'reader', 'library'].includes(view) ? view : 'home';
+  const safeTitle = String(title || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120);
+  const signed = Boolean(isSignedIn);
+
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    await pgQuery(
+      `INSERT INTO mm_presence (vid, last_seen, visit_day, current_view, current_title, is_signed_in)
+       VALUES ($1, now(), CURRENT_DATE, $2, $3, $4)
+       ON CONFLICT (vid) DO UPDATE SET
+         last_seen = now(),
+         visit_day = CURRENT_DATE,
+         current_view = EXCLUDED.current_view,
+         current_title = EXCLUDED.current_title,
+         is_signed_in = EXCLUDED.is_signed_in`,
+      [safeVid, safeView, safeTitle, signed]
+    );
+    if (Date.now() - lastPresencePruneTs > 5 * 60 * 1000 || Math.random() < 0.04) {
+      lastPresencePruneTs = Date.now();
+      pgQuery(`DELETE FROM mm_presence WHERE last_seen < now() - interval '8 days'`).catch(() => {});
+    }
+    return { ok: true };
+  }
+
+  return withLocalOpsLock(async () => {
+    const ops = await readLocalOps(baseDir);
+    const nowMs = Date.now();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    if (!FORBIDDEN_OBJ_KEYS.has(safeVid)) {
+      ops.presence[safeVid] = {
+        lastSeenMs: nowMs,
+        visitDay: todayStr,
+        currentView: safeView,
+        currentTitle: safeTitle,
+        isSignedIn: signed,
+      };
+    }
+    const cutoff = nowMs - 8 * 24 * 60 * 60 * 1000;
+    for (const k of Object.keys(ops.presence)) {
+      if ((ops.presence[k]?.lastSeenMs || 0) < cutoff) delete ops.presence[k];
+    }
+    await writeLocalOps(baseDir, ops);
+    return { ok: true };
+  });
+}
+
+export async function getLivePresenceStats(baseDir) {
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000);
+    days.push(d.toISOString().slice(0, 10));
+  }
+
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    const [summaryRows, liveReadRows, trendRows] = await Promise.all([
+      pgQuery(
+        `SELECT
+           COUNT(*) FILTER (WHERE last_seen > now() - interval '2 minutes')::int AS online_now,
+           COUNT(*) FILTER (WHERE last_seen > now() - interval '2 minutes' AND current_view = 'reader')::int AS reading_now,
+           COUNT(*) FILTER (WHERE last_seen > now() - interval '2 minutes' AND is_signed_in = true)::int AS signed_online,
+           COUNT(*) FILTER (WHERE visit_day = CURRENT_DATE)::int AS today_visitors,
+           COUNT(*) FILTER (WHERE last_seen > now() - interval '7 days')::int AS week_visitors
+         FROM mm_presence`
+      ),
+      pgQuery(
+        `SELECT current_title AS title, COUNT(*)::int AS cnt
+         FROM mm_presence
+         WHERE last_seen > now() - interval '2 minutes'
+           AND current_view = 'reader'
+           AND current_title <> ''
+         GROUP BY current_title
+         ORDER BY cnt DESC
+         LIMIT 8`
+      ),
+      pgQuery(
+        `SELECT to_char(visit_day, 'YYYY-MM-DD') AS day, COUNT(*)::int AS cnt
+         FROM mm_presence
+         WHERE visit_day >= CURRENT_DATE - interval '6 days'
+         GROUP BY visit_day
+         ORDER BY visit_day ASC`
+      ),
+    ]);
+    const s = summaryRows[0] || {};
+    const trendMap = new Map(trendRows.map((r) => [String(r.day), Number(r.cnt) || 0]));
+    return {
+      onlineNow: Number(s.online_now) || 0,
+      readingNow: Number(s.reading_now) || 0,
+      signedInOnline: Number(s.signed_online) || 0,
+      guestOnline: Math.max(0, (Number(s.online_now) || 0) - (Number(s.signed_online) || 0)),
+      todayVisitors: Number(s.today_visitors) || 0,
+      weekVisitors: Number(s.week_visitors) || 0,
+      liveReadings: liveReadRows.map((r) => ({ title: String(r.title || ''), count: Number(r.cnt) || 0 })),
+      dailyTrend: days.map((day) => ({ day, count: trendMap.get(day) || 0 })),
+    };
+  }
+
+  const ops = await readLocalOps(baseDir);
+  const nowMs = Date.now();
+  const twoMinAgo = nowMs - 2 * 60 * 1000;
+  const sevenDaysAgo = nowMs - 7 * 86400000;
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  let onlineNow = 0;
+  let readingNow = 0;
+  let signedInOnline = 0;
+  let todayVisitors = 0;
+  let weekVisitors = 0;
+  const readingCounts = new Map();
+  const trendMap = new Map();
+
+  for (const p of Object.values(ops.presence || {})) {
+    if (!p) continue;
+    if (p.lastSeenMs >= twoMinAgo) {
+      onlineNow += 1;
+      if (p.isSignedIn) signedInOnline += 1;
+      if (p.currentView === 'reader') {
+        readingNow += 1;
+        if (p.currentTitle) readingCounts.set(p.currentTitle, (readingCounts.get(p.currentTitle) || 0) + 1);
+      }
+    }
+    if (p.visitDay === todayStr) todayVisitors += 1;
+    if (p.lastSeenMs >= sevenDaysAgo) weekVisitors += 1;
+    if (p.visitDay) trendMap.set(p.visitDay, (trendMap.get(p.visitDay) || 0) + 1);
+  }
+
+  const liveReadings = [...readingCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([title, count]) => ({ title, count }));
+
+  return {
+    onlineNow,
+    readingNow,
+    signedInOnline,
+    guestOnline: Math.max(0, onlineNow - signedInOnline),
+    todayVisitors,
+    weekVisitors,
+    liveReadings,
+    dailyTrend: days.map((day) => ({ day, count: trendMap.get(day) || 0 })),
+  };
+}
+
+export async function createContentReport(baseDir, { targetType, targetTitle, targetUrl = '', reason, note = '', reporter = 'guest' }) {
+  const safeType = ['chapter', 'series', 'bug'].includes(targetType) ? targetType : 'chapter';
+  const safeTitle = String(targetTitle || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 140);
+  const safeUrl = sanitizeSafeLinkUrl(targetUrl);
+  const allowedReasons = ['broken_images', 'wrong_chapter', 'missing_pages', 'bad_translation', 'offensive', 'other'];
+  const safeReason = allowedReasons.includes(reason) ? reason : 'other';
+  const safeNote = String(note || '').replace(/\r/g, '').trim().slice(0, 320);
+  const safeReporter = String(reporter || 'guest').trim().slice(0, 64);
+  if (!safeTitle) throw new Error('عنوان العمل أو الفصل مطلوب للإبلاغ');
+
+  const id = `r_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+  const createdAt = new Date().toISOString();
+
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    await pgQuery(
+      `INSERT INTO mm_reports (id, target_type, target_title, target_url, reason, note, reporter, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open')`,
+      [id, safeType, safeTitle, safeUrl, safeReason, safeNote, safeReporter]
+    );
+    // Keep reports table bounded (prune old entries beyond newest 600)
+    if (Math.random() < 0.1) {
+      pgQuery(
+        `DELETE FROM mm_reports
+         WHERE id NOT IN (SELECT id FROM mm_reports ORDER BY created_at DESC LIMIT 600)`
+      ).catch(() => {});
+    }
+  } else {
+    await withLocalOpsLock(async () => {
+      const ops = await readLocalOps(baseDir);
+      ops.reports.unshift({
+        id,
+        targetType: safeType,
+        targetTitle: safeTitle,
+        targetUrl: safeUrl,
+        reason: safeReason,
+        note: safeNote,
+        reporter: safeReporter,
+        status: 'open',
+        createdAt,
+      });
+      if (ops.reports.length > 500) ops.reports.length = 500;
+      await writeLocalOps(baseDir, ops);
+    });
+  }
+
+  return { id, status: 'open', createdAt };
+}
+
+export async function listAdminReports(baseDir, { status = 'open', limit = 60, offset = 0 } = {}) {
+  const safeStatus = ['all', 'open', 'resolved', 'dismissed'].includes(status) ? status : 'open';
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 60), 150);
+  const safeOffset = Math.max(0, Number(offset) || 0);
+
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    const params = [];
+    const whereSql = safeStatus === 'all' ? '' : (params.push(safeStatus), 'WHERE status = $1');
+    const [countRows, openRows, rows] = await Promise.all([
+      pgQuery(`SELECT COUNT(*)::int AS cnt FROM mm_reports ${whereSql}`, params),
+      pgQuery(`SELECT COUNT(*)::int AS cnt FROM mm_reports WHERE status = 'open'`),
+      pgQuery(
+        `SELECT id, target_type, target_title, target_url, reason, note, reporter, status, created_at
+         FROM mm_reports
+         ${whereSql}
+         ORDER BY created_at DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, safeLimit, safeOffset]
+      ),
+    ]);
+    return {
+      total: Number(countRows[0]?.cnt) || 0,
+      openCount: Number(openRows[0]?.cnt) || 0,
+      items: rows.map((r) => ({
+        id: r.id,
+        targetType: r.target_type,
+        targetTitle: r.target_title,
+        targetUrl: r.target_url,
+        reason: r.reason,
+        note: r.note,
+        reporter: r.reporter,
+        status: r.status,
+        createdAt: r.created_at,
+      })),
+    };
+  }
+
+  const ops = await readLocalOps(baseDir);
+  const all = ops.reports || [];
+  const openCount = all.filter((r) => r.status === 'open').length;
+  const filtered = safeStatus === 'all' ? all : all.filter((r) => r.status === safeStatus);
+  return {
+    total: filtered.length,
+    openCount,
+    items: filtered.slice(safeOffset, safeOffset + safeLimit),
+  };
+}
+
+export async function updateReportStatus(baseDir, reportId, status) {
+  const id = String(reportId || '').trim().slice(0, 80);
+  const safeStatus = ['open', 'resolved', 'dismissed'].includes(status) ? status : null;
+  if (!id || !safeStatus) return false;
+
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    const rows = await pgQuery('UPDATE mm_reports SET status = $2 WHERE id = $1 RETURNING id', [id, safeStatus]);
+    return rows.length > 0;
+  }
+  return withLocalOpsLock(async () => {
+    const ops = await readLocalOps(baseDir);
+    const hit = (ops.reports || []).find((r) => r.id === id);
+    if (!hit) return false;
+    hit.status = safeStatus;
+    await writeLocalOps(baseDir, ops);
+    return true;
+  });
+}
+
+export async function deleteReport(baseDir, reportId) {
+  const id = String(reportId || '').trim().slice(0, 80);
+  if (!id) return false;
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    const rows = await pgQuery('DELETE FROM mm_reports WHERE id = $1 RETURNING id', [id]);
+    return rows.length > 0;
+  }
+  return withLocalOpsLock(async () => {
+    const ops = await readLocalOps(baseDir);
+    const before = (ops.reports || []).length;
+    ops.reports = (ops.reports || []).filter((r) => r.id !== id);
+    if (ops.reports.length === before) return false;
+    await writeLocalOps(baseDir, ops);
+    return true;
+  });
+}
+
+export async function recordAdminAudit(baseDir, { adminUser, action, target = '', detail = '' }) {
+  const id = `a_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+  const cleanAdmin = String(adminUser || 'admin').slice(0, 64);
+  const cleanAction = String(action || '').slice(0, 48);
+  const cleanTarget = String(target || '').slice(0, 120);
+  const cleanDetail = String(detail || '').slice(0, 180);
+  const createdAt = new Date().toISOString();
+
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    await pgQuery(
+      `INSERT INTO mm_audit_log (id, admin_user, action, target, detail) VALUES ($1, $2, $3, $4, $5)`,
+      [id, cleanAdmin, cleanAction, cleanTarget, cleanDetail]
+    );
+    return;
+  }
+  await withLocalOpsLock(async () => {
+    const ops = await readLocalOps(baseDir);
+    ops.audit.unshift({ id, adminUser: cleanAdmin, action: cleanAction, target: cleanTarget, detail: cleanDetail, createdAt });
+    if (ops.audit.length > 200) ops.audit.length = 200;
+    await writeLocalOps(baseDir, ops);
+  });
+}
+
+export async function listAdminAuditLog(baseDir, limit = 25) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 25), 100);
+  if (HAS_PG) {
+    await ensurePgOpsSchema();
+    const rows = await pgQuery(
+      `SELECT id, admin_user, action, target, detail, created_at
+       FROM mm_audit_log
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [safeLimit]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      adminUser: r.admin_user,
+      action: r.action,
+      target: r.target,
+      detail: r.detail,
+      createdAt: r.created_at,
+    }));
+  }
+  const ops = await readLocalOps(baseDir);
+  return (ops.audit || []).slice(0, safeLimit);
 }
