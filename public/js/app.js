@@ -5060,6 +5060,49 @@ function syncHeroVisibility() {
   const isSeriesOpen = Boolean(ui.mdChaptersView && !ui.mdChaptersView.classList.contains('hidden'));
   document.body.classList.toggle('series-detail-open', isSeriesOpen);
   if (typeof syncFilterToggleBadge === 'function') syncFilterToggleBadge();
+
+// Overlay quick-mode switcher pills & mobile tools rail scroll cue
+document.querySelectorAll('#startOverlay [data-overlay-mode]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const mode = btn.dataset.overlayMode;
+    if (mode === 'interactive') ui.modeInteractiveBtn?.click();
+    else if (mode === 'scroll') ui.modeScrollBtn?.click();
+    else if (mode === 'classic') ui.modeClassicBtn?.click();
+    ui.startOverlay?.classList.add('hidden');
+  });
+});
+
+document.querySelector('#startOverlay [data-overlay-action="tools"]')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setReaderToolsPopoverOpen(true);
+});
+
+const readerToolsRail = $('readerToolsRail');
+const readerRailMoreBtn = $('readerRailMoreBtn');
+
+function syncReaderRailCue() {
+  if (!readerToolsRail || !readerRailMoreBtn) return;
+  const maxScroll = Math.max(0, readerToolsRail.scrollWidth - readerToolsRail.clientWidth);
+  if (maxScroll < 16) {
+    readerRailMoreBtn.classList.add('is-end');
+    return;
+  }
+  // In RTL horizontal containers, scrollLeft is negative (0 -> -maxScroll) in Chrome/Safari/Firefox
+  const scrolledDist = Math.abs(readerToolsRail.scrollLeft);
+  readerRailMoreBtn.classList.toggle('is-end', scrolledDist >= maxScroll - 24);
+}
+
+readerRailMoreBtn?.addEventListener('click', () => {
+  if (!readerToolsRail) return;
+  const step = Math.max(180, Math.round(readerToolsRail.clientWidth * 0.72));
+  readerToolsRail.scrollBy({ left: -step, behavior: 'smooth' });
+  setTimeout(syncReaderRailCue, 340);
+});
+
+readerToolsRail?.addEventListener('scroll', syncReaderRailCue, { passive: true });
+window.addEventListener('resize', syncReaderRailCue, { passive: true });
+setTimeout(syncReaderRailCue, 400);
   if (!ui.heroSpotlight) return;
   const onDefaultComplete =
     mdCatalog.source === 'complete' &&
@@ -6925,6 +6968,49 @@ document.addEventListener('keydown', (e) => {
 });
 
 syncFilterToggleBadge();
+
+// Overlay quick-mode switcher pills & mobile tools rail scroll cue
+document.querySelectorAll('#startOverlay [data-overlay-mode]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const mode = btn.dataset.overlayMode;
+    if (mode === 'interactive') ui.modeInteractiveBtn?.click();
+    else if (mode === 'scroll') ui.modeScrollBtn?.click();
+    else if (mode === 'classic') ui.modeClassicBtn?.click();
+    ui.startOverlay?.classList.add('hidden');
+  });
+});
+
+document.querySelector('#startOverlay [data-overlay-action="tools"]')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setReaderToolsPopoverOpen(true);
+});
+
+const readerToolsRail = $('readerToolsRail');
+const readerRailMoreBtn = $('readerRailMoreBtn');
+
+function syncReaderRailCue() {
+  if (!readerToolsRail || !readerRailMoreBtn) return;
+  const maxScroll = Math.max(0, readerToolsRail.scrollWidth - readerToolsRail.clientWidth);
+  if (maxScroll < 16) {
+    readerRailMoreBtn.classList.add('is-end');
+    return;
+  }
+  // In RTL horizontal containers, scrollLeft is negative (0 -> -maxScroll) in Chrome/Safari/Firefox
+  const scrolledDist = Math.abs(readerToolsRail.scrollLeft);
+  readerRailMoreBtn.classList.toggle('is-end', scrolledDist >= maxScroll - 24);
+}
+
+readerRailMoreBtn?.addEventListener('click', () => {
+  if (!readerToolsRail) return;
+  const step = Math.max(180, Math.round(readerToolsRail.clientWidth * 0.72));
+  readerToolsRail.scrollBy({ left: -step, behavior: 'smooth' });
+  setTimeout(syncReaderRailCue, 340);
+});
+
+readerToolsRail?.addEventListener('scroll', syncReaderRailCue, { passive: true });
+window.addEventListener('resize', syncReaderRailCue, { passive: true });
+setTimeout(syncReaderRailCue, 400);
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
