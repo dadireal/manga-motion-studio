@@ -4317,12 +4317,17 @@ function renderAvatarInto(el, user) {
 
 function updateAccountHeaderUi() {
   if (userState.user) {
+    const label = userState.user.displayName || userState.user.username;
     renderAvatarInto(ui.accountAvatar, userState.user);
     ui.accountAvatar.classList.remove('hidden');
-    ui.accountLabel.textContent = userState.user.displayName || userState.user.username;
+    ui.accountLabel.textContent = label;
+    ui.accountNavBtn?.classList.add('is-signed-in');
+    if (ui.accountNavBtn) ui.accountNavBtn.title = label;
   } else {
     ui.accountAvatar.classList.add('hidden');
     ui.accountLabel.textContent = 'تسجيل الدخول';
+    ui.accountNavBtn?.classList.remove('is-signed-in');
+    if (ui.accountNavBtn) ui.accountNavBtn.title = 'تسجيل الدخول';
   }
 }
 
