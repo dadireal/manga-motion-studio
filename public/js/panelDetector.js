@@ -1,9 +1,9 @@
 /**
- * Manga Panel Detector v2 (Event-First, Zero-Hallucination)
- * - Recursive XY-Cut with SFX-bridged gutter detection
- * - Color-banner scanlation credit page detector
- * - Arabic speech-bubble reading duration estimation
- * - Never hallucinates random whistles/booms when no Story Script is loaded
+ * Manga Panel Detector v3 (Scene-First, Whole-Character Framing, Zero-Hallucination)
+ * - Border-verified gutter detection (never slices through white clothes, bright skies, or speech bubbles)
+ * - Orphan-bubble & fragment re-merger (keeps dialogue + speaker face/body/clothes in ONE complete frame)
+ * - Whole-body webtoon/manhwa scene slicer (up to 2.15x full-body camera glide instead of chopping poses)
+ * - Three framing modes: 'scene' (Full Scene, default) | 'panel' (Detailed Panel) | 'page' (Full-Page Cinema)
  */
 
 export const AMBIENCE_META = {
@@ -389,7 +389,9 @@ export function detectPanelsForImage(img, options = {}) {
     pageIndex = 0,
     scriptPage = null,
     serverLikelyCredit = false,
+    sceneFraming = 'scene', // 'scene' (Whole-Scene default) | 'panel' (Detailed) | 'page' (Full-Page Cinema)
   } = options;
+  const framing = sceneFraming === 'panel' ? 'panel' : sceneFraming === 'page' ? 'page' : 'scene';
 
   const natW = img.naturalWidth || img.width || 800;
   const natH = img.naturalHeight || img.height || 1200;
@@ -497,11 +499,20 @@ export function detectPanelsForImage(img, options = {}) {
   const isDarkGutterPage = darkBorder > lightBorder * 1.45;
 
   const content = new Uint8Array(w * h);
+  let darkPagePixels = 0;
+  let brightPagePixels = 0;
   for (let i = 0; i < lum.length; i++) {
-    content[i] = isDarkGutterPage ? (lum[i] > 32 ? 1 : 0) : (lum[i] < 232 ? 1 : 0);
+    if (lum[i] < 45) darkPagePixels++;
+    else if (lum[i] > 180) brightPagePixels++;
+    content[i] = isDarkGutterPage ? (lum[i] > 20 ? 1 : 0) : (lum[i] < 236 ? 1 : 0);
   }
+  const darkPageRatio = darkPagePixels / Math.max(1, w * h);
+  const brightPageRatio = brightPagePixels / Math.max(1, w * h);
+  // Full-bleed dark illustration / portrait splash (e.g. white lineart on black background): NEVER slice through the face/art!
+  const isDarkFullBleedArt = isDarkGutterPage && (darkPageRatio > 0.56 || brightPageRatio < 0.24);
 
   const grad = new Uint8Array(w * h);
+  let strongArtEdges = 0;
   for (let y = 1; y < h - 1; y++) {
     const row = y * w;
     for (let x = 1; x < w - 1; x++) {
@@ -509,16 +520,18 @@ export function detectPanelsForImage(img, options = {}) {
       const gy = Math.abs(lum[row + w + x] - lum[row - w + x]);
       const mag = Math.min(255, (gx + gy) >> 1);
       grad[row + x] = mag;
+      if (mag > 42) strongArtEdges++;
       if (mag < 4 && lum[row + x] > 40 && lum[row + x] < 225) flatUiPixels++;
     }
   }
   const flatUiRatio = flatUiPixels / Math.max(1, w * h);
+  const strongArtEdgeRatio = strongArtEdges / Math.max(1, w * h);
 
-  // Detect scanlation team recruitment/credits banners (flat colored UI cards at start/end — NEVER flag tall manhwa strips!)
+  // Detect ONLY truly flat recruitment/credit cards — NEVER skip real colored manga covers or splash pages!
   const isCreditPage = Boolean(
     scriptPage?.isCreditPage ||
     serverLikelyCredit ||
-    (!isWebtoonStrip && pageIndex <= 3 && colorRatio > 0.14 && flatUiRatio > 0.42)
+    (!isWebtoonStrip && pageIndex <= 2 && colorRatio > 0.20 && flatUiRatio > 0.58 && strongArtEdgeRatio < 0.045)
   );
 
   const trimBox = (x0, y0, x1, y1) => {
@@ -558,10 +571,53 @@ export function detectPanelsForImage(img, options = {}) {
     return { x0: left, y0: top, x1: right, y1: bot };
   };
 
-  const minPanelW = Math.max(24, Math.round(w * 0.16));
-  const minPanelH = Math.max(22, Math.round(h * 0.10));
-  const minGapH = Math.max(2, Math.round(h * 0.008));
-  const minGapW = Math.max(2, Math.round(w * 0.009));
+  const isSceneMode = framing === 'scene';
+  const minPanelW = Math.max(26, Math.round(w * (isSceneMode ? 0.25 : 0.18)));
+  const minPanelH = Math.max(24, Math.round(h * (isSceneMode ? 0.16 : 0.11)));
+  const minGapH = Math.max(3, Math.round(h * (isSceneMode ? 0.011 : 0.009)));
+  const minGapW = Math.max(3, Math.round(w * (isSceneMode ? 0.012 : 0.010)));
+
+  // Verify a candidate gutter band is a TRUE panel gutter (either ultra-clean empty span OR flanked by a panel ink border)
+  const hasHorizontalBorderEvidence = (box, band) => {
+    const bw = Math.max(1, box.x1 - box.x0);
+    const yAbove = Math.max(box.y0, box.y0 + band.start - 3);
+    const yBelow = Math.min(box.y1 - 1, box.y0 + band.end + 2);
+    const checkRow = (y) => {
+      let maxRun = 0;
+      let cur = 0;
+      const row = y * w;
+      for (let x = box.x0; x < box.x1; x++) {
+        if (content[row + x]) {
+          cur++;
+          if (cur > maxRun) maxRun = cur;
+        } else {
+          cur = 0;
+        }
+      }
+      return maxRun / bw;
+    };
+    return Math.max(checkRow(yAbove), checkRow(yBelow)) >= 0.36;
+  };
+
+  const hasVerticalBorderEvidence = (box, band) => {
+    const bh = Math.max(1, box.y1 - box.y0);
+    const xLeft = Math.max(box.x0, box.x0 + band.start - 3);
+    const xRight = Math.min(box.x1 - 1, box.x0 + band.end + 2);
+    const checkCol = (x) => {
+      let maxRun = 0;
+      let cur = 0;
+      for (let y = box.y0; y < box.y1; y++) {
+        if (content[y * w + x]) {
+          cur++;
+          if (cur > maxRun) maxRun = cur;
+        } else {
+          cur = 0;
+        }
+      }
+      return maxRun / bh;
+    };
+    return Math.max(checkCol(xLeft), checkCol(xRight)) >= 0.36;
+  };
 
   const leaves = [];
 
@@ -571,7 +627,8 @@ export function detectPanelsForImage(img, options = {}) {
     const bh = box.y1 - box.y0;
     if (bw < minPanelW || bh < minPanelH) return;
 
-    if (depth >= 5 || (bw < w * 0.34 && bh < h * 0.24)) {
+    const maxDepth = isSceneMode ? 3 : 4;
+    if (depth >= maxDepth || (bw < w * (isSceneMode ? 0.46 : 0.34) && bh < h * (isSceneMode ? 0.34 : 0.24))) {
       leaves.push(box);
       return;
     }
@@ -592,21 +649,27 @@ export function detectPanelsForImage(img, options = {}) {
       colProj[x] = sum / bh;
     }
 
-    const edgeMarginY = Math.max(6, Math.round(bh * 0.07));
-    const edgeMarginX = Math.max(6, Math.round(bw * 0.08));
+    const edgeMarginY = Math.max(8, Math.round(bh * 0.09));
+    const edgeMarginX = Math.max(8, Math.round(bw * 0.10));
 
-    let hBands = findGutterBands(rowProj, minGapH, 0.032, edgeMarginY);
-    if (!hBands.length && bh > h * 0.32) {
-      hBands = findGutterBands(rowProj, minGapH + 1, 0.058, edgeMarginY);
+    // Strict clean gutters first — NEVER cut through bright clothing, sky, or speech bubbles!
+    const hStrictThresh = isDarkGutterPage ? 0.004 : (isSceneMode ? 0.012 : 0.020);
+    const vStrictThresh = isDarkGutterPage ? 0.004 : (isSceneMode ? 0.010 : 0.018);
+    let hBands = findGutterBands(rowProj, minGapH, hStrictThresh, edgeMarginY);
+    if (!hBands.length && !isDarkGutterPage && bh > h * 0.36) {
+      const softH = findGutterBands(rowProj, minGapH + 1, isSceneMode ? 0.024 : 0.040, edgeMarginY);
+      hBands = softH.filter((b) => hasHorizontalBorderEvidence(box, b));
     }
-    // Bridged-gutter fallback (handles Japanese SFX crossing horizontal gutters!)
-    if (!hBands.length && bh > h * 0.45 && depth <= 2) {
-      hBands = findBridgedHorizontalGutters(content, w, box, minGapH + 1, edgeMarginY);
+    // Bridged-gutter fallback ONLY on light-gutter manga when flanked by real panel border lines!
+    if (!hBands.length && !isDarkGutterPage && bh > h * 0.48 && depth <= 1) {
+      const bridged = findBridgedHorizontalGutters(content, w, box, minGapH + 2, edgeMarginY);
+      hBands = bridged.filter((b) => hasHorizontalBorderEvidence(box, b));
     }
 
-    let vBands = findGutterBands(colProj, minGapW, 0.032, edgeMarginX);
-    if (!vBands.length && bw > w * 0.42) {
-      vBands = findGutterBands(colProj, minGapW + 1, 0.055, edgeMarginX);
+    let vBands = findGutterBands(colProj, minGapW, vStrictThresh, edgeMarginX);
+    if (!vBands.length && !isDarkGutterPage && bw > w * 0.48) {
+      const softV = findGutterBands(colProj, minGapW + 1, isSceneMode ? 0.020 : 0.034, edgeMarginX);
+      vBands = softV.filter((b) => hasVerticalBorderEvidence(box, b));
     }
 
     const hSegs = buildBandsToSegments(hBands, box.y0, box.y1, minPanelH);
@@ -620,6 +683,14 @@ export function detectPanelsForImage(img, options = {}) {
     }
 
     if (vSegs.length >= 2) {
+      // In Whole-Scene mode, avoid splitting a row into cramped vertical slivers (keeps speaker + dialogue together!)
+      if (isSceneMode) {
+        const hasCrampedSlice = vSegs.some(([sx0, sx1]) => (sx1 - sx0) < w * 0.33 || bh / Math.max(1, sx1 - sx0) > 2.15);
+        if (hasCrampedSlice && bw <= w * 0.96 && bh <= h * 0.44) {
+          leaves.push(box);
+          return;
+        }
+      }
       const ordered = readingOrder === 'rtl' ? [...vSegs].reverse() : vSegs;
       for (const [sx0, sx1] of ordered) {
         splitRegion(sx0, box.y0, sx1, box.y1, depth + 1);
@@ -630,10 +701,130 @@ export function detectPanelsForImage(img, options = {}) {
     leaves.push(box);
   };
 
-  // Smart Webtoon / Colored Manhwa Long-Strip Slicer (exact real-aspect math — works even on 30,000px mega-strips!)
+  // Helper: evaluate if a box is a text-only / orphan speech bubble or skinny fragment with almost no character art
+  const measureBoxArt = (b) => {
+    const bw = Math.max(1, b.x1 - b.x0);
+    const bh = Math.max(1, b.y1 - b.y0);
+    let darkArt = 0;
+    let bright = 0;
+    let strongEdge = 0;
+    let total = 0;
+    for (let y = b.y0; y < b.y1; y++) {
+      const row = y * w;
+      for (let x = b.x0; x < b.x1; x++) {
+        const l = lum[row + x];
+        const g = grad[row + x];
+        if (l < 95) darkArt++;
+        if (l > 224) bright++;
+        if (g > 36) strongEdge++;
+        total++;
+      }
+    }
+    const n = Math.max(1, total);
+    const brightRatio = bright / n;
+    const darkRatio = darkArt / n;
+    const edgeRatio = strongEdge / n;
+    const relArea = (bw * bh) / Math.max(1, w * h);
+    const isTextOrBubbleOnly = brightRatio > 0.78 && darkRatio < 0.085 && edgeRatio < 0.14;
+    const isTinySliver = isWebtoonStrip
+      ? bh < Math.round((natW / Math.max(1, natH)) * h * 0.42)
+      : (relArea < (isSceneMode ? 0.085 : 0.045) || bw < w * (isSceneMode ? 0.28 : 0.19) || bh < h * (isSceneMode ? 0.17 : 0.11));
+    return { bw, bh, brightRatio, darkRatio, edgeRatio, relArea, isOrphan: isTextOrBubbleOnly || isTinySliver };
+  };
+
+  // Merge orphan speech bubbles & fragmented slivers back into their speaker's panel so character + dialogue stay WHOLE!
+  const mergeOrphanAndSmallFragments = (boxes) => {
+    if (boxes.length <= 1) return boxes;
+    const list = boxes.map((b) => ({ ...b }));
+    const unionBox = (a, b) => ({
+      x0: Math.min(a.x0, b.x0),
+      y0: Math.min(a.y0, b.y0),
+      x1: Math.max(a.x1, b.x1),
+      y1: Math.max(a.y1, b.y1),
+    });
+
+    let changed = true;
+    let guard = 0;
+    while (changed && list.length > 1 && guard++ < 16) {
+      changed = false;
+      for (let i = 0; i < list.length; i++) {
+        const m = measureBoxArt(list[i]);
+        if (!m.isOrphan) continue;
+        // Find best adjacent neighbor (prefer same-row horizontal neighbor on manga, vertical neighbor on webtoon)
+        let bestIdx = -1;
+        let bestScore = Infinity;
+        const a = list[i];
+        const acx = (a.x0 + a.x1) * 0.5;
+        const acy = (a.y0 + a.y1) * 0.5;
+
+        for (let j = 0; j < list.length; j++) {
+          if (i === j) continue;
+          const b = list[j];
+          const gapX = Math.max(0, Math.max(a.x0 - b.x1, b.x0 - a.x1));
+          const gapY = Math.max(0, Math.max(a.y0 - b.y1, b.y0 - a.y1));
+          const yOverlap = Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+          const xOverlap = Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0));
+          const merged = unionBox(a, b);
+          // Don't merge into an absurdly huge box unless necessary
+          if (!isWebtoonStrip && (merged.x1 - merged.x0) * (merged.y1 - merged.y0) > w * h * 0.72 && list.length > 2) {
+            continue;
+          }
+          if (isWebtoonStrip) {
+            // Only merge with immediate vertical neighbor (prev or next)
+            if (Math.abs(j - i) !== 1) continue;
+            const pxPerW = Math.max(16, (natW / Math.max(1, natH)) * h);
+            if (gapY > pxPerW * 0.45) continue;
+            const score = gapY;
+            if (score < bestScore) {
+              bestScore = score;
+              bestIdx = j;
+            }
+          } else {
+            const sameRowBonus = yOverlap > Math.min(a.y1 - a.y0, b.y1 - b.y0) * 0.35 ? 0.5 : 1.0;
+            const sameColBonus = xOverlap > Math.min(a.x1 - a.x0, b.x1 - b.x0) * 0.35 ? 0.75 : 1.0;
+            const bcx = (b.x0 + b.x1) * 0.5;
+            const bcy = (b.y0 + b.y1) * 0.5;
+            const dist = (gapX * 2 + gapY * 2 + Math.hypot(acx - bcx, acy - bcy) * 0.25) * sameRowBonus * sameColBonus;
+            if (dist < bestScore) {
+              bestScore = dist;
+              bestIdx = j;
+            }
+          }
+        }
+
+        if (bestIdx >= 0) {
+          const merged = unionBox(list[i], list[bestIdx]);
+          const keepIdx = Math.min(i, bestIdx);
+          const dropIdx = Math.max(i, bestIdx);
+          list[keepIdx] = merged;
+          list.splice(dropIdx, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return list;
+  };
+
+  // Smart Webtoon / Colored Manhwa Long-Strip Slicer (preserves FULL character body + dialogue together!)
   const sliceWebtoonStrip = () => {
-    // Exact number of rows in `h` corresponding to 1.0x real image width (immune to h=4096 clamping!)
     const pxPerRealWidth = Math.max(16, (natW / Math.max(1, natH)) * h);
+    if (framing === 'page') {
+      // Full-Page Cinema Sweep: large 2.4x full-scene glides with generous overlap
+      const maxSweepH = Math.max(24, Math.round(pxPerRealWidth * 2.4));
+      if (h <= maxSweepH) return [{ x0: 0, y0: 0, x1: w, y1: h }];
+      const count = Math.max(2, Math.ceil(h / (pxPerRealWidth * 2.1)));
+      const overlap = Math.round(pxPerRealWidth * 0.16);
+      const span = (h + overlap * (count - 1)) / count;
+      const sweeps = [];
+      for (let k = 0; k < count; k++) {
+        const by0 = Math.max(0, Math.round(k * (span - overlap)));
+        const by1 = Math.min(h, k === count - 1 ? h : Math.round(by0 + span));
+        sweeps.push({ x0: 0, y0: by0, x1: w, y1: by1 });
+      }
+      return sweeps;
+    }
+
     const sampleStepX = Math.max(1, Math.floor(w / 56));
     const marginX = Math.max(2, Math.floor(w * 0.04));
     const isSolidRow = new Uint8Array(h);
@@ -660,11 +851,11 @@ export function detectPanelsForImage(img, options = {}) {
         dev += Math.abs(data[idx] - mR) + Math.abs(data[idx + 1] - mG) + Math.abs(data[idx + 2] - mB);
       }
       const meanDev = dev / Math.max(1, cnt * 3);
-      isSolidRow[y] = meanDev < 8.5 ? 1 : 0;
+      isSolidRow[y] = meanDev < 7.0 ? 1 : 0;
     }
 
-    // Find solid horizontal gutter bands between manhwa panels
-    const minGutterRows = Math.max(2, Math.round(pxPerRealWidth * 0.032));
+    // Require a TRUE inter-panel gap (7.5% width in scene mode) so floating speech bubbles NEVER detach from characters!
+    const minGutterRows = Math.max(3, Math.round(pxPerRealWidth * (isSceneMode ? 0.075 : 0.042)));
     const bands = [];
     let inBand = false;
     let bStart = 0;
@@ -685,8 +876,7 @@ export function detectPanelsForImage(img, options = {}) {
       bands.push([bStart, h]);
     }
 
-    // Convert gutters to content segments
-    const minSegH = Math.max(8, Math.round(pxPerRealWidth * 0.24));
+    const minSegH = Math.max(10, Math.round(pxPerRealWidth * (isSceneMode ? 0.38 : 0.24)));
     const rawSegs = [];
     let cur = 0;
     for (const [g0, g1] of bands) {
@@ -696,22 +886,25 @@ export function detectPanelsForImage(img, options = {}) {
     if (h - cur >= minSegH) rawSegs.push([cur, h]);
     if (!rawSegs.length) rawSegs.push([0, h]);
 
-    // Guarantee NO segment exceeds 1.32x real width (subdivide continuous vertical scenes into clean readable beats!)
-    const maxBeatH = Math.max(minSegH + 4, Math.round(pxPerRealWidth * 1.32));
-    const idealBeatH = Math.max(minSegH + 2, Math.round(pxPerRealWidth * 1.04));
-    const overlap = Math.round(pxPerRealWidth * 0.11);
+    // First convert to boxes & merge orphan floating speech bubbles into their character's panel!
+    const mergedRaw = mergeOrphanAndSmallFragments(rawSegs.map(([sy0, sy1]) => ({ x0: 0, y0: sy0, x1: w, y1: sy1 })));
+
+    // Keep full-body tall poses WHOLE up to 2.15x width (Cinema Camera glides smoothly top->bottom showing head, dialogue & outfit!)
+    const maxBeatH = Math.max(minSegH + 6, Math.round(pxPerRealWidth * (isSceneMode ? 2.15 : 1.45)));
+    const idealBeatH = Math.max(minSegH + 4, Math.round(pxPerRealWidth * (isSceneMode ? 1.65 : 1.15)));
+    const overlap = Math.round(pxPerRealWidth * 0.16);
     const out = [];
-    for (const [sy0, sy1] of rawSegs) {
-      const segH = sy1 - sy0;
+    for (const seg of mergedRaw) {
+      const segH = seg.y1 - seg.y0;
       if (segH <= maxBeatH) {
-        out.push({ x0: 0, y0: sy0, x1: w, y1: sy1 });
+        out.push(seg);
       } else {
         const count = Math.max(2, Math.ceil(segH / idealBeatH));
         const span = (segH + overlap * (count - 1)) / count;
         for (let k = 0; k < count; k++) {
-          const by0 = Math.max(sy0, Math.round(sy0 + k * (span - overlap)));
-          const by1 = Math.min(sy1, k === count - 1 ? sy1 : Math.round(by0 + span));
-          if (by1 - by0 >= Math.max(6, Math.round(minSegH * 0.6))) {
+          const by0 = Math.max(seg.y0, Math.round(seg.y0 + k * (span - overlap)));
+          const by1 = Math.min(seg.y1, k === count - 1 ? seg.y1 : Math.round(by0 + span));
+          if (by1 - by0 >= Math.max(8, Math.round(minSegH * 0.65))) {
             out.push({ x0: 0, y0: by0, x1: w, y1: by1 });
           }
         }
@@ -720,7 +913,7 @@ export function detectPanelsForImage(img, options = {}) {
     return out;
   };
 
-  if (isCreditPage) {
+  if (isCreditPage || isDarkFullBleedArt || (framing === 'page' && !isWebtoonStrip)) {
     leaves.push({ x0: 0, y0: 0, x1: w, y1: h });
   } else if (isWebtoonStrip) {
     leaves.push(...sliceWebtoonStrip());
@@ -731,10 +924,11 @@ export function detectPanelsForImage(img, options = {}) {
   const minWebtoonBoxH = Math.max(6, Math.round((natW / Math.max(1, natH)) * h * 0.18));
   let finalBoxes = isWebtoonStrip
     ? leaves.filter((b) => (b.y1 - b.y0) >= minWebtoonBoxH)
-    : leaves.filter((b) => ((b.x1 - b.x0) * (b.y1 - b.y0)) / (w * h) >= 0.025);
+    : mergeOrphanAndSmallFragments(leaves.filter((b) => ((b.x1 - b.x0) * (b.y1 - b.y0)) / (w * h) >= 0.025));
+
   if (finalBoxes.length === 0) {
     finalBoxes = [{ x0: 0, y0: 0, x1: w, y1: h }];
-  } else if (finalBoxes.length === 1 && natW > natH * 1.15 && !isCreditPage) {
+  } else if (finalBoxes.length === 1 && natW > natH * 1.15 && !isCreditPage && framing !== 'page') {
     const b = finalBoxes[0];
     const midX = (b.x0 + b.x1) >> 1;
     finalBoxes =
@@ -751,7 +945,7 @@ export function detectPanelsForImage(img, options = {}) {
           ];
   }
 
-  const maxPanelsPerImage = isWebtoonStrip ? 120 : 9;
+  const maxPanelsPerImage = isWebtoonStrip ? 120 : (isSceneMode ? 6 : 8);
   if (finalBoxes.length > maxPanelsPerImage) {
     if (isWebtoonStrip) {
       finalBoxes = finalBoxes.slice(0, maxPanelsPerImage);
@@ -759,16 +953,16 @@ export function detectPanelsForImage(img, options = {}) {
       finalBoxes = finalBoxes
         .map((b, idx) => ({ b, idx, area: (b.x1 - b.x0) * (b.y1 - b.y0) }))
         .sort((a, b) => b.area - a.area)
-        .slice(0, 8)
+        .slice(0, maxPanelsPerImage)
         .sort((a, b) => a.idx - b.idx)
         .map((item) => item.b);
     }
   }
 
-  // Zero-hallucination clean neutral defaults (unless merged with AI scriptPage)
+  // Zero-hallucination clean neutral defaults — generous padding so overhanging hair/weapons/bubbles NEVER clip!
   const panels = finalBoxes.map((b, panelIdx) => {
-    const padX = Math.round(w * 0.008);
-    const padY = Math.round(h * 0.006);
+    const padX = Math.round(w * (isWebtoonStrip ? 0 : isSceneMode ? 0.020 : 0.012));
+    const padY = Math.round(h * (isWebtoonStrip ? 0 : isSceneMode ? 0.016 : 0.010));
     const x0 = Math.max(0, b.x0 - padX);
     const y0 = Math.max(0, b.y0 - padY);
     const x1 = Math.min(w, b.x1 + padX);

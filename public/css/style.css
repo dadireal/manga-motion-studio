@@ -4352,3 +4352,20 @@ body.reader-active.reader-immersive .reader-main {
     grid-template-columns: 1fr;
   }
 }
+
+/* Compact Reader Status Strip so Cinema Stage gets maximum vertical theater space */
+body.reader-active .status-strip {
+  padding: 7px 14px;
+  gap: 8px;
+}
+
+body.reader-active .status-right {
+  gap: 6px;
+}
+
+body.reader-active .status-right .btn,
+body.reader-active .status-right .mini-select {
+  min-height: 32px;
+  padding: 4px 9px;
+  font-size: 12px;
+}

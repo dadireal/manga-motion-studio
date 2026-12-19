@@ -256,81 +256,96 @@ export class MangaCinemaRenderer {
     const cx = (r.x + r.w * 0.5) * iw;
     const cy = (r.y + r.h * 0.5) * ih;
 
-    // Fit comfortably while maximizing readability on tall portrait mobile screens!
+    // Fit FULL panel artwork + character + dialogue cleanly inside viewport without clipping edges!
     const isPortrait = ch > cw;
-    const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.94 : 0.86) : (isPortrait ? 0.95 : 0.89);
+    const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.93 : 0.87) : (isPortrait ? 0.94 : 0.90);
     const fitW = (cw * padFactor) / pw;
     const fitH = (ch * padFactor) / ph;
     let baseScale = Math.min(fitW, fitH);
     let tallScrollSpan = 0;
+    let widePanSpan = 0;
 
-    // Width-Priority Guard: NEVER let a tall manhwa/webtoon strip shrink into a microscopic vertical thread!
-    const minReadableScale = fitW * (isPortrait ? 0.92 : 0.78);
-    if (baseScale < minReadableScale && ph > pw * 1.35) {
+    // Tall full-body character / webtoon panel: keep full width crisp & glide smoothly top -> bottom!
+    const minReadableScale = fitW * (isPortrait ? 0.92 : 0.80);
+    if (baseScale < minReadableScale && ph > pw * 1.32) {
       baseScale = minReadableScale;
-      const visibleImgH = ch / baseScale;
-      tallScrollSpan = Math.max(0, ph - visibleImgH * 0.88);
+      const visibleImgH = (ch * 0.96) / baseScale;
+      tallScrollSpan = Math.max(0, ph - visibleImgH);
+    } else if (isPortrait && pw > ph * 1.65) {
+      // Wide panoramic scene on portrait phone: boost legibility & sweep RTL right -> left!
+      const boostScale = Math.min(fitH * 0.88, fitW * 1.55);
+      if (boostScale > baseScale * 1.12) {
+        baseScale = boostScale;
+        const visibleImgW = (cw * 0.96) / baseScale;
+        widePanSpan = Math.max(0, pw - visibleImgW);
+      }
     }
 
     const p = easeInOutSine(clamp(progress, 0, 1));
+    // Gentle dwell at start & end of glides so dialogue at the top is read comfortably before panning down
+    const glideP = easeInOutCubic(clamp((progress - 0.12) / 0.76, 0, 1));
     let zoomMult = 1.0;
     let panX = 0;
     let panY = 0;
 
     const entrance = panel.entrance || 'popOut';
 
-    if (tallScrollSpan > 0) {
-      // Smooth full-width vertical glide from top to bottom of the tall scene
+    if (tallScrollSpan > 8) {
+      // Smooth full-body vertical glide: starts on face + speech bubble at top, glides down to full outfit & stance
       zoomMult = 1.0;
-      panY = lerp(-tallScrollSpan * 0.5, tallScrollSpan * 0.5, p);
+      panY = lerp(-tallScrollSpan * 0.5, tallScrollSpan * 0.5, glideP);
+    } else if (widePanSpan > 8) {
+      // Wide panorama sweep (RTL right -> left) showing 100% of the wide scene
+      zoomMult = 1.0;
+      panX = lerp(widePanSpan * 0.5, -widePanSpan * 0.5, glideP);
     } else {
-      // Noticeably richer, genuinely cinematic camera travel (still 100% readable!)
+      // Refined anime-cinema motion: keeps 100% of the character, clothes & dialogue inside the safe frame!
       switch (panel.cameraMove) {
         case 'steady':
-          zoomMult = lerp(0.985, 1.03, p);
+          zoomMult = lerp(0.975, 1.005, p);
           break;
         case 'zoomIn':
-          zoomMult = lerp(0.96, 1.11, p);
+          zoomMult = lerp(0.955, 1.025, p);
           break;
         case 'zoomOut':
-          zoomMult = lerp(1.13, 0.98, p);
+          zoomMult = lerp(1.035, 0.97, p);
           break;
         case 'panLeft':
-          zoomMult = 1.11;
-          panX = lerp(pw * 0.068, -pw * 0.068, p);
+          zoomMult = 1.02;
+          panX = lerp(pw * 0.028, -pw * 0.028, p);
           break;
         case 'panRight':
-          zoomMult = 1.11;
-          panX = lerp(-pw * 0.068, pw * 0.068, p);
+          zoomMult = 1.02;
+          panX = lerp(-pw * 0.028, pw * 0.028, p);
           break;
         case 'tiltDown':
-          zoomMult = 1.11;
-          panY = lerp(-ph * 0.068, ph * 0.068, p);
+          zoomMult = 1.02;
+          panY = lerp(-ph * 0.028, ph * 0.028, p);
           break;
         case 'tiltUp':
-          zoomMult = 1.11;
-          panY = lerp(ph * 0.068, -ph * 0.068, p);
+          zoomMult = 1.02;
+          panY = lerp(ph * 0.028, -ph * 0.028, p);
           break;
         case 'dramaticReveal':
-          zoomMult = lerp(1.2, 0.98, easeOutCubic(clamp(progress, 0, 1)));
+          zoomMult = lerp(1.06, 0.975, easeOutCubic(clamp(progress, 0, 1)));
           break;
         default:
-          zoomMult = lerp(0.97, 1.06, p);
+          zoomMult = lerp(0.965, 1.015, p);
       }
     }
 
-    // Sakuga Entrance Physics Overlay (skipped in continuous scroll-scrub so scrubbing has zero discontinuity)
+    // Refined Sakuga Entrance Physics (subtle impact punch without clipping the scene!)
     if (!isScrollMode) {
-      if (entrance === 'slam' && elapsedSec < 0.7) {
-        const sp = springOvershoot(elapsedSec, 16, 0.44);
-        zoomMult *= lerp(1.26, 1.0, sp);
-      } else if (entrance === 'snapFocus' && elapsedSec < 0.55) {
-        const sp = springOvershoot(elapsedSec, 18, 0.52);
-        zoomMult *= lerp(0.84, 1.04, sp);
-      } else if (entrance === 'doorReveal' && elapsedSec < 1.8) {
-        const rev = easeOutCubic(clamp(elapsedSec / 1.6, 0, 1));
-        zoomMult = lerp(1.22, 1.0, rev);
-        panY = lerp(-ph * 0.04, 0, rev);
+      if (entrance === 'slam' && elapsedSec < 0.6) {
+        const sp = springOvershoot(elapsedSec, 16, 0.52);
+        zoomMult *= lerp(1.09, 1.0, sp);
+      } else if (entrance === 'snapFocus' && elapsedSec < 0.5) {
+        const sp = springOvershoot(elapsedSec, 18, 0.56);
+        zoomMult *= lerp(0.91, 1.01, sp);
+      } else if (entrance === 'doorReveal' && elapsedSec < 1.6) {
+        const rev = easeOutCubic(clamp(elapsedSec / 1.5, 0, 1));
+        zoomMult = lerp(1.07, 0.99, rev);
+        panY = lerp(-ph * 0.025, 0, rev);
       }
     }
 
@@ -799,14 +814,14 @@ export class MangaCinemaRenderer {
     const ph = Math.max(12, r.h * ih);
 
     const isFullPage = r.w > 0.9 && r.h > 0.9;
-    const popScale = isFullPage ? 1.0 : lerp(1.0, 1.065, elevation);
+    const popScale = isFullPage ? 1.0 : lerp(1.0, 1.028, elevation);
     const fgScale = cam.scale * popScale * lerp(1.0, breathScale, elevation);
 
     // Smoothly interpolate parallax offset & tilt with elevation so settling panels align with Plane A!
     const parLerpX = lerp(opts.pageParX, panelParX, elevation);
     const parLerpY = lerp(opts.pageParY, panelParY, elevation);
     const tilt = microTilt * elevation;
-    const dimFloor = spoilerShield ? 0.45 : 0.30;
+    const dimFloor = spoilerShield ? 0.5 : 0.42;
     const brightnessMult = lerp(dimFloor, 1.02, clamp(elevation * 1.15, 0, 1));
 
     ctx.save();
@@ -959,7 +974,7 @@ export class MangaCinemaRenderer {
         }
       }
     } else {
-      ctx.filter = 'brightness(0.28) contrast(1.05)';
+      ctx.filter = 'brightness(0.42) contrast(1.04)';
       ctx.drawImage(img, 0, 0, iw, ih);
       ctx.filter = 'none';
     }
@@ -1045,15 +1060,15 @@ export class MangaCinemaRenderer {
 
     const sp = anim.isScrollMode ? 1.0 : springOvershoot(elapsedSec, 13, 0.58);
     const p = easeInOutSine(clamp(progress, 0, 1));
-    let zoom = lerp(0.96, 1.07, p);
+    let zoom = lerp(0.96, 1.02, p);
     if (panel.cameraMove === 'zoomOut' || panel.cameraMove === 'dramaticReveal') {
-      zoom = lerp(1.12, 0.98, p);
+      zoom = lerp(1.04, 0.975, p);
     }
     const entryScale = anim.isScrollMode
       ? 1.0
       : anim.entrance === 'slam'
-        ? lerp(1.24, 1.0, sp)
-        : lerp(0.88, 1.0, sp);
+        ? lerp(1.09, 1.0, sp)
+        : lerp(0.92, 1.0, sp);
 
     const totalScale = zoom * entryScale * (anim.scaleMult ?? 1);
     const tilt = Math.sin(timeSec * 0.7) * 0.005 + this.pointer.x * 0.008;

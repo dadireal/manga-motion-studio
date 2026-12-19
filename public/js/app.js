@@ -183,6 +183,7 @@ const ui = {
   modeAutoBtn: $('modeAutoBtn'),
   modeClassicBtn: $('modeClassicBtn'),
   viewModeSelect: $('viewModeSelect'),
+  sceneFramingSelect: $('sceneFramingSelect'),
   audioMoodSelect: $('audioMoodSelect'),
   openPageThumbsBtn: $('openPageThumbsBtn'),
   switchSourceBtn: $('switchSourceBtn'),
@@ -1077,6 +1078,7 @@ function setReadingMode(mode) {
   document.querySelector('.transport-bar')?.classList.toggle('hidden', isClassic);
   document.querySelector('.filmstrip-card')?.classList.toggle('hidden', isClassic);
   ui.viewModeSelect.style.display = isClassic ? 'none' : '';
+  if (ui.sceneFramingSelect) ui.sceneFramingSelect.style.display = isClassic ? 'none' : '';
   ui.bubbleZoomBtn.style.display = isClassic ? 'none' : '';
   ui.fullscreenBtn.style.display = isClassic ? 'none' : '';
 
@@ -1378,6 +1380,7 @@ async function analyzePagesProgressively(token, continueSession = false) {
         pageIndex: i,
         scriptPage,
         serverLikelyCredit: page.serverLikelyCredit,
+        sceneFraming: ui.sceneFramingSelect?.value || 'scene',
       });
 
       page.panels = detected.panels;
@@ -1723,6 +1726,7 @@ async function aiDirectOnePage(page, previousSummary, currentEnv, useServerKey =
       readingOrder: ui.readingOrderSelect.value,
       pageIndex: page.index,
       serverLikelyCredit: page.serverLikelyCredit,
+      sceneFraming: ui.sceneFramingSelect?.value || 'scene',
     });
     page.panels = det.panels;
     page.isCreditPage = det.isCreditPage;
@@ -2605,18 +2609,26 @@ ui.speedSelect.addEventListener('change', (e) => {
   if (ui.fsSpeedBtn) ui.fsSpeedBtn.textContent = `${state.speed}x`;
 });
 ui.viewModeSelect.addEventListener('change', (e) => renderer.setViewMode(e.target.value));
-ui.aspectSelect.addEventListener('change', (e) => {
-  state.userPickedAspect = true;
-  renderer.setAspect(e.target.value);
-});
-window.addEventListener('resize', syncResponsiveCanvasAspect);
-window.addEventListener('orientationchange', syncResponsiveCanvasAspect);
-ui.readingOrderSelect.addEventListener('change', () => {
+{
+  const savedFraming = localStorage.getItem('mm_scene_framing');
+  if (ui.sceneFramingSelect && (savedFraming === 'scene' || savedFraming === 'page' || savedFraming === 'panel')) {
+    ui.sceneFramingSelect.value = savedFraming;
+  }
+}
+function reanalyzeLoadedPages() {
   const readingOrder = ui.readingOrderSelect.value;
+  const sceneFraming = ui.sceneFramingSelect?.value || 'scene';
+  const curPageIdx = state.timeline?.[state.currentIndex]?.pageIndex ?? 0;
   for (const page of state.pages) {
     if (page.img) {
-      const det = detectPanelsForImage(page.img, { readingOrder, pageIndex: page.index, serverLikelyCredit: page.serverLikelyCredit });
+      const det = detectPanelsForImage(page.img, {
+        readingOrder,
+        pageIndex: page.index,
+        serverLikelyCredit: page.serverLikelyCredit,
+        sceneFraming,
+      });
       page.panels = det.panels;
+      page.isCreditPage = det.isCreditPage;
     }
   }
   if (!state.storyScript) {
@@ -2626,8 +2638,26 @@ ui.readingOrderSelect.addEventListener('change', () => {
     });
   }
   rebuildTimeline();
-  goToTimelineIndex(0, { triggerAudio: false, capturePrev: false });
+  const nextTIdx = (state.timeline || []).findIndex((t) => t.pageIndex === curPageIdx);
+  goToTimelineIndex(nextTIdx >= 0 ? nextTIdx : 0, { triggerAudio: false, capturePrev: false });
+}
+ui.sceneFramingSelect?.addEventListener('change', () => {
+  localStorage.setItem('mm_scene_framing', ui.sceneFramingSelect.value);
+  reanalyzeLoadedPages();
+  const labels = {
+    scene: 'مشهد كامل (يحافظ على الشخصية والحوار معاً)',
+    page: 'صفحة كاملة سينمائية (بدون أي قص)',
+    panel: 'تقسيم بانل مفصل',
+  };
+  showToast(`تم التبديل إلى: ${labels[ui.sceneFramingSelect.value] || ui.sceneFramingSelect.value}`);
 });
+ui.aspectSelect.addEventListener('change', (e) => {
+  state.userPickedAspect = true;
+  renderer.setAspect(e.target.value);
+});
+window.addEventListener('resize', syncResponsiveCanvasAspect);
+window.addEventListener('orientationchange', syncResponsiveCanvasAspect);
+ui.readingOrderSelect.addEventListener('change', reanalyzeLoadedPages);
 
 // ===================== ENHANCED CINEMA FULLSCREEN (NATIVE + IOS FALLBACK + AUTO-HIDE HUD) =====================
 
