@@ -15,6 +15,10 @@ const ui = {
   shareChapterBtn: $('shareChapterBtn'),
   localFilesInput: $('localFilesInput'),
   openDrawerBtn: $('openDrawerBtn'),
+  themeToggleBtn: $('themeToggleBtn'),
+  themeToggleIcon: $('themeToggleIcon'),
+  themeToggleLabel: $('themeToggleLabel'),
+  themeMenu: $('themeMenu'),
   accountNavBtn: $('accountNavBtn'),
   accountAvatar: $('accountAvatar'),
   accountLabel: $('accountLabel'),
@@ -28,7 +32,23 @@ const ui = {
   readerView: $('readerView'),
   readerBackHomeBtn: $('readerBackHomeBtn'),
   homeContinueBtn: $('homeContinueBtn'),
+  openPickerBtn: $('openPickerBtn'),
+  homeLatestBtn: $('homeLatestBtn'),
   homeDemoBtn: $('homeDemoBtn'),
+  heroSpotlight: $('heroSpotlight'),
+  heroBackdrop: $('heroBackdrop'),
+  heroPoster: $('heroPoster'),
+  heroBadges: $('heroBadges'),
+  heroTitle: $('heroTitle'),
+  heroSubtitle: $('heroSubtitle'),
+  heroDesc: $('heroDesc'),
+  heroGenres: $('heroGenres'),
+  heroReadBtn: $('heroReadBtn'),
+  heroDetailsBtn: $('heroDetailsBtn'),
+  heroPrevBtn: $('heroPrevBtn'),
+  heroNextBtn: $('heroNextBtn'),
+  heroDots: $('heroDots'),
+  heroCounter: $('heroCounter'),
   mdSourceTabs: $('mdSourceTabs'),
   mdSearchForm: $('mdSearchForm'),
   mdSearchInput: $('mdSearchInput'),
@@ -36,6 +56,7 @@ const ui = {
   mdSortSelect: $('mdSortSelect'),
   mdSearchBtn: $('mdSearchBtn'),
   mdFormatChips: $('mdFormatChips'),
+  mdStatusChips: $('mdStatusChips'),
   mdGenreChips: $('mdGenreChips'),
   mdStatusBar: $('mdStatusBar'),
   mdGridWrap: $('mdGridWrap'),
@@ -80,6 +101,17 @@ const ui = {
   libContinueStrip: $('libContinueStrip'),
   libShelfTabs: $('libShelfTabs'),
   libGrid: $('libGrid'),
+
+  // Smart "اختر لي" Picker Modal
+  pickerModal: $('pickerModal'),
+  closePickerModalBtn: $('closePickerModalBtn'),
+  pickerMoodGroup: $('pickerMoodGroup'),
+  pickerLengthGroup: $('pickerLengthGroup'),
+  pickerFormatGroup: $('pickerFormatGroup'),
+  pickerResultsMeta: $('pickerResultsMeta'),
+  pickerResults: $('pickerResults'),
+  pickerRerollBtn: $('pickerRerollBtn'),
+  pickerDoneBtn: $('pickerDoneBtn'),
 
   // Auth Sign-In / Sign-Up Modal
   authModal: $('authModal'),
@@ -2754,6 +2786,8 @@ const mdCatalog = {
   loading: false,
   tag: '',
   format: '',
+  status: '',
+  featured: [],
   requestToken: 0,
   lastGridStatus: '',
   currentChapters: [],
@@ -2792,13 +2826,29 @@ function syncCatalogControlsVisibility() {
   const src = mdCatalog.source;
   const isMd = src === 'mangadex';
   const hasGenres = src !== 'xsano' && src !== 'azora';
-  const hasFormat = src === 'complete' || src === 'all';
+  const hasFormat = src === 'complete' || src === 'all' || src === 'mangatime';
+  const hasStatus = src === 'complete' || src === 'all' || src === 'mangatime' || src === 'mangadex';
   const hasSort = src === 'complete' || src === 'mangadex' || src === '3asq' || src === 'onma' || src === 'mangatime' || src === 'all';
+
+  if (!hasFormat && mdCatalog.format) {
+    mdCatalog.format = '';
+    ui.mdFormatChips?.querySelectorAll('.md-format-chip').forEach((c) => {
+      c.classList.toggle('active', (c.dataset.format || '') === '');
+    });
+  }
+  if (!hasStatus && mdCatalog.status) {
+    mdCatalog.status = '';
+    ui.mdStatusChips?.querySelectorAll('.md-status-chip').forEach((c) => {
+      c.classList.toggle('active', (c.dataset.status || '') === '');
+    });
+  }
 
   ui.mdLangSelect.style.display = isMd ? '' : 'none';
   ui.mdSortSelect.style.display = hasSort ? '' : 'none';
   ui.mdGenreChips.classList.toggle('hidden', !hasGenres);
   ui.mdFormatChips?.classList.toggle('hidden', !hasFormat);
+  ui.mdStatusChips?.classList.toggle('hidden', !hasStatus);
+  syncHeroVisibility();
 
   const placeholders = {
     complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
@@ -3004,6 +3054,7 @@ async function openCatalogChapters(item, overrideLang = null) {
 
   ui.mdGridWrap.classList.add('hidden');
   ui.mdChaptersView.classList.remove('hidden');
+  syncHeroVisibility();
   ui.mdSelectedTitle.textContent = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
   const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status], ...(item.tags || [])].filter(Boolean);
   ui.mdSelectedMeta.textContent = metaParts.join(' • ');
@@ -3272,6 +3323,7 @@ async function loadCatalogPage({ reset = true } = {}) {
 
   ui.mdChaptersView.classList.add('hidden');
   ui.mdGridWrap.classList.remove('hidden');
+  syncHeroVisibility();
 
   if (reset) {
     mdCatalog.page = 1;
@@ -3283,10 +3335,13 @@ async function loadCatalogPage({ reset = true } = {}) {
 
     // Instant <15ms homepage boot from localStorage snapshot before network even replies!
     let paintedFromSnapshot = false;
-    if (src === 'complete' && !q && !mdCatalog.tag && !mdCatalog.format && sort === 'popular' && !mdCatalog.loadedOnce) {
+    if (src === 'complete' && !q && !mdCatalog.tag && !mdCatalog.format && !mdCatalog.status && sort === 'popular' && !mdCatalog.loadedOnce) {
       try {
-        const snap = JSON.parse(localStorage.getItem('mm_home_snap_v1') || 'null');
+        const snap = JSON.parse(localStorage.getItem('mm_home_snap_v2') || 'null');
         if (Array.isArray(snap?.items) && snap.items.length > 0 && Date.now() - (snap.ts || 0) < 24 * 3600 * 1000) {
+          if (Array.isArray(snap.featured) && snap.featured.length > 0) {
+            setHeroItems(snap.featured);
+          }
           ui.mdGrid.innerHTML = '';
           const frag = document.createDocumentFragment();
           for (const it of snap.items) frag.appendChild(createCatalogCard(it));
@@ -3320,6 +3375,7 @@ async function loadCatalogPage({ reset = true } = {}) {
       sort,
       tag: mdCatalog.tag,
       format: mdCatalog.format,
+      status: mdCatalog.status,
       page: String(mdCatalog.page),
       offset: String(mdCatalog.offset),
       limit: String(mdCatalog.limit),
@@ -3402,15 +3458,28 @@ async function loadCatalogPage({ reset = true } = {}) {
       return;
     }
 
+    if (reset && Array.isArray(data.featured) && data.featured.length > 0) {
+      setHeroItems(data.featured);
+    }
+    syncHeroVisibility();
+
     const frag = document.createDocumentFragment();
     for (const item of items) frag.appendChild(createCatalogCard(item));
     ui.mdGrid.appendChild(frag);
     mdCatalog.loadedOnce = true;
 
     // Persist instant-boot homepage snapshot for <15ms next load
-    if (reset && src === 'complete' && !q && !mdCatalog.tag && !mdCatalog.format && sort === 'popular' && items.length > 0) {
+    if (reset && src === 'complete' && !q && !mdCatalog.tag && !mdCatalog.format && !mdCatalog.status && sort === 'popular' && items.length > 0) {
       try {
-        localStorage.setItem('mm_home_snap_v1', JSON.stringify({ ts: Date.now(), total: mdCatalog.total, items: items.slice(0, 36) }));
+        localStorage.setItem(
+          'mm_home_snap_v2',
+          JSON.stringify({
+            ts: Date.now(),
+            total: mdCatalog.total,
+            featured: mdCatalog.featured.slice(0, 8),
+            items: items.slice(0, 36),
+          })
+        );
       } catch {}
     }
   } catch (err) {
@@ -3461,6 +3530,7 @@ ui.brandHomeBtn.addEventListener('click', () => {
   setActiveView('home');
   ui.mdChaptersView.classList.add('hidden');
   ui.mdGridWrap.classList.remove('hidden');
+  syncHeroVisibility();
   if (mdCatalog.lastGridStatus) ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
 });
 
@@ -3468,6 +3538,7 @@ ui.homeNavBtn.addEventListener('click', () => {
   setActiveView('home');
   ui.mdChaptersView.classList.add('hidden');
   ui.mdGridWrap.classList.remove('hidden');
+  syncHeroVisibility();
   if (mdCatalog.lastGridStatus) ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
 });
 
@@ -3475,6 +3546,21 @@ ui.readerBackHomeBtn.addEventListener('click', () => setActiveView('home'));
 ui.resumeReaderBtn.addEventListener('click', resumeLastOrActiveChapter);
 ui.homeContinueBtn.addEventListener('click', resumeLastOrActiveChapter);
 ui.homeDemoBtn.addEventListener('click', () => loadChapterFromUrl(DEMO_CHAPTER_URL));
+
+ui.homeLatestBtn?.addEventListener('click', () => {
+  if (state.activeView !== 'home') setActiveView('home');
+  ui.mdSearchInput.value = '';
+  mdCatalog.source = 'mangatime';
+  mdCatalog.tag = '';
+  mdCatalog.format = '';
+  mdCatalog.status = '';
+  ui.mdSortSelect.value = 'latest';
+  ui.mdGenreChips?.querySelectorAll('.md-genre-chip').forEach((c) => c.classList.toggle('active', (c.dataset.tag || '') === ''));
+  ui.mdFormatChips?.querySelectorAll('.md-format-chip').forEach((c) => c.classList.toggle('active', (c.dataset.format || '') === ''));
+  ui.mdStatusChips?.querySelectorAll('.md-status-chip').forEach((c) => c.classList.toggle('active', (c.dataset.status || '') === ''));
+  syncCatalogControlsVisibility();
+  loadCatalogPage({ reset: true });
+});
 
 ui.mdSourceTabs.addEventListener('click', (e) => {
   const btn = e.target.closest('.md-tab');
@@ -3489,6 +3575,18 @@ ui.mdFormatChips.addEventListener('click', (e) => {
   if (fmt === mdCatalog.format && !ui.mdGridWrap.classList.contains('hidden')) return;
   mdCatalog.format = fmt;
   ui.mdFormatChips.querySelectorAll('.md-format-chip').forEach((c) => {
+    c.classList.toggle('active', c === chip);
+  });
+  loadCatalogPage({ reset: true });
+});
+
+ui.mdStatusChips?.addEventListener('click', (e) => {
+  const chip = e.target.closest('.md-status-chip');
+  if (!chip) return;
+  const st = chip.dataset.status || '';
+  if (st === mdCatalog.status && !ui.mdGridWrap.classList.contains('hidden')) return;
+  mdCatalog.status = st;
+  ui.mdStatusChips.querySelectorAll('.md-status-chip').forEach((c) => {
     c.classList.toggle('active', c === chip);
   });
   loadCatalogPage({ reset: true });
@@ -3528,6 +3626,7 @@ ui.mdLoadMoreBtn.addEventListener('click', () => loadCatalogPage({ reset: false 
 ui.mdBackToGridBtn.addEventListener('click', () => {
   ui.mdChaptersView.classList.add('hidden');
   ui.mdGridWrap.classList.remove('hidden');
+  syncHeroVisibility();
   if (mdCatalog.lastGridStatus) {
     ui.mdStatusBar.textContent = mdCatalog.lastGridStatus;
   }
@@ -4467,6 +4566,9 @@ async function bootstrapAuthSession() {
       if (out.user.data) {
         userState.data = mergeUserData(userState.data, out.user.data);
         saveLocalUserData();
+        if (userState.data.prefs?.theme) {
+          applyTheme(userState.data.prefs.theme, { sync: false });
+        }
       }
       updateAccountHeaderUi();
       updateSyncBadge();
@@ -4660,6 +4762,434 @@ ui.libImportInput.addEventListener('change', async (e) => {
     showToast('تم استيراد ودمج مكتبتك وتقدمك بنجاح ✓');
   } catch (err) {
     showToast(err.message || 'تعذر قراءة ملف النسخة الاحتياطية', true);
+  }
+});
+
+// ==================== PHASE 1: THEME SWITCHER, HERO SPOTLIGHT CAROUSEL & SMART PICKER ====================
+
+const THEME_META = {
+  dark: { icon: '🌙', label: 'داكن', color: '#09090b' },
+  amoled: { icon: '🖤', label: 'AMOLED', color: '#000000' },
+  sepia: { icon: '📜', label: 'ورقي', color: '#1a1510' },
+  light: { icon: '☀️', label: 'نهاري', color: '#f4f5f8' },
+};
+
+function applyTheme(rawTheme, { sync = true } = {}) {
+  const theme = THEME_META[rawTheme] ? rawTheme : 'dark';
+  const meta = THEME_META[theme];
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem('mm_theme', theme);
+  } catch {}
+  const themeMetaEl = document.querySelector('meta[name="theme-color"]');
+  if (themeMetaEl) themeMetaEl.setAttribute('content', meta.color);
+  if (ui.themeToggleIcon) ui.themeToggleIcon.textContent = meta.icon;
+  if (ui.themeToggleLabel) ui.themeToggleLabel.textContent = meta.label;
+  ui.themeMenu?.querySelectorAll('.theme-option').forEach((opt) => {
+    const active = opt.dataset.themeVal === theme;
+    opt.classList.toggle('active', active);
+    opt.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+  if (sync) {
+    userState.data.prefs = { ...(userState.data.prefs || {}), theme };
+    scheduleUserSync();
+  }
+}
+
+function closeThemeMenu() {
+  ui.themeMenu?.classList.add('hidden');
+  ui.themeToggleBtn?.setAttribute('aria-expanded', 'false');
+}
+
+ui.themeToggleBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = !ui.themeMenu.classList.contains('hidden');
+  ui.themeMenu.classList.toggle('hidden', isOpen);
+  ui.themeToggleBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+});
+
+ui.themeMenu?.addEventListener('click', (e) => {
+  const opt = e.target.closest('.theme-option');
+  if (!opt?.dataset.themeVal) return;
+  applyTheme(opt.dataset.themeVal, { sync: true });
+  closeThemeMenu();
+});
+
+document.addEventListener('click', (e) => {
+  if (!ui.themeMenu || ui.themeMenu.classList.contains('hidden')) return;
+  if (!e.target.closest('.theme-switcher-wrap')) closeThemeMenu();
+});
+
+// Initialize saved theme UI state
+{
+  let initTheme = document.documentElement.dataset.theme || '';
+  if (!THEME_META[initTheme]) {
+    try {
+      initTheme = localStorage.getItem('mm_theme') || userState.data.prefs?.theme || 'dark';
+    } catch {
+      initTheme = 'dark';
+    }
+  }
+  applyTheme(initTheme, { sync: false });
+}
+
+// Editorial Hero Spotlight Carousel
+const heroState = {
+  items: [],
+  idx: 0,
+  timer: null,
+  pointerHover: false,
+  focusInside: false,
+  opening: false,
+};
+
+function isHeroPaused() {
+  return heroState.pointerHover || heroState.focusInside;
+}
+
+function isSafeImageSrc(u) {
+  const s = String(u || '').trim();
+  return (s.startsWith('/api/proxy?') || /^https:\/\//i.test(s)) && !/[\r\n\\]/.test(s);
+}
+
+function syncHeroVisibility() {
+  if (!ui.heroSpotlight) return;
+  const onDefaultComplete =
+    mdCatalog.source === 'complete' &&
+    !ui.mdSearchInput.value.trim() &&
+    !mdCatalog.tag &&
+    !mdCatalog.format &&
+    !mdCatalog.status &&
+    (ui.mdSortSelect.value || 'popular') === 'popular' &&
+    ui.mdChaptersView.classList.contains('hidden');
+  const shouldShow = onDefaultComplete && heroState.items.length > 0;
+  ui.heroSpotlight.classList.toggle('hidden', !shouldShow);
+  if (shouldShow) startHeroAutoplay();
+  else stopHeroAutoplay();
+}
+
+function stopHeroAutoplay() {
+  if (heroState.timer) {
+    clearInterval(heroState.timer);
+    heroState.timer = null;
+  }
+}
+
+function startHeroAutoplay() {
+  stopHeroAutoplay();
+  if (heroState.items.length < 2 || isHeroPaused()) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  heroState.timer = setInterval(() => {
+    if (document.hidden || isHeroPaused() || ui.heroSpotlight?.classList.contains('hidden')) return;
+    renderHeroSlide((heroState.idx + 1) % heroState.items.length);
+  }, 6500);
+}
+
+function renderHeroSlide(index) {
+  if (!heroState.items.length || !ui.heroSpotlight) return;
+  heroState.idx = ((index % heroState.items.length) + heroState.items.length) % heroState.items.length;
+  const item = heroState.items[heroState.idx];
+
+  const bgSrc = isSafeImageSrc(item.bannerUrl) ? item.bannerUrl : (isSafeImageSrc(item.coverUrl) ? item.coverUrl : '');
+  ui.heroBackdrop.style.backgroundImage = bgSrc ? `url("${bgSrc.replace(/"/g, '%22')}")` : 'none';
+  if (isSafeImageSrc(item.coverUrl)) {
+    ui.heroPoster.src = item.coverUrl;
+    ui.heroPoster.alt = item.arTitle || item.title;
+    ui.heroPoster.classList.remove('hidden');
+  } else {
+    ui.heroPoster.classList.add('hidden');
+  }
+
+  ui.heroBadges.innerHTML = '';
+  const mkPill = (text, extraCls = '') => {
+    const span = document.createElement('span');
+    span.className = `hero-pill${extraCls ? ` ${extraCls}` : ''}`;
+    span.textContent = text;
+    return span;
+  };
+  ui.heroBadges.appendChild(mkPill('✨ مختار للقراءة', 'accent'));
+  if (item.sourceLabel || SOURCE_LABELS[item.source]) {
+    ui.heroBadges.appendChild(mkPill(item.sourceLabel || SOURCE_LABELS[item.source]));
+  }
+  if (item.format) {
+    ui.heroBadges.appendChild(mkPill(item.format === 'manhwa' ? 'مانهوا / مانها' : 'مانغا يابانية'));
+  }
+  if (item.status && MD_STATUS_AR[item.status]) {
+    ui.heroBadges.appendChild(mkPill(MD_STATUS_AR[item.status]));
+  }
+  if (item.year) {
+    ui.heroBadges.appendChild(mkPill(item.year, item.year.includes('⭐') ? 'rating' : ''));
+  }
+  if (item.chapterCount > 0) {
+    const chLabel = item.minChapter != null && item.maxChapter
+      ? `ف ${item.minChapter} ← ${numFmt.format(item.maxChapter)}`
+      : `${numFmt.format(item.chapterCount)} فصل`;
+    ui.heroBadges.appendChild(mkPill(chLabel));
+  }
+
+  ui.heroTitle.textContent = item.arTitle || item.title;
+  ui.heroSubtitle.textContent = item.arTitle && item.title && item.arTitle !== item.title ? item.title : '';
+  ui.heroSubtitle.classList.toggle('hidden', !ui.heroSubtitle.textContent);
+  ui.heroDesc.textContent = item.description || 'عمل عربي مفحوص وكامل من الفصل الأول — اقرأه بدون إعلانات بالوضع السينمائي أو العادي.';
+
+  ui.heroGenres.innerHTML = '';
+  for (const tag of (item.tags || []).slice(0, 4)) {
+    const g = document.createElement('span');
+    g.className = 'hero-genre-tag';
+    g.textContent = tag;
+    ui.heroGenres.appendChild(g);
+  }
+
+  ui.heroCounter.textContent = `${heroState.idx + 1} / ${heroState.items.length}`;
+  ui.heroDots.querySelectorAll('.hero-dot').forEach((dot, i) => {
+    const active = i === heroState.idx;
+    dot.classList.toggle('active', active);
+    dot.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+}
+
+function setHeroItems(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  mdCatalog.featured = list;
+  heroState.items = list;
+  ui.heroDots.innerHTML = '';
+  list.forEach((it, i) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.role = 'tab';
+    dot.className = i === 0 ? 'hero-dot active' : 'hero-dot';
+    dot.setAttribute('aria-label', `عرض ${it.arTitle || it.title}`);
+    dot.setAttribute('aria-selected', i === 0 ? 'true' : 'false');
+    dot.addEventListener('click', () => {
+      renderHeroSlide(i);
+      startHeroAutoplay();
+    });
+    ui.heroDots.appendChild(dot);
+  });
+  renderHeroSlide(0);
+  syncHeroVisibility();
+}
+
+ui.heroPrevBtn?.addEventListener('click', () => {
+  renderHeroSlide(heroState.idx - 1);
+  startHeroAutoplay();
+});
+ui.heroNextBtn?.addEventListener('click', () => {
+  renderHeroSlide(heroState.idx + 1);
+  startHeroAutoplay();
+});
+ui.heroSpotlight?.addEventListener('pointerenter', (e) => {
+  if (e.pointerType === 'touch') return;
+  heroState.pointerHover = true;
+  stopHeroAutoplay();
+});
+ui.heroSpotlight?.addEventListener('pointerleave', (e) => {
+  if (e.pointerType === 'touch') return;
+  heroState.pointerHover = false;
+  startHeroAutoplay();
+});
+ui.heroSpotlight?.addEventListener('focusin', () => {
+  heroState.focusInside = true;
+  stopHeroAutoplay();
+});
+ui.heroSpotlight?.addEventListener('focusout', (e) => {
+  if (ui.heroSpotlight?.contains(e.relatedTarget)) return;
+  heroState.focusInside = false;
+  startHeroAutoplay();
+});
+
+ui.heroDetailsBtn?.addEventListener('click', () => {
+  const item = heroState.items[heroState.idx];
+  if (item) openCatalogChapters(item);
+});
+
+ui.heroReadBtn?.addEventListener('click', async () => {
+  const item = heroState.items[heroState.idx];
+  if (!item || heroState.opening) return;
+  heroState.opening = true;
+  ui.heroReadBtn.disabled = true;
+  ui.heroReadBtn.textContent = 'جارٍ فتح الفصل 1…';
+  try {
+    const src = item.source || 'complete';
+    const idVal = item.url || item.id;
+    const res = await fetch(`/api/catalog/chapters?source=${encodeURIComponent(src)}&id=${encodeURIComponent(idVal)}&lang=ar`);
+    const data = res.ok ? await res.json() : null;
+    const chapters = Array.isArray(data?.chapters) ? data.chapters : [];
+    if (chapters[0]?.url) {
+      await loadChapterFromUrl(chapters[0].url, { seriesChapters: chapters, seriesItem: item });
+    } else {
+      openCatalogChapters(item);
+    }
+  } catch {
+    openCatalogChapters(item);
+  } finally {
+    heroState.opening = false;
+    ui.heroReadBtn.disabled = false;
+    ui.heroReadBtn.textContent = '▶ ابدأ القراءة الآن';
+  }
+});
+
+// Smart "اختر لي" 2-Step Mood Picker Modal
+const pickerState = {
+  genres: '',
+  length: '',
+  format: '',
+  seenIds: [],
+  reqToken: 0,
+  abortCtrl: null,
+  lastTrigger: null,
+};
+
+async function fetchPickerRecommendations({ reroll = false } = {}) {
+  if (!ui.pickerResults) return;
+  if (pickerState.abortCtrl) {
+    try { pickerState.abortCtrl.abort(); } catch {}
+  }
+  const ctrl = new AbortController();
+  pickerState.abortCtrl = ctrl;
+  const token = ++pickerState.reqToken;
+
+  ui.pickerRerollBtn.disabled = true;
+  ui.pickerResultsMeta.textContent = 'جارٍ اختيار أفضل الأعمال المناسبة لك…';
+  ui.pickerResults.innerHTML = '';
+
+  if (!reroll) pickerState.seenIds = [];
+  const params = new URLSearchParams({
+    genres: pickerState.genres,
+    length: pickerState.length,
+    format: pickerState.format,
+    exclude: pickerState.seenIds.slice(-18).join(','),
+    limit: '3',
+  });
+
+  try {
+    const res = await fetch(`/api/catalog/recommend?${params.toString()}`, { signal: ctrl.signal });
+    const data = await res.json();
+    if (token !== pickerState.reqToken) return;
+    if (!res.ok) throw new Error(data.error || 'تعذر جلب التوصيات');
+    const picks = Array.isArray(data.items) ? data.items : [];
+    for (const p of picks) {
+      const pid = String(p.id || p.url || '');
+      if (pid && !pickerState.seenIds.includes(pid)) pickerState.seenIds.push(pid);
+    }
+    ui.pickerResultsMeta.textContent = picks.length
+      ? `تم اختيار ${picks.length} أعمال كاملة من أصل ${numFmt.format(data.totalPool || picks.length)} عمل مطابق${data.relaxed ? ' (تم توسيع النطاق قليلاً لإعطائك خيارات أكثر)' : ''}:`
+      : 'لم نجد نتائج — جرّب تغيير الاختيارات.';
+
+    const frag = document.createDocumentFragment();
+    for (const item of picks) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'picker-card';
+
+      if (isSafeImageSrc(item.coverUrl)) {
+        const img = document.createElement('img');
+        img.className = 'picker-card-thumb';
+        img.src = item.coverUrl;
+        img.alt = item.arTitle || item.title;
+        img.loading = 'lazy';
+        card.appendChild(img);
+      } else {
+        const ph = document.createElement('div');
+        ph.className = 'picker-card-thumb';
+        card.appendChild(ph);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'picker-card-body';
+      const title = document.createElement('div');
+      title.className = 'picker-card-title';
+      title.textContent = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
+
+      const sub = document.createElement('div');
+      sub.className = 'picker-card-sub';
+      const bits = [
+        item.sourceLabel || SOURCE_LABELS[item.source],
+        item.format === 'manhwa' ? 'مانهوا' : 'مانغا',
+        item.status && MD_STATUS_AR[item.status] ? MD_STATUS_AR[item.status] : '',
+        item.chapterCount > 0 ? `${numFmt.format(item.chapterCount)} فصل` : '',
+        item.year || '',
+        ...(item.tags || []).slice(0, 2),
+      ].filter(Boolean);
+      sub.textContent = bits.join(' • ');
+      body.append(title, sub);
+
+      const cta = document.createElement('span');
+      cta.className = 'picker-card-cta';
+      cta.textContent = 'تصفح الفصول';
+
+      card.append(body, cta);
+      card.addEventListener('click', () => {
+        closePickerModal();
+        if (state.activeView !== 'home') setActiveView('home');
+        openCatalogChapters(item);
+      });
+      frag.appendChild(card);
+    }
+    ui.pickerResults.appendChild(frag);
+  } catch (err) {
+    if (err?.name === 'AbortError' || token !== pickerState.reqToken) return;
+    ui.pickerResultsMeta.textContent = err.message || 'حدث خطأ أثناء جلب الاقتراحات';
+  } finally {
+    if (token === pickerState.reqToken) {
+      ui.pickerRerollBtn.disabled = false;
+    }
+  }
+}
+
+function openPickerModal() {
+  pickerState.lastTrigger = document.activeElement;
+  ui.pickerModal?.classList.remove('hidden');
+  setTimeout(() => ui.closePickerModalBtn?.focus(), 30);
+  fetchPickerRecommendations({ reroll: false });
+}
+
+function closePickerModal() {
+  if (pickerState.abortCtrl) {
+    try { pickerState.abortCtrl.abort(); } catch {}
+  }
+  ui.pickerModal?.classList.add('hidden');
+  if (pickerState.lastTrigger && typeof pickerState.lastTrigger.focus === 'function') {
+    pickerState.lastTrigger.focus();
+  }
+}
+
+ui.openPickerBtn?.addEventListener('click', openPickerModal);
+ui.closePickerModalBtn?.addEventListener('click', closePickerModal);
+ui.pickerDoneBtn?.addEventListener('click', closePickerModal);
+ui.pickerModal?.addEventListener('click', (e) => {
+  if (e.target === ui.pickerModal) closePickerModal();
+});
+ui.pickerRerollBtn?.addEventListener('click', () => fetchPickerRecommendations({ reroll: true }));
+
+ui.pickerMoodGroup?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.picker-chip');
+  if (!btn) return;
+  pickerState.genres = btn.dataset.genres || '';
+  ui.pickerMoodGroup.querySelectorAll('.picker-chip').forEach((c) => c.classList.toggle('active', c === btn));
+  fetchPickerRecommendations({ reroll: false });
+});
+
+ui.pickerLengthGroup?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.picker-chip');
+  if (!btn) return;
+  pickerState.length = btn.dataset.length || '';
+  ui.pickerLengthGroup.querySelectorAll('.picker-chip').forEach((c) => c.classList.toggle('active', c === btn));
+  fetchPickerRecommendations({ reroll: false });
+});
+
+ui.pickerFormatGroup?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.picker-chip');
+  if (!btn) return;
+  pickerState.format = btn.dataset.format || '';
+  ui.pickerFormatGroup.querySelectorAll('.picker-chip').forEach((c) => c.classList.toggle('active', c === btn));
+  fetchPickerRecommendations({ reroll: false });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeThemeMenu();
+    if (ui.pickerModal && !ui.pickerModal.classList.contains('hidden')) closePickerModal();
   }
 });
 

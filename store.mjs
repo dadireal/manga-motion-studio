@@ -236,6 +236,7 @@ export function defaultUserData() {
       audioMood: 'paper_only',
       readingMode: 'auto',
       classicLayout: 'strip',
+      theme: 'dark',
     },
     updatedAt: Date.now(),
   };
@@ -256,7 +257,10 @@ export function sanitizeUserData(input) {
     base.readChapters = Object.fromEntries(entries);
   }
   if (input.prefs && typeof input.prefs === 'object') {
-    base.prefs = { ...base.prefs, ...input.prefs };
+    const allowedThemes = new Set(['dark', 'amoled', 'sepia', 'light']);
+    const nextPrefs = { ...base.prefs, ...input.prefs };
+    nextPrefs.theme = allowedThemes.has(nextPrefs.theme) ? nextPrefs.theme : 'dark';
+    base.prefs = nextPrefs;
   }
   base.updatedAt = Number(input.updatedAt) || Date.now();
   return base;

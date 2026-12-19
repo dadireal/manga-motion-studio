@@ -22,6 +22,7 @@ import {
   parseMangatimeChapterUrl,
   getMangatimeChapterPages,
   getVerifiedCompleteCatalog,
+  recommendVerifiedCatalog,
   listAllSourcesCatalog,
   getMergedChapters,
   mergeChaptersAcrossAllSources,
@@ -753,7 +754,7 @@ const MANGADEX_GENRE_TAGS = {
   slice: 'e5301a23-ebd9-49dd-a0cb-2add944c7fe9',
 };
 
-async function searchMangaDex(query = '', lang = 'ar', { offset = 0, limit = 36, sort = 'popular', tag = '' } = {}) {
+async function searchMangaDex(query = '', lang = 'ar', { offset = 0, limit = 36, sort = 'popular', tag = '', status = '' } = {}) {
   const safeLang = lang === 'en' ? 'en' : 'ar';
   const safeLimit = Math.min(48, Math.max(12, Number(limit) || 36));
   const safeOffset = Math.min(9900, Math.max(0, Number(offset) || 0));
@@ -768,6 +769,12 @@ async function searchMangaDex(query = '', lang = 'ar', { offset = 0, limit = 36,
 
   if (tag && MANGADEX_GENRE_TAGS[tag]) {
     params.append('includedTags[]', MANGADEX_GENRE_TAGS[tag]);
+  }
+  const safeStatus = ['ongoing', 'completed', 'hiatus'].includes(String(status || '').toLowerCase())
+    ? String(status).toLowerCase()
+    : '';
+  if (safeStatus) {
+    params.append('status[]', safeStatus);
   }
 
   if (query && query.trim()) {
@@ -2103,6 +2110,7 @@ export async function handleRequest(req, res) {
       const sort = reqUrl.searchParams.get('sort') || 'popular';
       const tag = (reqUrl.searchParams.get('tag') || '').toLowerCase();
       const format = (reqUrl.searchParams.get('format') || '').toLowerCase();
+      const status = (reqUrl.searchParams.get('status') || '').toLowerCase();
       const offset = Number(reqUrl.searchParams.get('offset') || 0);
       const limit = Number(reqUrl.searchParams.get('limit') || 36);
       const page = Number(reqUrl.searchParams.get('page') || 1);
@@ -2119,6 +2127,7 @@ export async function handleRequest(req, res) {
           lang,
           tag,
           format,
+          status,
         });
       } else if (source === 'complete') {
         data = await getVerifiedCompleteCatalog({
@@ -2133,13 +2142,14 @@ export async function handleRequest(req, res) {
           q,
           tag,
           format,
+          status,
           sort,
           forceRefresh: refresh,
         });
       } else if (source === 'onma') {
         data = await listOnmaCatalog({ page, q, sort, tag });
       } else if (source === 'mangatime') {
-        data = await listMangatimeCatalog({ page, q, sort, tag, limit });
+        data = await listMangatimeCatalog({ page, q, sort, tag, format, status, limit });
       } else if (source === '3asq') {
         data = await list3asqCatalog({ page, q, sort, tag });
       } else if (source === 'fareeqx') {
@@ -2153,11 +2163,36 @@ export async function handleRequest(req, res) {
           : xs.items || [];
         data = { source: 'xsano', total: filtered.length, hasMore: false, items: filtered };
       } else {
-        data = await searchMangaDex(q, lang, { offset, limit, sort, tag });
+        data = await searchMangaDex(q, lang, { offset, limit, sort, tag, status });
         data.source = 'mangadex';
       }
       await sendJson(req, res, 200, data, {
         'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=1800',
+      });
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/catalog/recommend' && req.method === 'GET') {
+      const genresRaw = reqUrl.searchParams.get('genres') || '';
+      const genres = genresRaw.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 6);
+      const length = (reqUrl.searchParams.get('length') || '').toLowerCase();
+      const format = (reqUrl.searchParams.get('format') || '').toLowerCase();
+      const status = (reqUrl.searchParams.get('status') || '').toLowerCase();
+      const excludeRaw = reqUrl.searchParams.get('exclude') || '';
+      const exclude = excludeRaw.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 40);
+      const limit = Number(reqUrl.searchParams.get('limit') || 3);
+      const data = await recommendVerifiedCatalog({
+        bundledDataDir: DATA_DIR,
+        seriesCacheDir: SERIES_CACHE_DIR,
+        genres,
+        length,
+        format,
+        status,
+        exclude,
+        limit,
+      });
+      await sendJson(req, res, 200, data, {
+        'Cache-Control': 'no-store',
       });
       return;
     }

@@ -1236,7 +1236,7 @@ function mapMangatimeSeriesItem(s) {
   };
 }
 
-export async function listMangatimeCatalog({ page = 1, q = '', sort = 'popular', tag = '', format = '', limit = 36 } = {}) {
+export async function listMangatimeCatalog({ page = 1, q = '', sort = 'popular', tag = '', format = '', status = '', limit = 36 } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(60, Math.max(6, Number(limit) || 36));
   const term = String(q || '').trim();
@@ -1246,6 +1246,8 @@ export async function listMangatimeCatalog({ page = 1, q = '', sort = 'popular',
   const fmt = String(format || '').toLowerCase();
   if (fmt === 'manhwa') filters.type = ['manhwa', 'manhua', 'webtoon'];
   else if (fmt === 'manga') filters.type = ['manga'];
+  const st = String(status || '').toLowerCase();
+  if (st === 'ongoing' || st === 'completed' || st === 'hiatus') filters.status = [st];
 
   const sortMap = {
     popular: term ? ['relevance', 'desc'] : ['popularity', 'desc'],
@@ -1806,6 +1808,7 @@ export async function getVerifiedCompleteCatalog({
   q = '',
   tag = '',
   format = '',
+  status = '',
   sort = 'popular',
   forceRefresh = false,
 }) {
@@ -1967,6 +1970,9 @@ export async function getVerifiedCompleteCatalog({
     cachedPayload = await verifiedBuildInFlight;
   }
 
+  const safeStatus = ['ongoing', 'completed', 'hiatus'].includes(String(status || '').toLowerCase())
+    ? String(status).toLowerCase()
+    : '';
   let allItems = [...(cachedPayload.items || [])];
   if (tag) {
     allItems = allItems.filter((it) => Array.isArray(it.genres) && it.genres.includes(tag));
@@ -1975,6 +1981,9 @@ export async function getVerifiedCompleteCatalog({
     // fareeqx / azora only host Korean & Chinese webtoons, so they always count as manhwa.
     const formatOf = (it) => (it.source === 'fareeqx' || it.source === 'azora') ? 'manhwa' : (it.format || 'manga');
     allItems = allItems.filter((it) => formatOf(it) === format);
+  }
+  if (safeStatus) {
+    allItems = allItems.filter((it) => String(it.status || '').toLowerCase() === safeStatus);
   }
   if (sort === 'most_chapters') {
     allItems.sort((a, b) => (b.chapterCount || 0) - (a.chapterCount || 0));
@@ -1986,6 +1995,7 @@ export async function getVerifiedCompleteCatalog({
   }
 
   const slice = allItems.slice(safeOffset, safeOffset + safeLimit);
+  const includeFeatured = !tag && !format && !safeStatus && safeOffset === 0 && Array.isArray(cachedPayload.featured);
   return {
     source: 'complete',
     total: allItems.length,
@@ -1995,7 +2005,122 @@ export async function getVerifiedCompleteCatalog({
     offset: safeOffset,
     limit: safeLimit,
     hasMore: safeOffset + slice.length < allItems.length,
+    featured: includeFeatured ? cachedPayload.featured : undefined,
     items: slice,
+  };
+}
+
+/**
+ * Smart "اختر لي" recommender powered by the verified-complete Arabic catalog.
+ * Matches mood genres, chapter length & format, with graceful relaxation if strict filters are too narrow.
+ */
+export async function recommendVerifiedCatalog({
+  bundledDataDir = '',
+  seriesCacheDir = '',
+  genres = [],
+  length = '',
+  format = '',
+  status = '',
+  exclude = [],
+  limit = 3,
+} = {}) {
+  let pool = [];
+  const tryRead = async (p) => {
+    try {
+      const parsed = JSON.parse(await fs.readFile(p, 'utf8'));
+      return Array.isArray(parsed?.items) ? parsed.items : [];
+    } catch {
+      return [];
+    }
+  };
+  if (bundledDataDir) {
+    pool = await tryRead(path.join(bundledDataDir, 'verified_complete_ar.json'));
+  }
+  if (!pool.length && seriesCacheDir) {
+    pool = await tryRead(path.join(seriesCacheDir, 'verified_merged_ar_v6.json'));
+  }
+
+  const safeGenres = (Array.isArray(genres) ? genres : [])
+    .map((g) => String(g || '').toLowerCase().replace(/[^a-z]/g, ''))
+    .filter(Boolean)
+    .slice(0, 6);
+  const safeLength = ['short', 'medium', 'epic'].includes(String(length || '').toLowerCase())
+    ? String(length).toLowerCase()
+    : '';
+  const safeFormat = ['manga', 'manhwa'].includes(String(format || '').toLowerCase())
+    ? String(format).toLowerCase()
+    : '';
+  const safeStatus = ['ongoing', 'completed', 'hiatus'].includes(String(status || '').toLowerCase())
+    ? String(status).toLowerCase()
+    : '';
+  const safeExclude = new Set(
+    (Array.isArray(exclude) ? exclude : []).map((x) => String(x || '').trim()).filter(Boolean).slice(0, 40)
+  );
+  const safeLimit = Math.min(6, Math.max(1, Number(limit) || 3));
+
+  const formatOf = (it) => (it.source === 'fareeqx' || it.source === 'azora') ? 'manhwa' : (it.format || 'manga');
+  const matchesLength = (it) => {
+    const ch = Number(it.chapterCount) || 0;
+    if (safeLength === 'short') return ch > 0 && ch < 80;
+    if (safeLength === 'medium') return ch >= 80 && ch <= 250;
+    if (safeLength === 'epic') return ch > 250;
+    return true;
+  };
+  const matchesGenres = (it) => {
+    if (!safeGenres.length) return true;
+    const g = Array.isArray(it.genres) ? it.genres : [];
+    return safeGenres.some((want) => g.includes(want));
+  };
+  const matchesFormat = (it) => (!safeFormat || formatOf(it) === safeFormat);
+  const matchesStatus = (it) => (!safeStatus || String(it.status || '').toLowerCase() === safeStatus);
+  const notExcluded = (it) => !safeExclude.has(String(it.id || it.url || ''));
+
+  const pickShuffled = (list, n) => {
+    const copy = [...list];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, n);
+  };
+
+  // Strict match first; gracefully relax length -> status -> exclude if pool has < limit items
+  let relaxed = false;
+  let candidates = pool.filter((it) => notExcluded(it) && matchesGenres(it) && matchesFormat(it) && matchesLength(it) && matchesStatus(it));
+  if (candidates.length < safeLimit && safeLength) {
+    relaxed = true;
+    candidates = pool.filter((it) => notExcluded(it) && matchesGenres(it) && matchesFormat(it) && matchesStatus(it));
+  }
+  if (candidates.length < safeLimit && safeStatus) {
+    relaxed = true;
+    candidates = pool.filter((it) => notExcluded(it) && matchesGenres(it) && matchesFormat(it));
+  }
+  if (candidates.length < safeLimit && safeGenres.length) {
+    relaxed = true;
+    candidates = pool.filter((it) => notExcluded(it) && matchesFormat(it));
+  }
+  if (candidates.length < safeLimit) {
+    relaxed = true;
+    candidates = pool.filter((it) => matchesGenres(it) && matchesFormat(it));
+  }
+  if (candidates.length < safeLimit) {
+    candidates = pool;
+  }
+
+  // Score slightly toward higher genre overlap while keeping picks fresh via shuffle
+  const scored = candidates.map((it) => {
+    const g = Array.isArray(it.genres) ? it.genres : [];
+    const overlap = safeGenres.reduce((acc, want) => acc + (g.includes(want) ? 1 : 0), 0);
+    return { it, score: overlap * 10 + Math.random() * 8 + (it.coverUrl ? 2 : 0) };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const topWindow = scored.slice(0, Math.max(safeLimit * 4, 12)).map((x) => x.it);
+  const items = pickShuffled(topWindow, safeLimit);
+
+  return {
+    totalPool: candidates.length,
+    relaxed,
+    items,
   };
 }
 
@@ -2012,10 +2137,14 @@ export async function listAllSourcesCatalog({
   lang = 'ar',
   tag = '',
   format = '',
+  status = '',
 }) {
   const safePage = Math.max(1, Number(page) || 1);
+  const safeStatus = ['ongoing', 'completed', 'hiatus'].includes(String(status || '').toLowerCase())
+    ? String(status).toLowerCase()
+    : '';
   const term = String(q || '').trim();
-  const memKey = `all::${safePage}::${sort}::${lang}::${tag}::${format}::${term.toLowerCase()}`;
+  const memKey = `all::${safePage}::${sort}::${lang}::${tag}::${format}::${safeStatus}::${term.toLowerCase()}`;
   const cachedAll = getMemCachedCatalog(memKey);
   if (cachedAll) return cachedAll;
 
@@ -2026,36 +2155,39 @@ export async function listAllSourcesCatalog({
   const enTerm = resolved.primaryEn || term;
   const searchVariants = resolved.allTerms.length ? resolved.allTerms.slice(0, 2) : [term];
 
-  // Tight 2.4s per-source timeout + format & genre routing across all 7 sources!
+  // Tight 2.4s per-source timeout + format, status & genre routing across all 7 sources!
   const emptySrc = { items: [], hasMore: false };
   const skipMangaHubs = format === 'manhwa';
   const skipManhwaHubs = format === 'manga';
+  const skipStatusBlindHubs = Boolean(safeStatus && !term);
   const mtQueries = term
     ? [...new Set([term, ...searchVariants].map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 3)
     : [''];
 
   const [onmaResList, mtResList, asqRes, azRes, fxRes, xsRes, mdRes] = await Promise.all([
-    skipMangaHubs
+    skipMangaHubs || skipStatusBlindHubs
       ? Promise.resolve([])
       : term
         ? Promise.allSettled(searchVariants.map((t) => withTimeout(listOnmaCatalog({ page: safePage, q: t, sort, tag }), 2300, emptySrc)))
         : Promise.allSettled([withTimeout(listOnmaCatalog({ page: safePage, q: '', sort, tag }), 2300, emptySrc)]),
     Promise.allSettled(
       mtQueries.map((t) =>
-        withTimeout(listMangatimeCatalog({ page: safePage, q: t, sort, tag, format, limit: 16 }), 2600, emptySrc)
+        withTimeout(listMangatimeCatalog({ page: safePage, q: t, sort, tag, format, status: safeStatus, limit: 16 }), 2600, emptySrc)
       )
     ),
-    skipMangaHubs ? Promise.resolve(emptySrc) : withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort, tag }), 2400, emptySrc),
-    skipManhwaHubs || (tag && !term) ? Promise.resolve(emptySrc) : withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
-    skipManhwaHubs || (term && safePage > 1)
+    skipMangaHubs || skipStatusBlindHubs ? Promise.resolve(emptySrc) : withTimeout(list3asqCatalog({ page: safePage, q: enTerm, sort, tag }), 2400, emptySrc),
+    skipManhwaHubs || skipStatusBlindHubs || (tag && !term) ? Promise.resolve(emptySrc) : withTimeout(listAzoraCatalog({ page: safePage, q: enTerm }), 2400, emptySrc),
+    skipManhwaHubs || skipStatusBlindHubs || (term && safePage > 1)
       ? Promise.resolve(emptySrc)
       : withTimeout(listFareeqxCatalog({ page: safePage, q: enTerm, tag }), 2400, emptySrc),
     skipMangaHubs || (tag && !term) || safePage > 1 ? Promise.resolve({ items: [] }) : withTimeout(getXsanoArabicSeries(), 1800, { items: [] }),
-    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort, tag }), 2300, emptySrc),
+    withTimeout(searchMangaDex(term, lang, { offset: mdOffset, limit: 16, sort, tag, status: safeStatus }), 2300, emptySrc),
   ]);
 
   const buckets = [];
   const countsBySource = {};
+
+  const matchesSafeStatus = (x) => !safeStatus || String(x.status || '').toLowerCase() === safeStatus;
 
   const onmaList = [];
   const onmaSeen = new Set();
@@ -2064,7 +2196,7 @@ export async function listAllSourcesCatalog({
     if (r.status === 'fulfilled') {
       if (r.value.hasMore) onmaHasMore = true;
       for (const it of r.value.items || []) {
-        if (!onmaSeen.has(it.url)) {
+        if (!onmaSeen.has(it.url) && matchesSafeStatus(it)) {
           onmaSeen.add(it.url);
           onmaList.push(it);
         }
@@ -2081,7 +2213,7 @@ export async function listAllSourcesCatalog({
     if (r.status === 'fulfilled') {
       if (r.value.hasMore) mtHasMore = true;
       for (const it of r.value.items || []) {
-        if (!mtSeen.has(it.url)) {
+        if (!mtSeen.has(it.url) && matchesSafeStatus(it)) {
           mtSeen.add(it.url);
           mtList.push(it);
         }
@@ -2091,15 +2223,15 @@ export async function listAllSourcesCatalog({
   countsBySource['مانجا تايم'] = mtList.length;
   buckets.push(mtList);
 
-  const asqList = (asqRes.items || []).filter((x) => !isForeignLanguageEdition(x.title));
+  const asqList = (asqRes.items || []).filter((x) => !isForeignLanguageEdition(x.title) && matchesSafeStatus(x));
   countsBySource['مانجا العاشق'] = asqList.length;
   buckets.push(asqList);
 
-  const azList = (azRes.items || []).filter((x) => !isForeignLanguageEdition(x.title));
+  const azList = (azRes.items || []).filter((x) => !isForeignLanguageEdition(x.title) && matchesSafeStatus(x));
   countsBySource['أزورا مانجا'] = azList.length;
   buckets.push(azList);
 
-  const fxList = (fxRes.items || []).filter((x) => !isForeignLanguageEdition(x.title));
+  const fxList = (fxRes.items || []).filter((x) => !isForeignLanguageEdition(x.title) && matchesSafeStatus(x));
   countsBySource['تيم إكس'] = fxList.length;
   buckets.push(fxList);
 
@@ -2114,6 +2246,9 @@ export async function listAllSourcesCatalog({
       const hay = `${x.title} ${x.id}`.toLowerCase();
       return lowTerms.some((t) => hay.includes(t));
     });
+  }
+  if (safeStatus) {
+    xsList = xsList.filter((x) => String(x.status || '').toLowerCase() === safeStatus);
   }
   countsBySource['xsano-manga'] = xsList.length;
   buckets.push(xsList);
