@@ -23,6 +23,7 @@ import {
   getMangatimeChapterPages,
   getVerifiedCompleteCatalog,
   recommendVerifiedCatalog,
+  getSeriesMetadata,
   listAllSourcesCatalog,
   getMergedChapters,
   mergeChaptersAcrossAllSources,
@@ -2193,6 +2194,27 @@ export async function handleRequest(req, res) {
       });
       await sendJson(req, res, 200, data, {
         'Cache-Control': 'no-store',
+      });
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/catalog/series-info' && req.method === 'GET') {
+      const source = (reqUrl.searchParams.get('source') || '').toLowerCase();
+      const id = reqUrl.searchParams.get('id') || '';
+      const title = reqUrl.searchParams.get('title') || '';
+      if (!id && !title) {
+        await sendJson(req, res, 400, { error: 'معرّف أو عنوان العمل مطلوب' });
+        return;
+      }
+      const data = await getSeriesMetadata({
+        source,
+        id,
+        title,
+        seriesCacheDir: SERIES_CACHE_DIR,
+        bundledDataDir: DATA_DIR,
+      });
+      await sendJson(req, res, 200, data, {
+        'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
       });
       return;
     }

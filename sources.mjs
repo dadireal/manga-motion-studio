@@ -2124,6 +2124,458 @@ export async function recommendVerifiedCatalog({
   };
 }
 
+const DAY_AR = {
+  saturday: 'السبت',
+  sunday: 'الأحد',
+  monday: 'الإثنين',
+  tuesday: 'الثلاثاء',
+  wednesday: 'الأربعاء',
+  thursday: 'الخميس',
+  friday: 'الجمعة',
+};
+
+const ORIG_LANG_AR = {
+  ja: 'اليابان',
+  ko: 'كوريا',
+  zh: 'الصين',
+  'zh-hk': 'الصين',
+  en: 'إنجليزي',
+};
+
+const GENRE_NAME_TO_KEY = {
+  'أكشن': 'action',
+  action: 'action',
+  'مغامرة': 'adventure',
+  'مغامرات': 'adventure',
+  adventure: 'adventure',
+  'كوميديا': 'comedy',
+  'كوميدية': 'comedy',
+  comedy: 'comedy',
+  'دراما': 'drama',
+  drama: 'drama',
+  'فانتازيا': 'fantasy',
+  fantasy: 'fantasy',
+  'تاريخي': 'historical',
+  'تاريخية': 'historical',
+  historical: 'historical',
+  'رعب': 'horror',
+  horror: 'horror',
+  'فنون قتالية': 'martial',
+  'فنون-قتالية': 'martial',
+  'martial arts': 'martial',
+  'غموض': 'mystery',
+  mystery: 'mystery',
+  'نفسي': 'psychological',
+  'نفسية': 'psychological',
+  psychological: 'psychological',
+  'رومانسي': 'romance',
+  'رومانسية': 'romance',
+  romance: 'romance',
+  'خيال علمي': 'scifi',
+  'خيال-علمي': 'scifi',
+  'sci-fi': 'scifi',
+  'شريحة حياة': 'slice',
+  'شريحة من الحياة': 'slice',
+  'شريحة-من-الحياة': 'slice',
+  'slice of life': 'slice',
+  'رياضة': 'sports',
+  'رياضية': 'sports',
+  sports: 'sports',
+};
+
+const KEY_TO_AR_GENRE = {
+  action: 'أكشن',
+  adventure: 'مغامرة',
+  comedy: 'كوميديا',
+  drama: 'دراما',
+  fantasy: 'فانتازيا',
+  historical: 'تاريخي',
+  horror: 'رعب',
+  martial: 'فنون قتالية',
+  mystery: 'غموض',
+  psychological: 'نفسي',
+  romance: 'رومانسي',
+  scifi: 'خيال علمي',
+  slice: 'شريحة حياة',
+  sports: 'رياضة',
+};
+
+function mapGenreTag(rawLabel) {
+  const label = stripTags(String(rawLabel || '')).trim();
+  if (!label) return null;
+  const key = GENRE_NAME_TO_KEY[label.toLowerCase()] || GENRE_NAME_TO_KEY[label] || '';
+  return { label: key && /^[a-z\s-]+$/i.test(label) ? (KEY_TO_AR_GENRE[key] || label) : label, key };
+}
+
+function formatMangatimeSchedule(sched) {
+  if (!sched || !Array.isArray(sched.days) || !sched.days.length) return '';
+  const days = sched.days
+    .map((d) => DAY_AR[String(d || '').toLowerCase()])
+    .filter(Boolean);
+  if (!days.length) return '';
+  return `ينزل كل ${days.join(' و')}`;
+}
+
+function normTitleForMatch(raw) {
+  return cleanDisplayTitle(String(raw || ''))
+    .toLowerCase()
+    .replace(/^\([^)]*\)\s*/g, '')
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+}
+
+function mapMangatimeDetailToInfo(series) {
+  if (!series) return null;
+  const genres = [];
+  const seenG = new Set();
+  for (const g of Array.isArray(series.genres) ? series.genres : []) {
+    const rawName = typeof g === 'string' ? g : (g?.name || g?.slug || '');
+    const mapped = mapGenreTag(rawName);
+    if (mapped && !seenG.has(mapped.label)) {
+      seenG.add(mapped.label);
+      genres.push(mapped);
+    }
+  }
+  const altTitles = [];
+  const seenAlt = new Set();
+  for (const a of Array.isArray(series.alternativeTitles) ? series.alternativeTitles : []) {
+    const t = stripTags(String(typeof a === 'string' ? a : (a?.title || ''))).trim();
+    if (t && !seenAlt.has(t.toLowerCase())) {
+      seenAlt.add(t.toLowerCase());
+      altTitles.push(t);
+    }
+  }
+  const rawBanner = absMangatimeUrl(series.bannerUrl);
+  const rawCover = absMangatimeUrl(series.coverUrl);
+  const ratingNum = Number(series?.stats?.rating);
+  const ratingCount = Number(series?.stats?.ratingCount) || 0;
+  const views = Number(series?.stats?.views) || 0;
+  const statusRaw = String(series.status || '').toLowerCase();
+  const status = ['ongoing', 'completed', 'hiatus', 'cancelled'].includes(statusRaw) ? statusRaw : '';
+  const origLang = String(series.originalLanguage || '').toLowerCase();
+  return {
+    title: stripTags(String(series.nameEn || series.title || '')).trim(),
+    arTitle: stripTags(String(series.nameAr || '')).trim(),
+    description: stripTags(String(series.description || '')).replace(/\s+/g, ' ').trim(),
+    author: stripTags(String(series.author || '')).trim(),
+    artist: stripTags(String(series.artist || '')).trim(),
+    year: series.year ? String(series.year) : '',
+    status,
+    rating: Number.isFinite(ratingNum) && ratingNum > 0 ? Number(ratingNum.toFixed(1)) : null,
+    ratingCount,
+    views,
+    releaseSchedule: formatMangatimeSchedule(series.releaseSchedule),
+    origin: ORIG_LANG_AR[origLang] || '',
+    bannerUrl: rawBanner ? makeProxyCover(rawBanner, `${MT_BASE}/`) : '',
+    coverUrl: rawCover ? makeProxyCover(rawCover, `${MT_BASE}/`) : '',
+    genres: genres.slice(0, 10),
+    altTitles: altTitles.slice(0, 6),
+    format: normalizeMangatimeType(series.type) === 'manga' ? 'manga' : 'manhwa',
+  };
+}
+
+async function fetchMangaDexSeriesInfo(mangaId, titleFallback = '') {
+  const MD_HEADERS = {
+    'User-Agent': 'MangaMotionStudio/2.0 (https://github.com/dadireal/manga-motion-studio)',
+    Accept: 'application/json',
+  };
+  let m = null;
+  if (/^[0-9a-f-]{32,40}$/i.test(mangaId)) {
+    const r = await fetch(`https://api.mangadex.org/manga/${mangaId}?includes[]=author&includes[]=artist&includes[]=cover_art`, {
+      headers: MD_HEADERS,
+      signal: AbortSignal.timeout(5500),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      m = j?.data || null;
+    }
+  } else if (titleFallback) {
+    const qs = new URLSearchParams({
+      title: titleFallback.slice(0, 100),
+      limit: '5',
+      'contentRating[]': 'safe',
+    });
+    qs.append('includes[]', 'author');
+    qs.append('includes[]', 'artist');
+    const r = await fetch(`https://api.mangadex.org/manga?${qs.toString()}`, {
+      headers: MD_HEADERS,
+      signal: AbortSignal.timeout(3500),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const targetNorm = normTitleForMatch(titleFallback);
+      const list = Array.isArray(j?.data) ? j.data : [];
+      m = list.find((cand) => {
+        const titles = [
+          ...Object.values(cand?.attributes?.title || {}),
+          ...(cand?.attributes?.altTitles || []).flatMap((o) => Object.values(o || {})),
+        ];
+        return titles.some((t) => normTitleForMatch(t) === targetNorm);
+      }) || null;
+    }
+  }
+  if (!m?.attributes) return null;
+  const attr = m.attributes;
+  const descObj = attr.description || {};
+  const rawDesc = String(descObj.ar || descObj.en || Object.values(descObj)[0] || '');
+  const desc = stripTags(rawDesc)
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`~#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const rels = Array.isArray(m.relationships) ? m.relationships : [];
+  const author = rels.find((r) => r.type === 'author')?.attributes?.name || '';
+  const artist = rels.find((r) => r.type === 'artist')?.attributes?.name || '';
+  const genres = [];
+  const seenG = new Set();
+  for (const t of Array.isArray(attr.tags) ? attr.tags : []) {
+    const en = t?.attributes?.name?.en || '';
+    const mapped = mapGenreTag(en);
+    if (mapped && !seenG.has(mapped.label)) {
+      seenG.add(mapped.label);
+      genres.push(mapped);
+    }
+  }
+  const altTitles = [];
+  const seenAlt = new Set();
+  for (const o of Array.isArray(attr.altTitles) ? attr.altTitles : []) {
+    for (const v of Object.values(o || {})) {
+      const s = stripTags(String(v || '')).trim();
+      if (s && !seenAlt.has(s.toLowerCase())) {
+        seenAlt.add(s.toLowerCase());
+        altTitles.push(s);
+      }
+    }
+  }
+  const origLang = String(attr.originalLanguage || '').toLowerCase();
+  const statusRaw = String(attr.status || '').toLowerCase();
+  return {
+    title: Object.values(attr.title || {})[0] || '',
+    arTitle: attr.title?.ar || '',
+    description: desc,
+    author: stripTags(String(author)).trim(),
+    artist: stripTags(String(artist)).trim(),
+    year: attr.year ? String(attr.year) : '',
+    status: ['ongoing', 'completed', 'hiatus', 'cancelled'].includes(statusRaw) ? statusRaw : '',
+    rating: null,
+    ratingCount: 0,
+    views: 0,
+    releaseSchedule: '',
+    origin: ORIG_LANG_AR[origLang] || '',
+    bannerUrl: '',
+    coverUrl: '',
+    genres: genres.slice(0, 10),
+    altTitles: altTitles.slice(0, 6),
+    format: origLang === 'ko' || origLang === 'zh' || origLang === 'zh-hk' ? 'manhwa' : 'manga',
+  };
+}
+
+const seriesInfoMemCache = new Map();
+const SERIES_INFO_MEM_MAX = 200;
+const SERIES_INFO_MEM_TTL_MS = 20 * 60 * 1000;
+
+function getMemSeriesInfo(key) {
+  const hit = seriesInfoMemCache.get(key);
+  if (!hit) return undefined;
+  if (Date.now() - hit.ts > SERIES_INFO_MEM_TTL_MS) {
+    seriesInfoMemCache.delete(key);
+    return undefined;
+  }
+  return hit.value; // may be null (negative cache hit)
+}
+
+function setMemSeriesInfo(key, value) {
+  if (seriesInfoMemCache.size >= SERIES_INFO_MEM_MAX) {
+    const firstK = seriesInfoMemCache.keys().next().value;
+    if (firstK) seriesInfoMemCache.delete(firstK);
+  }
+  seriesInfoMemCache.set(key, { ts: Date.now(), value });
+}
+
+/**
+ * Unified Series Metadata + Similar Picks endpoint backend:
+ * Fetches rich Arabic synopsis, author/artist, year, release day, banner & genres
+ * strictly from trusted MangaTime/MangaDex APIs + bundled verified catalog (zero SSRF).
+ */
+export async function getSeriesMetadata({
+  source = '',
+  id = '',
+  title = '',
+  seriesCacheDir = '',
+  bundledDataDir = '',
+} = {}) {
+  const safeSrc = String(source || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+  const safeId = String(id || '').trim().slice(0, 320);
+  const safeTitle = stripTags(String(title || '')).trim().slice(0, 140);
+
+  // Load bundled verified catalog for instant fallback + similar-works matching
+  let verifiedPool = [];
+  let bundledFeatured = [];
+  if (bundledDataDir) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(path.join(bundledDataDir, 'verified_complete_ar.json'), 'utf8'));
+      if (Array.isArray(parsed?.items)) verifiedPool = parsed.items;
+      if (Array.isArray(parsed?.featured)) bundledFeatured = parsed.featured;
+    } catch {}
+  }
+
+  const targetNorm = normTitleForMatch(safeTitle);
+  const localHit =
+    bundledFeatured.find((x) => (safeId && (x.id === safeId || x.url === safeId)) || (targetNorm && normTitleForMatch(x.title) === targetNorm)) ||
+    verifiedPool.find((x) => (safeId && (x.id === safeId || x.url === safeId)) || (targetNorm && normTitleForMatch(x.title) === targetNorm)) ||
+    null;
+
+  const cacheKey = `v1::${safeSrc}::${safeId || targetNorm}`;
+  const cachePath = seriesCacheDir ? path.join(seriesCacheDir, `series_info_${hashKey(cacheKey)}.json`) : '';
+
+  let remoteInfo = getMemSeriesInfo(cacheKey);
+  const hasMemHit = remoteInfo !== undefined;
+  if (!hasMemHit) remoteInfo = null;
+
+  if (!hasMemHit && cachePath) {
+    try {
+      const stat = await fs.stat(cachePath);
+      if (Date.now() - stat.mtimeMs < 24 * 3600 * 1000) {
+        remoteInfo = JSON.parse(await fs.readFile(cachePath, 'utf8'));
+        setMemSeriesInfo(cacheKey, remoteInfo);
+      }
+    } catch {}
+  }
+
+  if (!hasMemHit && !remoteInfo) {
+    try {
+      if (safeSrc === 'mangatime') {
+        const ref = parseMangatimeSeriesRef(safeId);
+        if (ref?.slug) {
+          const s = await withTimeout(mtTrpc('content.getSeriesBySlug', { slug: ref.slug }, 6000), 6500, null);
+          remoteInfo = mapMangatimeDetailToInfo(s);
+        }
+      } else if (safeSrc === 'mangadex' && /^[0-9a-f-]{32,40}$/i.test(safeId)) {
+        remoteInfo = await withTimeout(fetchMangaDexSeriesInfo(safeId, ''), 6000, null);
+      } else {
+        // Cross-source Arabic enrichment for 3asq / azora / fareeqx / onma / xsano / merged:
+        // Try fast MangaTime title lookup first (for Arabic synopsis + schedule + banner), then MangaDex fallback.
+        const lookupTitle = cleanDisplayTitle(safeTitle || localHit?.title || '').replace(/^\([^)]*\)\s*/g, '').trim();
+        if (lookupTitle.length >= 2) {
+          const mtSearch = await withTimeout(
+            mtTrpc('search.searchSeries', { query: lookupTitle, filters: {}, limit: 5, page: 1, sortBy: 'relevance', sortOrder: 'desc' }, 3000),
+            3400,
+            null
+          );
+          const lookupNorm = normTitleForMatch(lookupTitle);
+          const mtMatch = (mtSearch?.results || []).find((cand) => {
+            const cEn = normTitleForMatch(cand.nameEn || cand.title || '');
+            const cAr = normTitleForMatch(cand.nameAr || '');
+            return (cEn && cEn === lookupNorm) || (cAr && cAr === lookupNorm);
+          });
+          if (mtMatch?.slug) {
+            const s = await withTimeout(mtTrpc('content.getSeriesBySlug', { slug: mtMatch.slug }, 3500), 3800, null);
+            remoteInfo = mapMangatimeDetailToInfo(s);
+          }
+          if (!remoteInfo) {
+            remoteInfo = await withTimeout(fetchMangaDexSeriesInfo('', lookupTitle), 3800, null);
+          }
+        }
+      }
+    } catch {}
+
+    // Cache both hits and misses in bounded in-memory LRU; only persist positive hits to disk
+    setMemSeriesInfo(cacheKey, remoteInfo || null);
+    if (remoteInfo && cachePath) {
+      await fs.writeFile(cachePath, JSON.stringify(remoteInfo), 'utf8').catch(() => {});
+    }
+  }
+
+  // Merge remote metadata with bundled verified metadata cleanly
+  const mergedGenres = [];
+  const seenGenreLabels = new Set();
+  const addGenre = (g) => {
+    const mapped = typeof g === 'string' ? mapGenreTag(g) : g;
+    if (mapped && mapped.label && !seenGenreLabels.has(mapped.label)) {
+      seenGenreLabels.add(mapped.label);
+      mergedGenres.push(mapped);
+    }
+  };
+  for (const g of remoteInfo?.genres || []) addGenre(g);
+  for (const g of localHit?.genres || []) addGenre(KEY_TO_AR_GENRE[g] || g);
+  for (const g of localHit?.tags || []) addGenre(g);
+
+  const genreWeights = new Map();
+  mergedGenres.forEach((g, idx) => {
+    if (g.key && !genreWeights.has(g.key)) {
+      genreWeights.set(g.key, idx === 0 ? 7 : idx === 1 ? 5 : 3);
+    }
+  });
+  const targetFormat = remoteInfo?.format || localHit?.format || '';
+
+  // Compute up to 6 diverse Similar Works from the verified-complete Arabic pool (0ms!)
+  const excludeNorms = new Set([targetNorm, normTitleForMatch(remoteInfo?.title || ''), normTitleForMatch(localHit?.title || '')].filter(Boolean));
+  const franchiseKey = (t) =>
+    cleanDisplayTitle(String(t || ''))
+      .toLowerCase()
+      .replace(/^\([^)]*\)\s*/g, '')
+      .replace(/[^a-z0-9\u0600-\u06ff\s]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .join(' ');
+
+  const rankedSimilar = verifiedPool
+    .filter((cand) => {
+      if (safeId && (cand.id === safeId || cand.url === safeId)) return false;
+      const cn = normTitleForMatch(cand.title);
+      return !cn || !excludeNorms.has(cn);
+    })
+    .map((cand) => {
+      const cg = Array.isArray(cand.genres) ? cand.genres : [];
+      const overlap = cg.reduce((acc, k) => acc + (genreWeights.get(k) || 0), 0);
+      const fmtBonus = targetFormat && cand.format === targetFormat ? 2 : 0;
+      const chBonus = Math.min(2, (Number(cand.chapterCount) || 0) / 300);
+      return { cand, score: overlap + fmtBonus + chBonus };
+    })
+    .filter((x) => x.score >= 3)
+    .sort((a, b) => b.score - a.score);
+
+  const similar = [];
+  const seenFranchise = new Set(
+    [franchiseKey(safeTitle), franchiseKey(remoteInfo?.title || ''), franchiseKey(localHit?.title || '')].filter(Boolean)
+  );
+  for (const { cand } of rankedSimilar) {
+    const fk = franchiseKey(cand.title);
+    if (fk && seenFranchise.has(fk)) continue;
+    if (fk) seenFranchise.add(fk);
+    similar.push(cand);
+    if (similar.length >= 6) break;
+  }
+
+  const finalTitle = remoteInfo?.title || localHit?.title || safeTitle;
+  const finalArTitle = remoteInfo?.arTitle || localHit?.arTitle || '';
+  const mainTitleSet = new Set([finalTitle, finalArTitle].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
+  const cleanAltTitles = (remoteInfo?.altTitles || [])
+    .filter((alt) => !mainTitleSet.has(String(alt || '').trim().toLowerCase()))
+    .slice(0, 6);
+
+  return {
+    source: safeSrc || localHit?.source || '',
+    title: finalTitle,
+    arTitle: finalArTitle,
+    description: remoteInfo?.description || localHit?.description || '',
+    author: remoteInfo?.author || localHit?.author || '',
+    artist: remoteInfo?.artist || '',
+    year: remoteInfo?.year || (localHit?.year && !String(localHit.year).includes('⭐') ? String(localHit.year) : ''),
+    status: remoteInfo?.status || localHit?.status || '',
+    rating: remoteInfo?.rating ?? (Number(String(localHit?.year || '').match(/⭐\s*(\d+(?:\.\d+)?)/)?.[1]) || null),
+    ratingCount: remoteInfo?.ratingCount || 0,
+    views: remoteInfo?.views || 0,
+    releaseSchedule: remoteInfo?.releaseSchedule || '',
+    origin: remoteInfo?.origin || '',
+    bannerUrl: remoteInfo?.bannerUrl || localHit?.bannerUrl || '',
+    coverUrl: remoteInfo?.coverUrl || localHit?.coverUrl || '',
+    genres: mergedGenres.slice(0, 10),
+    altTitles: cleanAltTitles,
+    similar,
+  };
+}
+
 /**
  * Unified "الكل" (All Sources) catalog & search:
  * Resolves Arabic/English aliases automatically and queries ALL 7 Arabic sources in parallel!

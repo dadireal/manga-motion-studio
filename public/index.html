@@ -216,8 +216,10 @@
     </div>
 
     <div id="mdChaptersView" class="home-chapters-view hidden">
-      <div class="home-series-header">
-        <img id="mdSelectedCover" class="home-series-cover hidden" width="116" height="174" alt="" />
+      <div class="home-series-header has-backdrop">
+        <div id="mdSeriesBackdrop" class="series-header-backdrop" aria-hidden="true"></div>
+        <div class="series-header-scrim" aria-hidden="true"></div>
+        <img id="mdSelectedCover" class="home-series-cover hidden" width="136" height="204" alt="" />
         <div class="home-series-info">
           <div class="home-series-top-row">
             <button type="button" id="mdBackToGridBtn" class="btn">رجوع للقائمة</button>
@@ -238,20 +240,46 @@
           </div>
           <h2 id="mdSelectedTitle" class="home-series-title"></h2>
           <div id="mdSelectedMeta" class="home-series-meta"></div>
-          <div class="home-series-filter-row">
-            <input id="mdChapterFilter" type="search" class="url-input search-rtl" style="flex:1; min-width:180px; max-width:280px;" aria-label="تصفية الفصول" placeholder="تصفية برقم أو عنوان الفصل…" />
-            <form id="mdJumpChapterForm" class="chapter-jump-form" autocomplete="off">
-              <input id="mdJumpChapterInput" type="number" step="any" min="0" class="url-input chapter-jump-input" aria-label="الانتقال السريع لرقم فصل" placeholder="رقم فصل…" />
-              <button type="submit" class="btn btn-compact">انتقال</button>
-            </form>
-            <button type="button" id="mdChapterSortBtn" class="btn btn-compact" aria-label="عكس ترتيب الفصول">الأقدم أولاً ↑</button>
+          <div id="mdSeriesFacts" class="series-facts-row hidden"></div>
+          <div id="mdSeriesSynopsisWrap" class="series-synopsis-wrap hidden">
+            <p id="mdSeriesSynopsis" class="series-synopsis clamped"></p>
+            <button type="button" id="mdSynopsisToggleBtn" class="series-synopsis-toggle hidden">عرض المزيد</button>
           </div>
+          <div id="mdSeriesGenres" class="series-genres-row hidden"></div>
+          <div id="mdLatestChaptersRow" class="series-latest-row hidden"></div>
         </div>
       </div>
-      <div id="mdChapterRanges" class="chapter-range-bar hidden" role="tablist" aria-label="نطاقات الفصول"></div>
-      <div id="mdChaptersList" class="home-chapters-list"></div>
-      <div id="mdChaptersMoreWrap" class="md-load-more-wrap hidden">
-        <button type="button" id="mdChaptersMoreBtn" class="btn">عرض فصول أكثر</button>
+
+      <div class="series-subbar">
+        <div id="mdSeriesSubTabs" class="md-source-tabs" role="tablist" aria-label="أقسام صفحة العمل">
+          <button type="button" role="tab" aria-selected="true" class="md-tab active" data-series-tab="chapters">الفصول</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="info">معلومات وأعمال مشابهة</button>
+        </div>
+
+        <div id="mdChapterFilterRow" class="home-series-filter-row">
+          <input id="mdChapterFilter" type="search" class="url-input search-rtl" style="flex:1; min-width:180px; max-width:280px;" aria-label="تصفية الفصول" placeholder="تصفية برقم أو عنوان الفصل…" />
+          <form id="mdJumpChapterForm" class="chapter-jump-form" autocomplete="off">
+            <input id="mdJumpChapterInput" type="number" step="any" min="0" class="url-input chapter-jump-input" aria-label="الانتقال السريع لرقم فصل" placeholder="رقم فصل…" />
+            <button type="submit" class="btn btn-compact">انتقال</button>
+          </form>
+          <button type="button" id="mdChapterSortBtn" class="btn btn-compact" aria-label="عكس ترتيب الفصول">الأقدم أولاً ↑</button>
+        </div>
+      </div>
+
+      <div id="mdChaptersPane">
+        <div id="mdChapterRanges" class="chapter-range-bar hidden" role="tablist" aria-label="نطاقات الفصول"></div>
+        <div id="mdChaptersList" class="home-chapters-list"></div>
+        <div id="mdChaptersMoreWrap" class="md-load-more-wrap hidden">
+          <button type="button" id="mdChaptersMoreBtn" class="btn">عرض فصول أكثر</button>
+        </div>
+      </div>
+
+      <div id="mdSeriesInfoPane" class="series-info-pane hidden">
+        <div id="mdSeriesDetailCard" class="series-detail-card"></div>
+        <div id="mdSimilarSection" class="series-similar-section hidden">
+          <h3 class="series-similar-heading">أعمال مشابهة قد تعجبك (فصول عربية كاملة)</h3>
+          <div id="mdSimilarGrid" class="home-catalog-grid"></div>
+        </div>
       </div>
     </div>
   </section>

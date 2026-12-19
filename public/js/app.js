@@ -75,6 +75,20 @@ const ui = {
   mdSelectedCover: $('mdSelectedCover'),
   mdSelectedTitle: $('mdSelectedTitle'),
   mdSelectedMeta: $('mdSelectedMeta'),
+  mdSeriesBackdrop: $('mdSeriesBackdrop'),
+  mdSeriesFacts: $('mdSeriesFacts'),
+  mdSeriesSynopsisWrap: $('mdSeriesSynopsisWrap'),
+  mdSeriesSynopsis: $('mdSeriesSynopsis'),
+  mdSynopsisToggleBtn: $('mdSynopsisToggleBtn'),
+  mdSeriesGenres: $('mdSeriesGenres'),
+  mdLatestChaptersRow: $('mdLatestChaptersRow'),
+  mdSeriesSubTabs: $('mdSeriesSubTabs'),
+  mdChapterFilterRow: $('mdChapterFilterRow'),
+  mdChaptersPane: $('mdChaptersPane'),
+  mdSeriesInfoPane: $('mdSeriesInfoPane'),
+  mdSeriesDetailCard: $('mdSeriesDetailCard'),
+  mdSimilarSection: $('mdSimilarSection'),
+  mdSimilarGrid: $('mdSimilarGrid'),
   mdChapterFilter: $('mdChapterFilter'),
   mdJumpChapterForm: $('mdJumpChapterForm'),
   mdJumpChapterInput: $('mdJumpChapterInput'),
@@ -3043,6 +3057,7 @@ function setupLoadedChaptersUi() {
   ui.mdChapterSortBtn.textContent = mdCatalog.chapterSort === 'desc' ? 'الأحدث أولاً ↓' : 'الأقدم أولاً ↑';
   renderChapterRangeBar();
   renderMdChapters(ui.mdChapterFilter.value);
+  renderSeriesLatestChapters();
 }
 
 async function openCatalogChapters(item, overrideLang = null) {
@@ -3055,6 +3070,7 @@ async function openCatalogChapters(item, overrideLang = null) {
   ui.mdGridWrap.classList.add('hidden');
   ui.mdChaptersView.classList.remove('hidden');
   syncHeroVisibility();
+  resetSeriesDetailUi(item);
   ui.mdSelectedTitle.textContent = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
   const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status], ...(item.tags || [])].filter(Boolean);
   ui.mdSelectedMeta.textContent = metaParts.join(' • ');
@@ -3079,6 +3095,9 @@ async function openCatalogChapters(item, overrideLang = null) {
   ui.mdJumpChapterInput.value = '';
   ui.mdChaptersList.innerHTML = '<div style="color:var(--text-2); padding:14px;">جارٍ جلب جميع الفصول المتاحة…</div>';
   window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // Load rich series metadata & similar picks in parallel (non-blocking!)
+  loadSeriesMetadata(item, itemSource, sToken);
 
   try {
     const idVal = item.url || item.id;
@@ -5191,6 +5210,372 @@ document.addEventListener('keydown', (e) => {
     closeThemeMenu();
     if (ui.pickerModal && !ui.pickerModal.classList.contains('hidden')) closePickerModal();
   }
+});
+
+// ==================== PHASE 2: RICH SERIES DETAIL PAGE ====================
+
+function setSeriesSubTab(tabName) {
+  const activeTab = tabName === 'info' ? 'info' : 'chapters';
+  ui.mdSeriesSubTabs?.querySelectorAll('.md-tab').forEach((btn) => {
+    const isActive = btn.dataset.seriesTab === activeTab;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
+  ui.mdChaptersPane?.classList.toggle('hidden', activeTab !== 'chapters');
+  ui.mdChapterFilterRow?.classList.toggle('hidden', activeTab !== 'chapters');
+  ui.mdSeriesInfoPane?.classList.toggle('hidden', activeTab !== 'info');
+}
+
+function setSeriesHeaderBackdrop(imgUrl) {
+  const headerEl = ui.mdSeriesBackdrop?.parentElement;
+  if (!ui.mdSeriesBackdrop || !headerEl) return;
+  if (isSafeImageSrc(imgUrl)) {
+    ui.mdSeriesBackdrop.style.backgroundImage = `url("${imgUrl.replace(/"/g, '%22')}")`;
+    headerEl.classList.add('backdrop-active');
+  } else {
+    ui.mdSeriesBackdrop.style.backgroundImage = 'none';
+    headerEl.classList.remove('backdrop-active');
+  }
+}
+
+function resetSeriesDetailUi(item) {
+  setSeriesSubTab('chapters');
+  setSeriesHeaderBackdrop(item?.bannerUrl || item?.coverUrl || '');
+  if (ui.mdSeriesFacts) {
+    ui.mdSeriesFacts.innerHTML = '';
+    ui.mdSeriesFacts.classList.add('hidden');
+  }
+  if (ui.mdSeriesSynopsisWrap) {
+    ui.mdSeriesSynopsisWrap.classList.add('hidden');
+    ui.mdSeriesSynopsis.textContent = '';
+    ui.mdSeriesSynopsis.classList.add('clamped');
+    ui.mdSynopsisToggleBtn.textContent = 'عرض المزيد';
+    ui.mdSynopsisToggleBtn.classList.add('hidden');
+  }
+  if (ui.mdSeriesGenres) {
+    ui.mdSeriesGenres.innerHTML = '';
+    ui.mdSeriesGenres.classList.add('hidden');
+  }
+  if (ui.mdLatestChaptersRow) {
+    ui.mdLatestChaptersRow.innerHTML = '';
+    ui.mdLatestChaptersRow.classList.add('hidden');
+  }
+  if (ui.mdSeriesDetailCard) {
+    ui.mdSeriesDetailCard.innerHTML = '';
+    const loadingP = document.createElement('p');
+    loadingP.className = 'hint-text';
+    loadingP.textContent = 'جارٍ تحميل معلومات العمل…';
+    ui.mdSeriesDetailCard.appendChild(loadingP);
+  }
+  if (ui.mdSimilarSection) ui.mdSimilarSection.classList.add('hidden');
+  if (ui.mdSimilarGrid) ui.mdSimilarGrid.innerHTML = '';
+  const infoTabBtn = ui.mdSeriesSubTabs?.querySelector('[data-series-tab="info"]');
+  if (infoTabBtn) infoTabBtn.textContent = 'معلومات وأعمال مشابهة';
+
+  // Immediately show inline description if already present on the item (e.g. from Hero Spotlight)
+  if (item?.description) {
+    applySynopsisText(item.description);
+  }
+}
+
+function applySynopsisText(desc) {
+  if (!ui.mdSeriesSynopsisWrap || !ui.mdSeriesSynopsis) return;
+  const clean = String(desc || '').trim();
+  if (!clean) {
+    ui.mdSeriesSynopsisWrap.classList.add('hidden');
+    return;
+  }
+  ui.mdSeriesSynopsis.textContent = clean;
+  ui.mdSeriesSynopsis.classList.add('clamped');
+  ui.mdSeriesSynopsisWrap.classList.remove('hidden');
+  ui.mdSynopsisToggleBtn.textContent = 'عرض المزيد';
+  ui.mdSynopsisToggleBtn.classList.add('hidden');
+  requestAnimationFrame(() => {
+    if (!ui.mdSeriesSynopsis || !ui.mdSynopsisToggleBtn) return;
+    const isOverflowing = ui.mdSeriesSynopsis.scrollHeight > ui.mdSeriesSynopsis.clientHeight + 2;
+    ui.mdSynopsisToggleBtn.classList.toggle('hidden', !isOverflowing);
+  });
+}
+
+function jumpToCatalogGenre(genreKey) {
+  if (!genreKey) return;
+  ui.mdChaptersView.classList.add('hidden');
+  ui.mdGridWrap.classList.remove('hidden');
+  ui.mdSearchInput.value = '';
+  // Always switch to a genre-capable source and clear stale format/status filters
+  const genreCapable = new Set(['complete', 'all', 'mangatime', 'onma', '3asq', 'fareeqx', 'mangadex']);
+  if (!genreCapable.has(mdCatalog.source)) {
+    mdCatalog.source = 'complete';
+  }
+  mdCatalog.tag = genreKey;
+  mdCatalog.format = '';
+  mdCatalog.status = '';
+  ui.mdGenreChips?.querySelectorAll('.md-genre-chip').forEach((c) => {
+    c.classList.toggle('active', (c.dataset.tag || '') === genreKey);
+  });
+  ui.mdFormatChips?.querySelectorAll('.md-format-chip').forEach((c) => {
+    c.classList.toggle('active', (c.dataset.format || '') === '');
+  });
+  ui.mdStatusChips?.querySelectorAll('.md-status-chip').forEach((c) => {
+    c.classList.toggle('active', (c.dataset.status || '') === '');
+  });
+  syncCatalogControlsVisibility();
+  loadCatalogPage({ reset: true });
+}
+
+function renderSeriesLatestChapters() {
+  if (!ui.mdLatestChaptersRow) return;
+  ui.mdLatestChaptersRow.innerHTML = '';
+  const chs = mdCatalog.currentChapters || [];
+  if (chs.length < 2) {
+    ui.mdLatestChaptersRow.classList.add('hidden');
+    return;
+  }
+  const latestThree = chs
+    .map((ch, idx) => ({ ch, idx, num: typeof ch.num === 'number' && Number.isFinite(ch.num) ? ch.num : idx }))
+    .sort((a, b) => b.num - a.num || b.idx - a.idx)
+    .slice(0, 3)
+    .map((x) => x.ch);
+  const lbl = document.createElement('span');
+  lbl.className = 'series-latest-label';
+  lbl.textContent = 'آخر الفصول:';
+  ui.mdLatestChaptersRow.appendChild(lbl);
+
+  for (const ch of latestThree) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'series-latest-pill';
+    btn.textContent = ch.chapter ? `الفصل ${ch.chapter}` : (ch.title || 'فصل');
+    btn.addEventListener('click', () => {
+      loadChapterFromUrl(ch.url, {
+        continueSession: false,
+        seriesChapters: mdCatalog.currentChapters,
+        seriesItem: mdCatalog.selectedItem,
+      });
+    });
+    ui.mdLatestChaptersRow.appendChild(btn);
+  }
+  ui.mdLatestChaptersRow.classList.remove('hidden');
+}
+
+function formatCompactViews(n) {
+  const num = Number(n) || 0;
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M مشاهدة`;
+  if (num >= 1000) return `${Math.round(num / 1000)}K مشاهدة`;
+  return num > 0 ? `${numFmt.format(num)} مشاهدة` : '';
+}
+
+function renderSeriesInfo(info, item) {
+  if (!info) return;
+
+  if (isSafeImageSrc(info.bannerUrl)) {
+    setSeriesHeaderBackdrop(info.bannerUrl);
+  }
+
+  if (info.arTitle && info.title && !item.arTitle && ui.mdSelectedTitle) {
+    ui.mdSelectedTitle.textContent = `${info.arTitle} (${info.title})`;
+  }
+
+  // Fact pills in header
+  if (ui.mdSeriesFacts) {
+    ui.mdSeriesFacts.innerHTML = '';
+    const addFact = (text, extraCls = '') => {
+      if (!text) return;
+      const el = document.createElement('span');
+      el.className = `series-fact-pill${extraCls ? ` ${extraCls}` : ''}`;
+      el.textContent = text;
+      ui.mdSeriesFacts.appendChild(el);
+    };
+    if (info.rating) {
+      addFact(info.ratingCount > 0 ? `⭐ ${info.rating} (${numFmt.format(info.ratingCount)})` : `⭐ ${info.rating}`, 'rating');
+    }
+    if (info.status && MD_STATUS_AR[info.status]) {
+      addFact(MD_STATUS_AR[info.status]);
+    }
+    if (info.releaseSchedule) {
+      addFact(`🗓️ ${info.releaseSchedule}`, 'schedule');
+    }
+    if (info.origin) addFact(info.origin);
+    if (info.year) addFact(`📅 ${info.year}`);
+    if (info.author) addFact(`✍️ ${info.author}`);
+    if (info.artist && info.artist !== info.author) addFact(`🎨 ${info.artist}`);
+    const viewsTxt = formatCompactViews(info.views);
+    if (viewsTxt) addFact(`👁️ ${viewsTxt}`);
+    ui.mdSeriesFacts.classList.toggle('hidden', ui.mdSeriesFacts.children.length === 0);
+  }
+
+  if (info.description) {
+    applySynopsisText(info.description);
+  }
+
+  // Clickable genre chips
+  if (ui.mdSeriesGenres) {
+    ui.mdSeriesGenres.innerHTML = '';
+    for (const g of info.genres || []) {
+      if (!g?.label) continue;
+      if (g.key) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'series-genre-pill clickable';
+        btn.textContent = g.label;
+        btn.title = `تصفح أعمال ${g.label}`;
+        btn.addEventListener('click', () => jumpToCatalogGenre(g.key));
+        ui.mdSeriesGenres.appendChild(btn);
+      } else {
+        const span = document.createElement('span');
+        span.className = 'series-genre-pill';
+        span.textContent = g.label;
+        ui.mdSeriesGenres.appendChild(span);
+      }
+    }
+    ui.mdSeriesGenres.classList.toggle('hidden', ui.mdSeriesGenres.children.length === 0);
+  }
+
+  // Detailed Info Pane
+  if (ui.mdSeriesDetailCard) {
+    ui.mdSeriesDetailCard.innerHTML = '';
+    const heading = document.createElement('h3');
+    heading.style.cssText = 'font-size:15px; font-weight:900;';
+    heading.textContent = 'نبذة وتفاصيل العمل';
+    ui.mdSeriesDetailCard.appendChild(heading);
+
+    const fullDesc = document.createElement('p');
+    fullDesc.className = 'series-synopsis';
+    fullDesc.textContent = info.description || 'لا تتوفر نبذة مفصلة لهذا العمل حالياً من المصدر.';
+    ui.mdSeriesDetailCard.appendChild(fullDesc);
+
+    const statsGrid = document.createElement('div');
+    statsGrid.className = 'series-detail-grid';
+    const detailRows = [
+      ['المؤلف', info.author],
+      ['الرسّام', info.artist],
+      ['الحالة', info.status ? (MD_STATUS_AR[info.status] || info.status) : ''],
+      ['سنة الإصدار', info.year],
+      ['الأصل', info.origin],
+      ['مواعيد النشر', info.releaseSchedule],
+      ['التقييم', info.rating ? `${info.rating}${info.ratingCount ? ` (${numFmt.format(info.ratingCount)} تقييم)` : ''}` : ''],
+      ['المصدر الحالي', item.sourceLabel || SOURCE_LABELS[item.source] || ''],
+    ].filter(([, v]) => Boolean(v));
+
+    for (const [k, v] of detailRows) {
+      const box = document.createElement('div');
+      box.className = 'series-detail-stat';
+      const lbl = document.createElement('span');
+      lbl.textContent = k;
+      const val = document.createElement('strong');
+      val.textContent = v;
+      box.append(lbl, val);
+      statsGrid.appendChild(box);
+    }
+    if (detailRows.length) ui.mdSeriesDetailCard.appendChild(statsGrid);
+
+    if (Array.isArray(info.altTitles) && info.altTitles.length) {
+      const altLbl = document.createElement('div');
+      altLbl.style.cssText = 'font-size:12px; font-weight:800; color:var(--text-3);';
+      altLbl.textContent = 'أسماء بديلة:';
+      const altRow = document.createElement('div');
+      altRow.className = 'series-alt-titles';
+      for (const alt of info.altTitles) {
+        const chip = document.createElement('span');
+        chip.className = 'series-alt-chip';
+        chip.textContent = alt;
+        altRow.appendChild(chip);
+      }
+      ui.mdSeriesDetailCard.append(altLbl, altRow);
+    }
+  }
+
+  // Similar verified-complete Arabic picks
+  const similar = Array.isArray(info.similar) ? info.similar : [];
+  if (ui.mdSimilarSection && ui.mdSimilarGrid) {
+    ui.mdSimilarGrid.innerHTML = '';
+    if (similar.length > 0) {
+      const frag = document.createDocumentFragment();
+      for (const sim of similar) frag.appendChild(createCatalogCard(sim));
+      ui.mdSimilarGrid.appendChild(frag);
+      ui.mdSimilarSection.classList.remove('hidden');
+    } else {
+      ui.mdSimilarSection.classList.add('hidden');
+    }
+  }
+
+  const infoTabBtn = ui.mdSeriesSubTabs?.querySelector('[data-series-tab="info"]');
+  if (infoTabBtn) {
+    infoTabBtn.textContent = similar.length
+      ? `معلومات وأعمال مشابهة (${similar.length})`
+      : 'معلومات العمل';
+  }
+}
+
+async function loadSeriesMetadata(item, itemSource, sToken) {
+  const idVal = String(item?.url || item?.id || '').trim();
+  const titleVal = String(item?.title || item?.arTitle || '').trim();
+  if (!idVal && !titleVal) return;
+
+  const qs = new URLSearchParams({ source: itemSource || '', id: idVal, title: titleVal });
+  const ep = `/api/catalog/series-info?${qs.toString()}`;
+  mdCatalog._seriesInfoCache = mdCatalog._seriesInfoCache || new Map();
+  const cached = mdCatalog._seriesInfoCache.get(ep);
+  if (cached && Date.now() - cached.ts < 20 * 60 * 1000) {
+    if (sToken === mdCatalog.seriesLoadToken) renderSeriesInfo(cached.data, item);
+    return;
+  }
+
+  const renderFallback = () => {
+    if (sToken !== mdCatalog.seriesLoadToken) return;
+    renderSeriesInfo(
+      {
+        title: item?.title || '',
+        arTitle: item?.arTitle || '',
+        description: item?.description || '',
+        author: item?.author || '',
+        artist: '',
+        year: item?.year && !String(item.year).includes('⭐') ? String(item.year) : '',
+        status: item?.status || '',
+        rating: null,
+        ratingCount: 0,
+        views: 0,
+        releaseSchedule: '',
+        origin: '',
+        bannerUrl: '',
+        genres: (item?.tags || []).map((label) => ({ label, key: '' })),
+        altTitles: [],
+        similar: [],
+      },
+      item
+    );
+  };
+
+  try {
+    const res = await fetch(ep);
+    if (!res.ok) {
+      renderFallback();
+      return;
+    }
+    const data = await res.json();
+    if (mdCatalog._seriesInfoCache.size >= 40) {
+      const firstK = mdCatalog._seriesInfoCache.keys().next().value;
+      if (firstK) mdCatalog._seriesInfoCache.delete(firstK);
+    }
+    mdCatalog._seriesInfoCache.set(ep, { ts: Date.now(), data });
+    if (sToken === mdCatalog.seriesLoadToken) {
+      renderSeriesInfo(data, item);
+    }
+  } catch {
+    renderFallback();
+  }
+}
+
+ui.mdSynopsisToggleBtn?.addEventListener('click', () => {
+  if (!ui.mdSeriesSynopsis) return;
+  const expanded = !ui.mdSeriesSynopsis.classList.toggle('clamped');
+  ui.mdSynopsisToggleBtn.textContent = expanded ? 'عرض أقل' : 'عرض المزيد';
+});
+
+ui.mdSeriesSubTabs?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.md-tab');
+  if (!btn?.dataset.seriesTab) return;
+  setSeriesSubTab(btn.dataset.seriesTab);
 });
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
