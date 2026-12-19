@@ -4969,14 +4969,47 @@ function applyTheme(rawTheme, { sync = true } = {}) {
 
 function closeThemeMenu() {
   ui.themeMenu?.classList.add('hidden');
+  document.getElementById('themeMenuBackdrop')?.classList.add('hidden');
   ui.themeToggleBtn?.setAttribute('aria-expanded', 'false');
+}
+
+function positionThemeMenu() {
+  if (!ui.themeMenu || !ui.themeToggleBtn) return;
+  if (window.innerWidth <= 768) {
+    // Mobile: CSS handles native bottom-sheet layout (left/right/bottom fixed)
+    ui.themeMenu.style.top = '';
+    ui.themeMenu.style.left = '';
+    ui.themeMenu.style.right = '';
+    return;
+  }
+  const rect = ui.themeToggleBtn.getBoundingClientRect();
+  const menuW = Math.max(210, ui.themeMenu.offsetWidth || 216);
+  const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuW - 12));
+  const top = Math.min(rect.bottom + 8, window.innerHeight - 240);
+  ui.themeMenu.style.left = `${Math.round(clampedLeft)}px`;
+  ui.themeMenu.style.right = 'auto';
+  ui.themeMenu.style.top = `${Math.round(Math.max(12, top))}px`;
 }
 
 ui.themeToggleBtn?.addEventListener('click', (e) => {
   e.stopPropagation();
   const isOpen = !ui.themeMenu.classList.contains('hidden');
-  ui.themeMenu.classList.toggle('hidden', isOpen);
-  ui.themeToggleBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+  if (isOpen) {
+    closeThemeMenu();
+  } else {
+    ui.themeMenu.classList.remove('hidden');
+    if (window.innerWidth <= 768) {
+      document.getElementById('themeMenuBackdrop')?.classList.remove('hidden');
+    }
+    positionThemeMenu();
+    ui.themeToggleBtn.setAttribute('aria-expanded', 'true');
+  }
+});
+
+document.getElementById('closeThemeMenuBtn')?.addEventListener('click', closeThemeMenu);
+document.getElementById('themeMenuBackdrop')?.addEventListener('click', closeThemeMenu);
+window.addEventListener('resize', () => {
+  if (ui.themeMenu && !ui.themeMenu.classList.contains('hidden')) positionThemeMenu();
 });
 
 ui.themeMenu?.addEventListener('click', (e) => {
@@ -4988,7 +5021,7 @@ ui.themeMenu?.addEventListener('click', (e) => {
 
 document.addEventListener('click', (e) => {
   if (!ui.themeMenu || ui.themeMenu.classList.contains('hidden')) return;
-  if (!e.target.closest('.theme-switcher-wrap')) closeThemeMenu();
+  if (!e.target.closest('.theme-switcher-wrap') && !e.target.closest('#themeMenu')) closeThemeMenu();
 });
 
 // Initialize saved theme UI state

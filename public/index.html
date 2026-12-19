@@ -81,12 +81,6 @@
           <span id="themeToggleIcon" aria-hidden="true">🌙</span>
           <span id="themeToggleLabel" class="theme-pill-label">داكن</span>
         </button>
-        <div id="themeMenu" class="theme-menu hidden" role="menu" aria-label="اختر المظهر">
-          <button type="button" role="menuitemradio" aria-checked="true" class="theme-option active" data-theme-val="dark"><span>🌙 سينمائي داكن</span><small>الافتراضي</small></button>
-          <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="amoled"><span>🖤 AMOLED أسود</span><small>لشاشات OLED</small></button>
-          <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="sepia"><span>📜 ورقي دافئ</span><small>مريح للعين</small></button>
-          <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="light"><span>☀️ نهاري فاتح</span><small>للقراءة نهاراً</small></button>
-        </div>
       </div>
       <button type="button" id="accountNavBtn" class="btn account-pill" aria-label="حسابي وتسجيل الدخول">
         <span id="accountAvatar" class="account-avatar hidden" aria-hidden="true"></span>
@@ -1156,19 +1150,35 @@
         <button type="button" id="closeImportSheetBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
       </div>
       <form id="mobileUrlForm" class="sheet-form" autocomplete="off">
-        <label for="mobileChapterUrlInput" class="sheet-label">رابط الفصل (xsano-manga أو MangaDex)</label>
+        <label for="mobileChapterUrlInput" class="sheet-label">رابط الفصل (مانجا تايم، العاشق، أون لاين، أزورا، MangaDex)</label>
         <input
           id="mobileChapterUrlInput"
           type="url"
           class="url-input"
           spellcheck="false"
-          placeholder="https://mangadex.org/chapter/…"
+          enterkeyhint="go"
+          placeholder="https://mangatime.org/manga/blue-lock/chapter/1"
           required
         />
         <button type="submit" class="btn btn-primary" style="min-height:46px;">فتح الرابط بالقارئ</button>
       </form>
       <div class="sheet-divider"><span>أو</span></div>
-      <button type="button" id="mobileLocalFilesBtn" class="btn" style="min-height:46px; width:100%;">اختيار صور فصل من الهاتف</button>
+      <button type="button" id="mobileLocalFilesBtn" class="btn" style="min-height:46px; width:100%;">📁 اختيار صور فصل من جهازك</button>
+    </div>
+  </div>
+
+  <!-- Viewport-Safe Theme Menu (Fixed Floating Popover on Desktop, Bottom Sheet on Mobile) -->
+  <div id="themeMenuBackdrop" class="theme-menu-backdrop hidden" aria-hidden="true"></div>
+  <div id="themeMenu" class="theme-menu hidden" role="menu" aria-label="اختر مظهر التطبيق">
+    <div class="theme-menu-head">
+      <strong>اختر مظهر التطبيق</strong>
+      <button type="button" id="closeThemeMenuBtn" class="btn btn-ghost" style="min-height:30px; padding:2px 9px; font-size:12px;" aria-label="إغلاق">✕</button>
+    </div>
+    <div class="theme-menu-list">
+      <button type="button" role="menuitemradio" aria-checked="true" class="theme-option active" data-theme-val="dark"><span>🌙 سينمائي داكن</span><small>الافتراضي</small></button>
+      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="amoled"><span>🖤 AMOLED أسود</span><small>لشاشات OLED</small></button>
+      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="sepia"><span>📜 ورقي دافئ</span><small>مريح للعين</small></button>
+      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="light"><span>☀️ نهاري فاتح</span><small>للقراءة نهاراً</small></button>
     </div>
   </div>
 
