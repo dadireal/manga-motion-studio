@@ -1,11 +1,11 @@
-const SHELL_CACHE = 'mangamotion-shell-v9';
+const SHELL_CACHE = 'mangamotion-shell-v10';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
 const OFFLINE_CACHE = 'mangamotion-offline-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((c) => c.addAll(['/', '/css/style.css', '/js/app.js', '/manifest.webmanifest', '/icon.svg'])).catch(() => {})
+    caches.open(SHELL_CACHE).then((c) => c.addAll(['/', '/css/style.css', '/js/app.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'])).catch(() => {})
   );
 });
 

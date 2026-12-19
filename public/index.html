@@ -10,6 +10,7 @@
   <title>مانغا موشن | قائمة المانغا والقراءة السينمائية</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -71,6 +72,7 @@
         <input id="localFilesInput" type="file" accept="image/*" multiple hidden />
       </label>
       <button type="button" id="openDrawerBtn" class="btn hidden">الإخراج والصوت</button>
+      <button type="button" id="topbarInstallBtn" class="btn btn-install hidden" aria-label="تثبيت مانغا موشن كتطبيق على جهازك" title="تثبيت كتطبيق للهاتف أو الكمبيوتر">📲 تثبيت التطبيق</button>
       <div class="theme-switcher-wrap">
         <button type="button" id="themeToggleBtn" class="btn theme-pill-btn" aria-haspopup="menu" aria-expanded="false" aria-label="تغيير مظهر الموقع" title="تغيير المظهر (داكن / AMOLED / ورقي / نهاري)">
           <span id="themeToggleIcon" aria-hidden="true">🌙</span>
@@ -99,6 +101,7 @@
       </div>
       <div class="home-hero-actions">
         <button type="button" id="homeContinueBtn" class="btn btn-primary hidden"></button>
+        <button type="button" id="homeInstallBtn" class="btn btn-install hidden">📲 تثبيت كتطبيق</button>
         <button type="button" id="openPickerBtn" class="btn btn-picker">🎲 اختر لي</button>
         <button type="button" id="homeLatestBtn" class="btn">🔥 أحدث التحديثات</button>
         <button type="button" id="homeDemoBtn" class="btn btn-showcase">عرض تجريبي: Ao Ashi 207</button>
@@ -963,6 +966,21 @@
         <div id="aiProgressFill" class="progress-bar-fill"></div>
       </div>
       <div id="aiStatusText" class="hint-text" style="color:var(--accent);"></div>
+    </div>
+  </div>
+
+  <!-- PWA Install Guide Modal (fallback for iOS Safari / browsers before native prompt) -->
+  <div id="installAppModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="تثبيت تطبيق مانغا موشن">
+    <div class="modal" style="max-width:460px;">
+      <div class="modal-header">
+        <h3>📲 تثبيت مانغا موشن كتطبيق</h3>
+        <button type="button" id="closeInstallModalBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
+      </div>
+      <p class="hint-text">ثبّت الموقع كتطبيق خفيف على هاتفك أو كمبيوترك للفتح الفوري بملء الشاشة وبدون شريط المتصفح، مع دعم القراءة بدون إنترنت.</p>
+      <div id="installGuideBody" class="install-guide-steps"></div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" id="installModalDoneBtn" class="btn btn-primary">حسناً</button>
+      </div>
     </div>
   </div>
 

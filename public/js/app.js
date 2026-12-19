@@ -16,6 +16,12 @@ const ui = {
   shareChapterBtn: $('shareChapterBtn'),
   localFilesInput: $('localFilesInput'),
   openDrawerBtn: $('openDrawerBtn'),
+  topbarInstallBtn: $('topbarInstallBtn'),
+  homeInstallBtn: $('homeInstallBtn'),
+  installAppModal: $('installAppModal'),
+  closeInstallModalBtn: $('closeInstallModalBtn'),
+  installModalDoneBtn: $('installModalDoneBtn'),
+  installGuideBody: $('installGuideBody'),
   themeToggleBtn: $('themeToggleBtn'),
   themeToggleIcon: $('themeToggleIcon'),
   themeToggleLabel: $('themeToggleLabel'),
@@ -5349,6 +5355,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeThemeMenu();
     if (ui.pickerModal && !ui.pickerModal.classList.contains('hidden')) closePickerModal();
+    ui.installAppModal?.classList.add('hidden');
   }
 });
 
@@ -6717,6 +6724,105 @@ fetch('/api/community/weekly-pick')
   .then((r) => (r.ok ? r.json() : null))
   .then((d) => { if (d?.nominees?.length) renderWeeklyPick(d); })
   .catch(() => {});
+
+// ==================== PWA INSTALL BUTTON (1-TAP CHROME/ANDROID/PC + IOS GUIDE) ====================
+
+let deferredInstallPrompt = null;
+
+function isRunningStandalonePwa() {
+  return (
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true
+  );
+}
+
+function syncInstallButtonsVisibility() {
+  const hide = isRunningStandalonePwa();
+  ui.topbarInstallBtn?.classList.toggle('hidden', hide);
+  ui.homeInstallBtn?.classList.toggle('hidden', hide);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  syncInstallButtonsVisibility();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  ui.topbarInstallBtn?.classList.add('hidden');
+  ui.homeInstallBtn?.classList.add('hidden');
+  ui.installAppModal?.classList.add('hidden');
+  showToast('تم تثبيت مانغا موشن كتطبيق على جهازك بنجاح ✓');
+});
+
+function openInstallGuideModal() {
+  if (!ui.installAppModal || !ui.installGuideBody) return;
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+
+  const steps = isIos
+    ? [
+        '1. اضغط على زر المشاركة (Share ⬆️) في الشريط السفلي لمتصفح Safari.',
+        '2. مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
+        '3. اضغط «إضافة» وسيظهر مانغا موشن كتطبيق مستقل على شاشتك.',
+      ]
+    : isAndroid
+      ? [
+          '1. افتح قائمة المتصفح (⋮) في الزاوية العلوية من Chrome.',
+          '2. اختر «تثبيت التطبيق» (Install app) أو «إضافة إلى الشاشة الرئيسية».',
+          '3. أكّد التثبيت ليظهر التطبيق فوراً على هاتفك بدون شريط المتصفح.',
+        ]
+      : [
+          '1. في متصفح Chrome أو Edge على الكمبيوتر، اضغط أيقونة التثبيت (⊕ / 🖥↓) الموجودة في طرف شريط العنوان بالأعلى.',
+          '2. أو افتح قائمة المتصفح (⋮) ← «حفظ ومشاركة» ← «تثبيت مانغا موشن».',
+          '3. سيُفتح التطبيق في نافذة مستقلة مع أيقونة على سطح المكتب.',
+        ];
+
+  ui.installGuideBody.innerHTML = '';
+  for (const text of steps) {
+    const div = document.createElement('div');
+    div.className = 'install-guide-step';
+    div.textContent = text;
+    ui.installGuideBody.appendChild(div);
+  }
+  ui.installAppModal.classList.remove('hidden');
+}
+
+async function handleInstallAppClick() {
+  if (isRunningStandalonePwa()) {
+    showToast('التطبيق مثبت ومفتوح بالفعل ✓');
+    return;
+  }
+  if (deferredInstallPrompt) {
+    try {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice?.outcome === 'accepted') {
+        ui.topbarInstallBtn?.classList.add('hidden');
+        ui.homeInstallBtn?.classList.add('hidden');
+        showToast('جارٍ تثبيت تطبيق مانغا موشن ✓');
+      } else {
+        showToast('يمكنك التثبيت في أي وقت من هذا الزر');
+      }
+      return;
+    } catch {}
+  }
+  openInstallGuideModal();
+}
+
+ui.topbarInstallBtn?.addEventListener('click', handleInstallAppClick);
+ui.homeInstallBtn?.addEventListener('click', handleInstallAppClick);
+ui.closeInstallModalBtn?.addEventListener('click', () => ui.installAppModal?.classList.add('hidden'));
+ui.installModalDoneBtn?.addEventListener('click', () => ui.installAppModal?.classList.add('hidden'));
+ui.installAppModal?.addEventListener('click', (e) => {
+  if (e.target === ui.installAppModal) ui.installAppModal.classList.add('hidden');
+});
+
+syncInstallButtonsVisibility();
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
