@@ -6808,37 +6808,127 @@ window.addEventListener('appinstalled', () => {
   showToast('تم تثبيت مانغا موشن كتطبيق على جهازك بنجاح ✓');
 });
 
+function detectInAppBrowser(ua = navigator.userAgent || '') {
+  if (/Instagram/i.test(ua)) return { isInApp: true, appName: 'Instagram' };
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return { isInApp: true, appName: 'Facebook' };
+  if (/Messenger/i.test(ua)) return { isInApp: true, appName: 'Messenger' };
+  if (/BytedanceWebview|Musical_ly|TikTok/i.test(ua)) return { isInApp: true, appName: 'TikTok' };
+  if (/Snapchat/i.test(ua)) return { isInApp: true, appName: 'Snapchat' };
+  if (/WhatsApp/i.test(ua)) return { isInApp: true, appName: 'WhatsApp' };
+  if (/Telegram/i.test(ua)) return { isInApp: true, appName: 'Telegram' };
+  if (/Twitter/i.test(ua)) return { isInApp: true, appName: 'X (Twitter)' };
+  if (/Line\//i.test(ua)) return { isInApp: true, appName: 'LINE' };
+  if (/Android/i.test(ua) && /;\s*wv\)/i.test(ua)) return { isInApp: true, appName: 'متصفح داخل تطبيق' };
+  return { isInApp: false, appName: '' };
+}
+
 function openInstallGuideModal() {
   if (!ui.installAppModal || !ui.installGuideBody) return;
   const ua = navigator.userAgent || '';
   const isIos = /iPhone|iPad|iPod/i.test(ua);
   const isAndroid = /Android/i.test(ua);
-
-  const steps = isIos
-    ? [
-        '1. اضغط على زر المشاركة (Share ⬆️) في الشريط السفلي لمتصفح Safari.',
-        '2. مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
-        '3. اضغط «إضافة» وسيظهر مانغا موشن كتطبيق مستقل على شاشتك.',
-      ]
-    : isAndroid
-      ? [
-          '1. افتح قائمة المتصفح (⋮) في الزاوية العلوية من Chrome.',
-          '2. اختر «تثبيت التطبيق» (Install app) أو «إضافة إلى الشاشة الرئيسية».',
-          '3. أكّد التثبيت ليظهر التطبيق فوراً على هاتفك بدون شريط المتصفح.',
-        ]
-      : [
-          '1. في متصفح Chrome أو Edge على الكمبيوتر، اضغط أيقونة التثبيت (⊕ / 🖥↓) الموجودة في طرف شريط العنوان بالأعلى.',
-          '2. أو افتح قائمة المتصفح (⋮) ← «حفظ ومشاركة» ← «تثبيت مانغا موشن».',
-          '3. سيُفتح التطبيق في نافذة مستقلة مع أيقونة على سطح المكتب.',
-        ];
+  const inApp = detectInAppBrowser(ua);
+  const targetBrowser = isIos ? 'Safari' : 'Google Chrome';
 
   ui.installGuideBody.innerHTML = '';
+
+  // Prominent warning if opened inside Instagram / Facebook / TikTok / etc. in-app browser
+  if (inApp.isInApp) {
+    const alertBox = document.createElement('div');
+    alertBox.className = 'install-guide-alert';
+    const strong = document.createElement('strong');
+    strong.textContent = `⚠️ أنت تفتح الموقع داخل ${inApp.appName}`;
+    const desc = document.createElement('p');
+    desc.textContent = `متصفح ${inApp.appName} الداخلي لا يُظهر خيار «تثبيت التطبيق». افتح الموقع في ${targetBrowser} أولاً ثم ثبّته بضغطة واحدة.`;
+    alertBox.append(strong, desc);
+    ui.installGuideBody.appendChild(alertBox);
+  }
+
+  const steps = inApp.isInApp
+    ? isIos
+      ? [
+          '1. اضغط على القائمة (⋯ أو أيقونة البوصلة) واختر «فتح في Safari» (Open in Safari).',
+          '2. بعد الفتح في Safari، اضغط زر المشاركة (⬆️) ثم اختر «إضافة إلى الشاشة الرئيسية».',
+          '3. اضغط «إضافة» وسيظهر مانغا موشن كتطبيق مستقل على شاشتك.',
+        ]
+      : [
+          '1. اضغط على النقاط الثلاث (⋮) في أعلى الشاشة واختر «فتح في Chrome» (Open in Chrome).',
+          '2. بعد الفتح في Chrome، اضغط زر «تثبيت» في الموقع أو من قائمة (⋮) ← «تثبيت التطبيق».',
+          '3. أكّد التثبيت ليظهر مانغا موشن فوراً على شاشة هاتفك.',
+        ]
+    : isIos
+      ? [
+          '1. اضغط على زر المشاركة (Share ⬆️) في الشريط السفلي لمتصفح Safari.',
+          '2. مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
+          '3. اضغط «إضافة» وسيظهر مانغا موشن كتطبيق مستقل على شاشتك.',
+        ]
+      : isAndroid
+        ? [
+            '1. افتح قائمة المتصفح (⋮) في الزاوية العلوية من Google Chrome.',
+            '2. اختر «تثبيت التطبيق» (Install app) أو «إضافة إلى الشاشة الرئيسية».',
+            '3. أكّد التثبيت ليظهر التطبيق فوراً على هاتفك بدون شريط المتصفح.',
+          ]
+        : [
+            '1. في متصفح Chrome أو Edge على الكمبيوتر، اضغط أيقونة التثبيت (⊕ / 🖥↓) الموجودة في طرف شريط العنوان بالأعلى.',
+            '2. أو افتح قائمة المتصفح (⋮) ← «حفظ ومشاركة» ← «تثبيت مانغا موشن».',
+            '3. سيُفتح التطبيق في نافذة مستقلة مع أيقونة على سطح المكتب.',
+          ];
+
   for (const text of steps) {
     const div = document.createElement('div');
     div.className = 'install-guide-step';
     div.textContent = text;
     ui.installGuideBody.appendChild(div);
   }
+
+  // Always show a clear "Make sure you're in Chrome/Safari" note when not already showing the in-app alert
+  if (!inApp.isInApp) {
+    const tip = document.createElement('div');
+    tip.className = 'install-guide-tip';
+    tip.textContent = isIos
+      ? '💡 تنبيه: في حال لم تجد خيار «إضافة إلى الشاشة الرئيسية»، تأكد أنك فاتح الموقع في متصفح Safari وليس داخل Instagram أو WhatsApp.'
+      : isAndroid
+        ? '💡 تنبيه: في حال لم تجد خيار «تثبيت التطبيق» في القائمة (⋮)، تأكد أنك فاتح الموقع في Google Chrome وليس داخل Instagram أو Facebook — اضغط (⋮) واختر «فتح في Chrome».'
+        : '💡 تنبيه: ميزة التثبيت كتطبيق مدعومة في Google Chrome و Microsoft Edge و Brave.';
+    ui.installGuideBody.appendChild(tip);
+  }
+
+  // Quick helper actions on mobile (Direct "Open in Chrome" intent on Android + Copy URL)
+  if (inApp.isInApp || isAndroid || isIos) {
+    const actions = document.createElement('div');
+    actions.className = 'install-guide-actions';
+
+    if (isAndroid && inApp.isInApp) {
+      const openChromeLink = document.createElement('a');
+      openChromeLink.className = 'btn btn-primary';
+      const targetUrl = `${location.host}${location.pathname}${location.search}`;
+      openChromeLink.href = `intent://${targetUrl}#Intent;scheme=https;package=com.android.chrome;end`;
+      openChromeLink.textContent = '🌐 فتح في Chrome مباشرةً';
+      actions.appendChild(openChromeLink);
+    }
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-ghost';
+    copyBtn.textContent = `📋 نسخ الرابط لفتحه في ${targetBrowser}`;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(location.href);
+        showToast(`تم نسخ الرابط — الصقه في ${targetBrowser} ✓`);
+      } catch {
+        const tmp = document.createElement('input');
+        tmp.value = location.href;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
+        showToast(`تم نسخ الرابط — الصقه في ${targetBrowser} ✓`);
+      }
+    });
+    actions.appendChild(copyBtn);
+    ui.installGuideBody.appendChild(actions);
+  }
+
   ui.installAppModal.classList.remove('hidden');
 }
 

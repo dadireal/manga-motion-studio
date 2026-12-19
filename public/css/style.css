@@ -4425,6 +4425,58 @@ body.reader-active .status-right .mini-select {
   color: var(--text-1);
 }
 
+.install-guide-alert {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-1);
+}
+
+.install-guide-alert strong {
+  font-size: 13.5px;
+  color: #f59e0b;
+}
+
+:root[data-theme="light"] .install-guide-alert strong,
+:root[data-theme="sepia"] .install-guide-alert strong {
+  color: #b45309;
+}
+
+.install-guide-alert p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+.install-guide-tip {
+  background: rgba(225, 29, 72, 0.08);
+  border: 1px solid rgba(225, 29, 72, 0.25);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.install-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.install-guide-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-decoration: none;
+  font-size: 12.5px;
+}
+
 /* Keep numeric counters natural LTR inside RTL Arabic UI */
 .hero-counter,
 #timelineCounter,
