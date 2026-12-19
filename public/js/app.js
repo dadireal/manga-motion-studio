@@ -6756,65 +6756,6 @@ window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
   syncInstallButtonsVisibility();
-
-// ==================== INK & CINEMA UI CONTROLS (TOPBAR IMPORT, FILTER TRAY, READER SCENE POPOVER) ====================
-const topbarImportBtn = $('topbarImportBtn');
-const mdFiltersToggleBtn = $('mdFiltersToggleBtn');
-const mdFiltersPanel = $('mdFiltersPanel');
-const mdFilterCountBadge = $('mdFilterCountBadge');
-const readerCinemaToolsBtn = $('readerCinemaToolsBtn');
-const readerCinemaToolsPopover = $('readerCinemaToolsPopover');
-const closeCinemaToolsBtn = $('closeCinemaToolsBtn');
-
-function syncFilterToggleBadge() {
-  const toggleBtn = document.getElementById('mdFiltersToggleBtn');
-  const countBadge = document.getElementById('mdFilterCountBadge');
-  if (!toggleBtn || !countBadge) return;
-  const activeCount = (mdCatalog.format ? 1 : 0) + (mdCatalog.status ? 1 : 0) + (mdCatalog.tag ? 1 : 0);
-  countBadge.textContent = String(activeCount);
-  countBadge.classList.toggle('hidden', activeCount === 0);
-  toggleBtn.classList.toggle('has-active', activeCount > 0);
-}
-
-topbarImportBtn?.addEventListener('click', () => {
-  ui.quickImportSheet?.classList.remove('hidden');
-  setTimeout(() => ui.mobileChapterUrlInput?.focus(), 60);
-});
-
-mdFiltersToggleBtn?.addEventListener('click', () => {
-  if (!mdFiltersPanel) return;
-  const open = mdFiltersPanel.classList.toggle('hidden') === false;
-  mdFiltersToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-});
-
-function setReaderToolsPopoverOpen(open) {
-  if (!readerCinemaToolsPopover || !readerCinemaToolsBtn) return;
-  readerCinemaToolsPopover.classList.toggle('hidden', !open);
-  readerCinemaToolsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-}
-
-readerCinemaToolsBtn?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const willOpen = readerCinemaToolsPopover?.classList.contains('hidden');
-  setReaderToolsPopoverOpen(Boolean(willOpen));
-});
-
-closeCinemaToolsBtn?.addEventListener('click', () => setReaderToolsPopoverOpen(false));
-
-document.addEventListener('click', (e) => {
-  if (!readerCinemaToolsPopover || readerCinemaToolsPopover.classList.contains('hidden')) return;
-  if (!readerCinemaToolsPopover.contains(e.target) && e.target !== readerCinemaToolsBtn) {
-    setReaderToolsPopoverOpen(false);
-  }
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && readerCinemaToolsPopover && !readerCinemaToolsPopover.classList.contains('hidden')) {
-    setReaderToolsPopoverOpen(false);
-  }
-});
-
-syncFilterToggleBadge();
 });
 
 window.addEventListener('appinstalled', () => {
