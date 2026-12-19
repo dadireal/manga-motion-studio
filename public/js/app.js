@@ -3206,6 +3206,7 @@ async function openCatalogChapters(item, overrideLang = null) {
   ui.mdGridWrap.classList.add('hidden');
   ui.mdChaptersView.classList.remove('hidden');
   syncHeroVisibility();
+  window.scrollTo({ top: 0, behavior: 'instant' });
   resetSeriesDetailUi(item);
   ui.mdSelectedTitle.textContent = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
   const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status], ...(item.tags || [])].filter(Boolean);
@@ -5023,6 +5024,9 @@ function isSafeImageSrc(u) {
 }
 
 function syncHeroVisibility() {
+  const isSeriesOpen = Boolean(ui.mdChaptersView && !ui.mdChaptersView.classList.contains('hidden'));
+  document.body.classList.toggle('series-detail-open', isSeriesOpen);
+  if (typeof syncFilterToggleBadge === 'function') syncFilterToggleBadge();
   if (!ui.heroSpotlight) return;
   const onDefaultComplete =
     mdCatalog.source === 'complete' &&
@@ -5031,7 +5035,7 @@ function syncHeroVisibility() {
     !mdCatalog.format &&
     !mdCatalog.status &&
     (ui.mdSortSelect.value || 'popular') === 'popular' &&
-    ui.mdChaptersView.classList.contains('hidden');
+    !isSeriesOpen;
   const shouldShow = onDefaultComplete && heroState.items.length > 0;
   ui.heroSpotlight.classList.toggle('hidden', !shouldShow);
   if (shouldShow) startHeroAutoplay();
@@ -6752,6 +6756,65 @@ window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
   syncInstallButtonsVisibility();
+
+// ==================== INK & CINEMA UI CONTROLS (TOPBAR IMPORT, FILTER TRAY, READER SCENE POPOVER) ====================
+const topbarImportBtn = $('topbarImportBtn');
+const mdFiltersToggleBtn = $('mdFiltersToggleBtn');
+const mdFiltersPanel = $('mdFiltersPanel');
+const mdFilterCountBadge = $('mdFilterCountBadge');
+const readerCinemaToolsBtn = $('readerCinemaToolsBtn');
+const readerCinemaToolsPopover = $('readerCinemaToolsPopover');
+const closeCinemaToolsBtn = $('closeCinemaToolsBtn');
+
+function syncFilterToggleBadge() {
+  const toggleBtn = document.getElementById('mdFiltersToggleBtn');
+  const countBadge = document.getElementById('mdFilterCountBadge');
+  if (!toggleBtn || !countBadge) return;
+  const activeCount = (mdCatalog.format ? 1 : 0) + (mdCatalog.status ? 1 : 0) + (mdCatalog.tag ? 1 : 0);
+  countBadge.textContent = String(activeCount);
+  countBadge.classList.toggle('hidden', activeCount === 0);
+  toggleBtn.classList.toggle('has-active', activeCount > 0);
+}
+
+topbarImportBtn?.addEventListener('click', () => {
+  ui.quickImportSheet?.classList.remove('hidden');
+  setTimeout(() => ui.mobileChapterUrlInput?.focus(), 60);
+});
+
+mdFiltersToggleBtn?.addEventListener('click', () => {
+  if (!mdFiltersPanel) return;
+  const open = mdFiltersPanel.classList.toggle('hidden') === false;
+  mdFiltersToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+function setReaderToolsPopoverOpen(open) {
+  if (!readerCinemaToolsPopover || !readerCinemaToolsBtn) return;
+  readerCinemaToolsPopover.classList.toggle('hidden', !open);
+  readerCinemaToolsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+readerCinemaToolsBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const willOpen = readerCinemaToolsPopover?.classList.contains('hidden');
+  setReaderToolsPopoverOpen(Boolean(willOpen));
+});
+
+closeCinemaToolsBtn?.addEventListener('click', () => setReaderToolsPopoverOpen(false));
+
+document.addEventListener('click', (e) => {
+  if (!readerCinemaToolsPopover || readerCinemaToolsPopover.classList.contains('hidden')) return;
+  if (!readerCinemaToolsPopover.contains(e.target) && e.target !== readerCinemaToolsBtn) {
+    setReaderToolsPopoverOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && readerCinemaToolsPopover && !readerCinemaToolsPopover.classList.contains('hidden')) {
+    setReaderToolsPopoverOpen(false);
+  }
+});
+
+syncFilterToggleBadge();
 });
 
 window.addEventListener('appinstalled', () => {
@@ -6829,6 +6892,65 @@ ui.installAppModal?.addEventListener('click', (e) => {
 });
 
 syncInstallButtonsVisibility();
+
+// ==================== INK & CINEMA UI CONTROLS (TOPBAR IMPORT, FILTER TRAY, READER SCENE POPOVER) ====================
+const topbarImportBtn = $('topbarImportBtn');
+const mdFiltersToggleBtn = $('mdFiltersToggleBtn');
+const mdFiltersPanel = $('mdFiltersPanel');
+const mdFilterCountBadge = $('mdFilterCountBadge');
+const readerCinemaToolsBtn = $('readerCinemaToolsBtn');
+const readerCinemaToolsPopover = $('readerCinemaToolsPopover');
+const closeCinemaToolsBtn = $('closeCinemaToolsBtn');
+
+function syncFilterToggleBadge() {
+  const toggleBtn = document.getElementById('mdFiltersToggleBtn');
+  const countBadge = document.getElementById('mdFilterCountBadge');
+  if (!toggleBtn || !countBadge) return;
+  const activeCount = (mdCatalog.format ? 1 : 0) + (mdCatalog.status ? 1 : 0) + (mdCatalog.tag ? 1 : 0);
+  countBadge.textContent = String(activeCount);
+  countBadge.classList.toggle('hidden', activeCount === 0);
+  toggleBtn.classList.toggle('has-active', activeCount > 0);
+}
+
+topbarImportBtn?.addEventListener('click', () => {
+  ui.quickImportSheet?.classList.remove('hidden');
+  setTimeout(() => ui.mobileChapterUrlInput?.focus(), 60);
+});
+
+mdFiltersToggleBtn?.addEventListener('click', () => {
+  if (!mdFiltersPanel) return;
+  const open = mdFiltersPanel.classList.toggle('hidden') === false;
+  mdFiltersToggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+function setReaderToolsPopoverOpen(open) {
+  if (!readerCinemaToolsPopover || !readerCinemaToolsBtn) return;
+  readerCinemaToolsPopover.classList.toggle('hidden', !open);
+  readerCinemaToolsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+readerCinemaToolsBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const willOpen = readerCinemaToolsPopover?.classList.contains('hidden');
+  setReaderToolsPopoverOpen(Boolean(willOpen));
+});
+
+closeCinemaToolsBtn?.addEventListener('click', () => setReaderToolsPopoverOpen(false));
+
+document.addEventListener('click', (e) => {
+  if (!readerCinemaToolsPopover || readerCinemaToolsPopover.classList.contains('hidden')) return;
+  if (!readerCinemaToolsPopover.contains(e.target) && e.target !== readerCinemaToolsBtn) {
+    setReaderToolsPopoverOpen(false);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && readerCinemaToolsPopover && !readerCinemaToolsPopover.classList.contains('hidden')) {
+    setReaderToolsPopoverOpen(false);
+  }
+});
+
+syncFilterToggleBadge();
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {

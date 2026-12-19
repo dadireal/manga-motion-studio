@@ -4687,10 +4687,343 @@ html[data-theme="light"] .mobile-tabbar {
   .theme-menu,
   .switch-source-menu,
   .reader-display-popover,
+  .reader-tools-popover,
   .picker-modal-card,
   .sheet-card,
   .toast {
     transition-duration: 0.01ms !important;
     transform: none !important;
+  }
+}
+
+/* ==================== INK & CINEMA REDESIGN (UI & UX OVERHAUL) ==================== */
+
+/* 1. Calm, Disciplined Topbar with Segmented Primary Nav */
+.topbar {
+  justify-content: space-between;
+  min-height: 58px;
+  padding: max(8px, env(safe-area-inset-top)) 20px 8px;
+}
+
+.topbar-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.topbar-nav-group .btn {
+  border-color: transparent;
+  background: transparent;
+  min-height: 34px;
+  padding: 5px 13px;
+  font-size: 13px;
+}
+
+.topbar-nav-group .btn:hover:not(.btn-primary) {
+  background: var(--bg-2);
+}
+
+.topbar-nav-group .btn.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* Disciplined Ink & Cinema Palette: keep Crimson strictly for primary CTAs, calm secondary pills */
+.btn-picker,
+.btn-install,
+.btn-reel {
+  background: var(--bg-2);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+  font-weight: 800;
+}
+
+.btn-install {
+  border-color: rgba(16, 185, 129, 0.42);
+}
+
+.btn-install:hover {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: #10b981;
+}
+
+.btn-picker:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.btn-reel:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* 2. Slimmer Editorial Hero & Above-the-Fold Catalog Flow */
+.home-header-row {
+  margin-bottom: 10px;
+}
+
+.hero-spotlight {
+  border-radius: 16px;
+  margin-bottom: 12px;
+}
+
+.hero-inner {
+  grid-template-columns: 146px 1fr;
+  gap: 20px;
+  padding: 18px 22px 14px;
+}
+
+.hero-poster {
+  width: 144px;
+  height: 212px;
+}
+
+.hero-nav-bar {
+  padding: 7px 22px 10px;
+}
+
+/* Collapsible Filter Toggle & Active Count Badge */
+.md-filters-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.md-filters-toggle.has-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
+
+.filter-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-catalog-panel {
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+#mdFiltersPanel {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  transition: opacity 180ms var(--ease-out);
+}
+
+@starting-style {
+  #mdFiltersPanel:not(.hidden) {
+    opacity: 0;
+  }
+}
+
+.weekly-pick-bar {
+  margin-top: 24px;
+  margin-bottom: 12px;
+}
+
+/* 3. Editorial Manga Cover Scrim & Read-State Chapter Clarity */
+.md-cover-wrap::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 44%;
+  background: linear-gradient(180deg, transparent 0%, rgba(9, 9, 11, 0.72) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.md-card-ch-badge,
+.md-card-badge {
+  z-index: 2;
+}
+
+.home-chapter-item.is-read {
+  opacity: 0.62;
+}
+
+.home-chapter-item.is-read:hover {
+  opacity: 0.92;
+}
+
+/* 4. Full-Screen Series Detail Mode (Netflix / Crunchyroll focus without catalog clutter) */
+body.series-detail-open .home-header-row,
+body.series-detail-open #heroSpotlight,
+body.series-detail-open #weeklyPickSection,
+body.series-detail-open .home-catalog-panel {
+  display: none !important;
+}
+
+body.series-detail-open .home-view {
+  padding-top: 12px;
+}
+
+body.series-detail-open .home-chapters-view {
+  margin-top: 0;
+}
+
+/* 5. Desktop-friendly Import Modal (centered modal on desktop, bottom sheet on mobile) */
+@media (min-width: 769px) {
+  #quickImportSheet.sheet-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+
+  #quickImportSheet .sheet-card {
+    border-radius: 18px;
+    max-width: 480px;
+    width: 100%;
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  }
+}
+
+/* 6. Calm Cinema Theater Reader: Scene & Audio Settings Popover */
+.reader-tools-wrap {
+  position: relative;
+}
+
+.reader-tools-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 292px;
+  background: var(--bg-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.52);
+  z-index: 95;
+  transform-origin: top left;
+  overscroll-behavior: contain;
+  transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+@starting-style {
+  .reader-tools-popover:not(.hidden) {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+.rtp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-2);
+}
+
+.rtp-field .mini-select {
+  width: 100%;
+  max-width: none;
+  min-height: 36px;
+}
+
+.rtp-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.rtp-actions .btn {
+  justify-content: center;
+  padding: 6px 6px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* Mobile Refinements for Topbar, Series Page, and Reader Popover */
+@media (max-width: 768px) {
+  .topbar-nav-group {
+    display: none;
+  }
+
+  .hero-inner {
+    grid-template-columns: 112px 1fr;
+    gap: 14px;
+    padding: 14px 14px 12px;
+  }
+
+  .hero-poster {
+    width: 110px;
+    height: 162px;
+  }
+
+  body.series-detail-open .home-series-header.has-backdrop {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 16px 14px;
+  }
+
+  body.series-detail-open .home-series-info {
+    width: 100%;
+    align-items: center;
+  }
+
+  body.series-detail-open .home-series-top-row {
+    width: 100%;
+    justify-content: center;
+  }
+
+  body.series-detail-open #mdReadFirstBtn:not(.hidden),
+  body.series-detail-open #mdResumeSeriesBtn:not(.hidden) {
+    flex: 1 1 100%;
+    min-height: 44px;
+    font-size: 14.5px;
+    justify-content: center;
+  }
+
+  body.series-detail-open .series-facts-row,
+  body.series-detail-open .series-genres-row,
+  body.series-detail-open .series-latest-strip {
+    justify-content: center;
+  }
+
+  body.series-detail-open .series-synopsis-text {
+    text-align: right;
+  }
+
+  .reader-tools-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(74px + env(safe-area-inset-bottom));
+    width: auto;
+    transform-origin: bottom center;
+    transition: opacity 180ms var(--ease-drawer), transform 240ms var(--ease-drawer);
+  }
+
+  @starting-style {
+    .reader-tools-popover:not(.hidden) {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+    }
   }
 }
