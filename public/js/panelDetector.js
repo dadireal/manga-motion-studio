@@ -619,6 +619,116 @@ export function detectPanelsForImage(img, options = {}) {
     return Math.max(checkCol(xLeft), checkCol(xRight)) >= 0.36;
   };
 
+  // Pre-detect enclosed speech bubbles on the FULL page BEFORE splitting, so NO cut can ever slice a sentence in half!
+  const pageSpeechBubbles = [];
+  if (!isWebtoonStrip && !isCreditPage && !isDarkFullBleedArt) {
+    const bVis = new Uint8Array(w * h);
+    const bStack = new Int32Array(w * h);
+    for (let y = 3; y < h - 3; y += 2) {
+      for (let x = 3; x < w - 3; x += 2) {
+        const startIdx = y * w + x;
+        if (bVis[startIdx] || lum[startIdx] < 232) continue;
+        let sp = 0;
+        bStack[sp++] = startIdx;
+        bVis[startIdx] = 1;
+        let minX = x, maxX = x, minY = y, maxY = y;
+        let touchesPageEdge = false;
+        while (sp > 0) {
+          const cur = bStack[--sp];
+          const cx = cur % w;
+          const cy = (cur - cx) / w;
+          if (cx < minX) minX = cx;
+          if (cx > maxX) maxX = cx;
+          if (cy < minY) minY = cy;
+          if (cy > maxY) maxY = cy;
+          if (cx <= 2 || cx >= w - 3 || cy <= 2 || cy >= h - 3) touchesPageEdge = true;
+          const nbs = [cur - 1, cur + 1, cur - w, cur + w];
+          for (const n of nbs) {
+            if (n < 0 || n >= w * h || bVis[n]) continue;
+            if (lum[n] >= 230) {
+              bVis[n] = 1;
+              bStack[sp++] = n;
+            }
+          }
+        }
+        const bw0 = maxX - minX + 1;
+        const bh0 = maxY - minY + 1;
+        if (touchesPageEdge) continue;
+        if (bw0 < Math.max(12, w * 0.04) || bh0 < Math.max(14, h * 0.04)) continue;
+        if (bw0 > w * 0.55 || bh0 > h * 0.45) continue;
+        // Verify dark text strokes live inside this bright bubble
+        let ink = 0;
+        let totalIn = 0;
+        for (let iy = minY + 2; iy < maxY - 2; iy++) {
+          const rOff = iy * w;
+          for (let ix = minX + 2; ix < maxX - 2; ix++) {
+            totalIn++;
+            if (lum[rOff + ix] < 135) ink++;
+          }
+        }
+        const inkR = ink / Math.max(1, totalIn);
+        if (inkR >= 0.022 && inkR <= 0.48) {
+          pageSpeechBubbles.push({
+            x0: Math.max(0, minX - 2),
+            y0: Math.max(0, minY - 2),
+            x1: Math.min(w, maxX + 3),
+            y1: Math.min(h, maxY + 3),
+          });
+        }
+      }
+    }
+  }
+
+  const countStraddlingHorizontalBubbles = (box, band) => {
+    if (!pageSpeechBubbles.length) return 0;
+    const yCut = box.y0 + Math.round((band.start + band.end) * 0.5);
+    let hits = 0;
+    for (const bub of pageSpeechBubbles) {
+      if (bub.x1 <= box.x0 + 4 || bub.x0 >= box.x1 - 4) continue;
+      const above = yCut - bub.y0;
+      const below = bub.y1 - yCut;
+      if (above >= 6 && below >= 6) hits++;
+    }
+    return hits;
+  };
+
+  const countStraddlingVerticalBubbles = (box, band) => {
+    if (!pageSpeechBubbles.length) return 0;
+    const xCut = box.x0 + Math.round((band.start + band.end) * 0.5);
+    let hits = 0;
+    for (const bub of pageSpeechBubbles) {
+      if (bub.y1 <= box.y0 + 4 || bub.y0 >= box.y1 - 4) continue;
+      const left = xCut - bub.x0;
+      const right = bub.x1 - xCut;
+      if (left >= 6 && right >= 6) hits++;
+    }
+    return hits;
+  };
+
+  const expandBoxesForStraddlingBubbles = (boxes) => {
+    if (!pageSpeechBubbles.length || !boxes.length) return boxes;
+    return boxes.map((b) => {
+      let { x0, y0, x1, y1 } = b;
+      for (const bub of pageSpeechBubbles) {
+        const ix0 = Math.max(x0, bub.x0);
+        const iy0 = Math.max(y0, bub.y0);
+        const ix1 = Math.min(x1, bub.x1);
+        const iy1 = Math.min(y1, bub.y1);
+        if (ix1 <= ix0 || iy1 <= iy0) continue;
+        const interArea = (ix1 - ix0) * (iy1 - iy0);
+        const bubArea = Math.max(1, (bub.x1 - bub.x0) * (bub.y1 - bub.y0));
+        // If >= 24% of a speech bubble sits inside this panel, expand panel rect to enclose 100% of the bubble!
+        if (interArea / bubArea >= 0.24) {
+          x0 = Math.min(x0, bub.x0);
+          y0 = Math.min(y0, bub.y0);
+          x1 = Math.max(x1, bub.x1);
+          y1 = Math.max(y1, bub.y1);
+        }
+      }
+      return { x0, y0, x1, y1 };
+    });
+  };
+
   const leaves = [];
 
   const splitRegion = (rx0, ry0, rx1, ry1, depth) => {
@@ -655,21 +765,23 @@ export function detectPanelsForImage(img, options = {}) {
     // Strict clean gutters first — NEVER cut through bright clothing, sky, or speech bubbles!
     const hStrictThresh = isDarkGutterPage ? 0.004 : (isSceneMode ? 0.012 : 0.020);
     const vStrictThresh = isDarkGutterPage ? 0.004 : (isSceneMode ? 0.010 : 0.018);
-    let hBands = findGutterBands(rowProj, minGapH, hStrictThresh, edgeMarginY);
+    let hBands = findGutterBands(rowProj, minGapH, hStrictThresh, edgeMarginY)
+      .filter((b) => countStraddlingHorizontalBubbles(box, b) === 0);
     if (!hBands.length && !isDarkGutterPage && bh > h * 0.36) {
       const softH = findGutterBands(rowProj, minGapH + 1, isSceneMode ? 0.024 : 0.040, edgeMarginY);
-      hBands = softH.filter((b) => hasHorizontalBorderEvidence(box, b));
+      hBands = softH.filter((b) => hasHorizontalBorderEvidence(box, b) && countStraddlingHorizontalBubbles(box, b) === 0);
     }
-    // Bridged-gutter fallback ONLY on light-gutter manga when flanked by real panel border lines!
+    // Bridged-gutter fallback ONLY on light-gutter manga when flanked by real borders AND NOT slicing any speech bubbles!
     if (!hBands.length && !isDarkGutterPage && bh > h * 0.48 && depth <= 1) {
       const bridged = findBridgedHorizontalGutters(content, w, box, minGapH + 2, edgeMarginY);
-      hBands = bridged.filter((b) => hasHorizontalBorderEvidence(box, b));
+      hBands = bridged.filter((b) => hasHorizontalBorderEvidence(box, b) && countStraddlingHorizontalBubbles(box, b) === 0);
     }
 
-    let vBands = findGutterBands(colProj, minGapW, vStrictThresh, edgeMarginX);
+    let vBands = findGutterBands(colProj, minGapW, vStrictThresh, edgeMarginX)
+      .filter((b) => countStraddlingVerticalBubbles(box, b) === 0);
     if (!vBands.length && !isDarkGutterPage && bw > w * 0.48) {
       const softV = findGutterBands(colProj, minGapW + 1, isSceneMode ? 0.020 : 0.034, edgeMarginX);
-      vBands = softV.filter((b) => hasVerticalBorderEvidence(box, b));
+      vBands = softV.filter((b) => hasVerticalBorderEvidence(box, b) && countStraddlingVerticalBubbles(box, b) === 0);
     }
 
     const hSegs = buildBandsToSegments(hBands, box.y0, box.y1, minPanelH);
@@ -924,7 +1036,9 @@ export function detectPanelsForImage(img, options = {}) {
   const minWebtoonBoxH = Math.max(6, Math.round((natW / Math.max(1, natH)) * h * 0.18));
   let finalBoxes = isWebtoonStrip
     ? leaves.filter((b) => (b.y1 - b.y0) >= minWebtoonBoxH)
-    : mergeOrphanAndSmallFragments(leaves.filter((b) => ((b.x1 - b.x0) * (b.y1 - b.y0)) / (w * h) >= 0.025));
+    : expandBoxesForStraddlingBubbles(
+        mergeOrphanAndSmallFragments(leaves.filter((b) => ((b.x1 - b.x0) * (b.y1 - b.y0)) / (w * h) >= 0.025))
+      );
 
   if (finalBoxes.length === 0) {
     finalBoxes = [{ x0: 0, y0: 0, x1: w, y1: h }];
