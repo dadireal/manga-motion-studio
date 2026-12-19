@@ -76,6 +76,7 @@
       <input id="localFilesInput" type="file" accept="image/*" multiple hidden />
       <button type="button" id="openDrawerBtn" class="btn btn-ghost hidden">الإخراج والصوت</button>
       <button type="button" id="topbarInstallBtn" class="btn btn-install hidden" aria-label="تثبيت مانغا موشن كتطبيق على جهازك" title="تثبيت كتطبيق للهاتف أو الكمبيوتر">📲 تثبيت</button>
+      <a id="adminPanelNavBtn" href="/admin" class="btn btn-ghost hidden desktop-only-action" aria-label="لوحة الإدارة" title="لوحة إدارة مانغا موشن">🛡️ الإدارة</a>
       <div class="theme-switcher-wrap">
         <button type="button" id="themeToggleBtn" class="btn theme-pill-btn" aria-haspopup="menu" aria-expanded="false" aria-label="تغيير مظهر الموقع" title="تغيير المظهر (داكن / AMOLED / ورقي / نهاري)">
           <span id="themeToggleIcon" aria-hidden="true">🌙</span>
@@ -88,6 +89,15 @@
       </button>
     </div>
   </header>
+
+  <!-- Global Site Announcement Banner (Managed from /admin) -->
+  <div id="siteAnnouncementBar" class="site-announcement hidden" role="region" aria-label="إعلان المنصة">
+    <div class="site-announcement-inner">
+      <span id="siteAnnouncementText" class="site-announcement-text"></span>
+      <a id="siteAnnouncementLink" class="site-announcement-link hidden" href="/" rel="noopener noreferrer"></a>
+    </div>
+    <button type="button" id="dismissAnnouncementBtn" class="site-announcement-close" aria-label="إغلاق الإعلان">✕</button>
+  </div>
 
   <!-- Homepage: Full Manga Catalog (Mobile-App-Ready) -->
   <section id="homeView" class="home-view" aria-label="الصفحة الرئيسية وقائمة المانغا">
@@ -376,6 +386,7 @@
 
       <div class="lib-profile-actions">
         <button type="button" id="libAuthBtn" class="btn btn-primary">تسجيل الدخول / إنشاء حساب</button>
+        <a id="libAdminPanelBtn" href="/admin" class="btn btn-primary hidden" style="text-decoration:none;">🛡️ لوحة الإدارة</a>
         <button type="button" id="libCheckUpdatesBtn" class="btn">🔔 فحص الفصول الجديدة</button>
         <button type="button" id="libClearOfflineBtn" class="btn hidden">🗑️ مسح الأوفلاين</button>
         <button type="button" id="libExportBtn" class="btn">تصدير نسخة احتياطية</button>

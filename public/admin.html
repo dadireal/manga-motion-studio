@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>لوحة الإدارة | مانغا موشن</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('mm_theme');
+        if (t === 'dark' || t === 'amoled' || t === 'sepia' || t === 'light') {
+          document.documentElement.dataset.theme = t;
+          var mc = { dark: '#09090b', amoled: '#000000', sepia: '#1a1510', light: '#f4f5f8' }[t];
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m && mc) m.setAttribute('content', mc);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <header class="adm-topbar">
+    <div class="adm-brand">
+      <a href="/" class="adm-brand-link" aria-label="العودة إلى مانغا موشن">
+        <span class="adm-logo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+            <rect x="3" y="4" width="11" height="10" rx="1.5" fill="#f4f4f6" />
+            <rect x="17" y="4" width="12" height="16" rx="1.5" fill="#e11d48" />
+            <rect x="3" y="17" width="11" height="11" rx="1.5" fill="#f4f4f6" />
+            <rect x="17" y="23" width="12" height="5" rx="1.5" fill="#f4f4f6" />
+            <polygon points="21.5,9 21.5,15 26,12" fill="#f4f4f6" />
+          </svg>
+        </span>
+        <span class="adm-brand-text">
+          <strong translate="no">مانغا موشن</strong>
+          <small>لوحة الإدارة</small>
+        </span>
+      </a>
+    </div>
+
+    <div class="adm-top-actions">
+      <a href="/" class="adm-btn adm-btn-ghost">← العودة للموقع</a>
+      <button type="button" id="admRefreshBtn" class="adm-btn hidden">↻ تحديث</button>
+      <div id="admProfileChip" class="adm-profile-chip hidden">
+        <span id="admAvatar" class="adm-avatar" aria-hidden="true"></span>
+        <span id="admAdminName"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Access Gate (Loading / Login Required / 403 Forbidden) -->
+  <section id="admGate" class="adm-gate">
+    <div class="adm-gate-card">
+      <div id="admGateIcon" class="adm-gate-icon">🛡️</div>
+      <h1 id="admGateTitle">جارٍ التحقق من صلاحيات الإدارة…</h1>
+      <p id="admGateDesc" class="adm-muted">يرجى الانتظار لحظة.</p>
+      <div id="admGateActions" class="adm-gate-actions hidden">
+        <a id="admGoogleSignInBtn" href="/api/auth/google" class="adm-btn adm-btn-primary">المتابعة بحساب Google</a>
+        <a href="/" class="adm-btn">العودة للصفحة الرئيسية</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Admin Shell (Visible Only to Verified Admin) -->
+  <div id="admShell" class="adm-shell hidden">
+    <nav class="adm-nav" role="tablist" aria-label="أقسام لوحة الإدارة">
+      <button type="button" role="tab" aria-selected="true" class="adm-nav-btn active" data-tab="overview">📊 نظرة عامة</button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="comments">💬 التعليقات <span id="admTabCommentsCount" class="adm-badge">0</span></button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="users">👥 المستخدمون <span id="admTabUsersCount" class="adm-badge">0</span></button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="content">📢 الإعلان والمحتوى</button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="sources">🩺 صحة المصادر</button>
+    </nav>
+
+    <main class="adm-main">
+      <!-- 1. Overview -->
+      <section id="tabOverview" class="adm-panel" role="tabpanel">
+        <div class="adm-section-head">
+          <div>
+            <h2>نظرة عامة على المنصة</h2>
+            <p class="adm-muted">إحصائيات حية مباشرة من قاعدة البيانات وحالة الخادم.</p>
+          </div>
+          <div class="adm-head-actions">
+            <button type="button" id="admClearCacheBtn" class="adm-btn">🧹 تفريغ الكاش</button>
+            <button type="button" id="admQuickCheckSourcesBtn" class="adm-btn adm-btn-primary">🩺 فحص المصادر الآن</button>
+          </div>
+        </div>
+
+        <div id="admKpiGrid" class="adm-kpi-grid"></div>
+
+        <div class="adm-grid-2">
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3>⚙️ حالة الخادم والتخزين</h3>
+              <span id="admStoragePill" class="adm-status-pill">—</span>
+            </div>
+            <div id="admRuntimeList" class="adm-kv-list"></div>
+          </div>
+
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3>🏆 نتائج عمل الأسبوع الحالي</h3>
+              <span id="admWeekBadge" class="adm-muted" dir="ltr"></span>
+            </div>
+            <div id="admWeeklySummaryList" class="adm-weekly-bars"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Comments Moderation -->
+      <section id="tabComments" class="adm-panel hidden" role="tabpanel">
+        <div class="adm-section-head">
+          <div>
+            <h2>💬 الإشراف على التعليقات</h2>
+            <p class="adm-muted">مراقبة أحدث تعليقات الأعمال والفصول وحذف أي تعليق مخالف فوراً.</p>
+          </div>
+        </div>
+
+        <form id="admCommentsFilterForm" class="adm-toolbar">
+          <input id="admCommentsSearch" type="search" enterkeyhint="search" class="adm-input" placeholder="ابحث بنص التعليق أو اسم المستخدم…" />
+          <label class="adm-check">
+            <input id="admCommentsSpoilerOnly" type="checkbox" />
+            <span>تعليقات الحرق فقط ⚠️</span>
+          </label>
+          <button type="submit" class="adm-btn adm-btn-primary">بحث</button>
+        </form>
+
+        <div id="admCommentsList" class="adm-list"></div>
+      </section>
+
+      <!-- 3. Users Management -->
+      <section id="tabUsers" class="adm-panel hidden" role="tabpanel">
+        <div class="adm-section-head">
+          <div>
+            <h2>👥 إدارة المستخدمين</h2>
+            <p class="adm-muted">استعراض الحسابات المسجلة ونشاط القراءة وتقييد/إلغاء تقييد أي حساب مزعج.</p>
+          </div>
+        </div>
+
+        <form id="admUsersFilterForm" class="adm-toolbar">
+          <input id="admUsersSearch" type="search" enterkeyhint="search" class="adm-input" placeholder="ابحث بالاسم أو البريد أو اسم المستخدم…" />
+          <button type="submit" class="adm-btn adm-btn-primary">بحث</button>
+        </form>
+
+        <div id="admUsersList" class="adm-list"></div>
+      </section>
+
+      <!-- 4. Site Announcement & Weekly Pick Content -->
+      <section id="tabContent" class="adm-panel hidden" role="tabpanel">
+        <div class="adm-section-head">
+          <div>
+            <h2>📢 إدارة الإعلان العلوي وعمل الأسبوع</h2>
+            <p class="adm-muted">كل التغييرات تُحفظ فوراً في قاعدة البيانات وتظهر لكل الزوار تلقائياً.</p>
+          </div>
+        </div>
+
+        <div class="adm-grid-2">
+          <!-- Announcement Form -->
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3>📣 شريط الإعلان العام</h3>
+              <label class="adm-switch">
+                <input id="admAnnEnabled" type="checkbox" />
+                <span>تفعيل الشريط</span>
+              </label>
+            </div>
+
+            <form id="admAnnForm" class="adm-form">
+              <label class="adm-field">
+                <span>نص الإعلان (حتى 220 حرفاً)</span>
+                <textarea id="admAnnText" rows="3" maxlength="220" class="adm-input" placeholder="مثال: تمت إضافة فصول Blue Lock الجديدة بجودة عالية!"></textarea>
+              </label>
+
+              <div class="adm-row-2">
+                <label class="adm-field">
+                  <span>لون الشريط</span>
+                  <select id="admAnnTone" class="adm-input">
+                    <option value="crimson">قرمزي (إعلان هام)</option>
+                    <option value="info">أزرق (تحديث ومعلومة)</option>
+                    <option value="amber">كهرماني (تنبيه)</option>
+                    <option value="emerald">أخضر (ميزة جديدة)</option>
+                  </select>
+                </label>
+                <label class="adm-field">
+                  <span>نص زر الرابط (اختياري)</span>
+                  <input id="admAnnLinkLabel" type="text" maxlength="36" class="adm-input" placeholder="مثال: اقرأ الآن" />
+                </label>
+              </div>
+
+              <label class="adm-field">
+                <span>رابط الوجهة (اختياري — يبدأ بـ / أو https://)</span>
+                <input id="admAnnLinkUrl" type="text" maxlength="320" dir="ltr" class="adm-input" placeholder="https://manga-motion-studio-ten.vercel.app/?chapter=…" />
+              </label>
+
+              <div id="admAnnPreview" class="adm-ann-preview tone-crimson">معاينة الإعلان ستظهر هنا…</div>
+
+              <button type="submit" id="admAnnSaveBtn" class="adm-btn adm-btn-primary">حفظ ونشر الإعلان</button>
+            </form>
+          </div>
+
+          <!-- Weekly Pick Manager -->
+          <div class="adm-card">
+            <div class="adm-card-head">
+              <h3>🏆 مرشحو «عمل الأسبوع»</h3>
+              <button type="button" id="admWeeklyResetBtn" class="adm-btn adm-btn-danger">↻ تصفير الأصوات</button>
+            </div>
+            <p class="adm-muted" style="font-size:12.5px; margin-bottom:10px;">
+              اختر من 2 إلى 6 أعمال لتظهر في تصويت القرّاء (أو اتركه بدون تحديد لاستخدام الاختيارات الافتراضية).
+            </p>
+            <div id="admWeeklyPool" class="adm-nominee-pool"></div>
+            <div class="adm-card-foot">
+              <span id="admWeeklySelectedCount" class="adm-muted">المختار: 0 / 6</span>
+              <div style="display:flex; gap:8px;">
+                <button type="button" id="admWeeklyDefaultBtn" class="adm-btn adm-btn-ghost">الافتراضي</button>
+                <button type="button" id="admWeeklySaveBtn" class="adm-btn adm-btn-primary">حفظ المرشحين</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Sources Health Monitor -->
+      <section id="tabSources" class="adm-panel hidden" role="tabpanel">
+        <div class="adm-section-head">
+          <div>
+            <h2>🩺 مراقب صحة المصادر الـ 7</h2>
+            <p class="adm-muted">فحص حي مباشر لاستجابة كل موقع مانغا وزمن التحميل بالملي ثانية.</p>
+          </div>
+          <button type="button" id="admRunSourcesCheckBtn" class="adm-btn adm-btn-primary">▶ تشغيل الفحص الشامل</button>
+        </div>
+        <div id="admSourcesMeta" class="adm-muted" style="font-size:12.5px;">اضغط «تشغيل الفحص الشامل» لاختبار المصادر الآن.</div>
+        <div id="admSourcesGrid" class="adm-sources-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="admToast" class="adm-toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

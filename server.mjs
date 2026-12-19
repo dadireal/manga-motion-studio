@@ -47,6 +47,7 @@ import {
   getUser,
   saveUser,
   findOrCreateGoogleUser,
+  isAdminUser,
   toPublicProfile,
   getSeriesRatingSummary,
   setSeriesRating,
@@ -57,6 +58,14 @@ import {
   toggleChapterLike,
   getWeeklyVoteSummary,
   castWeeklyVote,
+  getSiteConfig,
+  updateSiteConfig,
+  getAdminOverviewStats,
+  listAdminUsers,
+  setUserMuted,
+  listAdminComments,
+  adminDeleteComment,
+  resetWeeklyVotes,
 } from './store.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
@@ -1796,7 +1805,7 @@ async function handleAiDirect(req, res) {
 }
 
 async function serveStatic(req, reqPath, res) {
-  const cleanPath = reqPath === '/' ? '/index.html' : reqPath;
+  const cleanPath = reqPath === '/' ? '/index.html' : (reqPath === '/admin' || reqPath === '/admin/' ? '/admin.html' : reqPath);
   const fullPath = path.normalize(path.join(PUBLIC_DIR, cleanPath));
   if (!fullPath.startsWith(PUBLIC_DIR)) {
     await sendPayload(req, res, 403, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Forbidden');
@@ -1874,13 +1883,10 @@ function isSameOriginRequest(req) {
   }
 }
 
-async function getWeeklyNominees() {
+async function loadVerifiedCatalogPool() {
   try {
     const parsed = JSON.parse(await fs.readFile(path.join(DATA_DIR, 'verified_complete_ar.json'), 'utf8'));
-    const src = Array.isArray(parsed?.featured) && parsed.featured.length >= 5
-      ? parsed.featured.slice(0, 5)
-      : (parsed?.items || []).slice(0, 5);
-    return src.map((it) => ({
+    const mapItem = (it) => ({
       key: String(it.id || it.url),
       id: it.id,
       url: it.url,
@@ -1891,7 +1897,31 @@ async function getWeeklyNominees() {
       sourceLabel: it.sourceLabel || '',
       chapterCount: it.chapterCount || 0,
       year: it.year || '',
-    }));
+    });
+    const featured = Array.isArray(parsed?.featured) ? parsed.featured.map(mapItem) : [];
+    const items = Array.isArray(parsed?.items) ? parsed.items.map(mapItem) : [];
+    return { featured, items };
+  } catch {
+    return { featured: [], items: [] };
+  }
+}
+
+async function getWeeklyNominees() {
+  try {
+    const [{ featured, items }, cfg] = await Promise.all([
+      loadVerifiedCatalogPool(),
+      getSiteConfig(__dirname).catch(() => null),
+    ]);
+    const allByKey = new Map();
+    for (const it of [...featured, ...items]) {
+      if (it.key && !allByKey.has(it.key)) allByKey.set(it.key, it);
+    }
+    const customKeys = cfg?.weeklyPick?.customNomineeKeys || [];
+    if (customKeys.length >= 2) {
+      const custom = customKeys.map((k) => allByKey.get(k)).filter(Boolean).slice(0, 6);
+      if (custom.length >= 2) return custom;
+    }
+    return featured.length >= 5 ? featured.slice(0, 5) : items.slice(0, 5);
   } catch {
     return [];
   }
@@ -1947,6 +1977,7 @@ export async function handleRequest(req, res) {
         userObj = {
           username: sess.u,
           displayName: sess.dn,
+          email: sess.em || '',
           avatarUrl: sess.av || '',
           avatarColor: sess.ac || '#e11d48',
           provider: sess.pr || 'local',
@@ -2049,6 +2080,7 @@ export async function handleRequest(req, res) {
           avatarUrl: userObj.avatarUrl,
           avatarColor: userObj.avatarColor,
           provider: 'google',
+          email: userObj.email,
         });
         redirectTo('/?view=library&auth=google_ok', [
           clearStateCookie,
@@ -2197,6 +2229,11 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
         return;
       }
+      const rateUser = await getUser(__dirname, username);
+      if (rateUser?.muted) {
+        await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التقييم والتعليق من قبل الإدارة' });
+        return;
+      }
       const body = await readJsonBody(req, 8 * 1024);
       const score = Number(body.score);
       if (!body.key || !Number.isFinite(score) || score < 1 || score > 5) {
@@ -2242,6 +2279,10 @@ export async function handleRequest(req, res) {
         displayName: sess.dn || sess.u,
         avatarColor: sess.ac || '#e11d48',
       };
+      if (userObj?.muted) {
+        await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التعليق من قبل الإدارة' });
+        return;
+      }
       try {
         const comment = await addComment(__dirname, {
           targetType: body.type === 'chapter' ? 'chapter' : 'series',
@@ -2299,6 +2340,11 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
         return;
       }
+      const likeUser = await getUser(__dirname, username);
+      if (likeUser?.muted) {
+        await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التفاعل من قبل الإدارة' });
+        return;
+      }
       const body = await readJsonBody(req, 8 * 1024);
       if (!body.key) {
         await sendJson(req, res, 400, { error: 'معرّف الفصل مطلوب' });
@@ -2334,6 +2380,11 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
         return;
       }
+      const voteUser = await getUser(__dirname, username);
+      if (voteUser?.muted) {
+        await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التصويت من قبل الإدارة' });
+        return;
+      }
       const body = await readJsonBody(req, 8 * 1024);
       const nominees = await getWeeklyNominees();
       try {
@@ -2345,6 +2396,265 @@ export async function handleRequest(req, res) {
       } catch (e) {
         await sendJson(req, res, 400, { error: e.message || 'تعذر تسجيل التصويت' });
       }
+      return;
+    }
+
+    // ===================== PUBLIC SITE CONFIG (ANNOUNCEMENT BANNER) =====================
+
+    if (reqUrl.pathname === '/api/site/config' && req.method === 'GET') {
+      const cfg = await getSiteConfig(__dirname);
+      await sendJson(
+        req,
+        res,
+        200,
+        { announcement: cfg.announcement },
+        { 'Cache-Control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=120' }
+      );
+      return;
+    }
+
+    // ===================== ADMIN PANEL APIs (STRICT SERVER-SIDE RBAC + CSRF) =====================
+
+    if (reqUrl.pathname.startsWith('/api/admin/')) {
+      const isMutation = req.method !== 'GET' && req.method !== 'HEAD';
+      const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+      if (isMutation && (!isSameOriginRequest(req) || (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none'))) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به (Origin)' });
+        return;
+      }
+
+      const sess = getSessionPayload(req);
+      if (!sess?.u) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول بحساب الإدارة أولاً' });
+        return;
+      }
+
+      let adminObj = await getUser(__dirname, sess.u);
+      if (!adminObj && sess.dn) {
+        adminObj = {
+          username: sess.u,
+          displayName: sess.dn,
+          email: sess.em || '',
+          avatarUrl: sess.av || '',
+          avatarColor: sess.ac || '#e11d48',
+          provider: sess.pr || 'local',
+        };
+      }
+      if (!adminObj || !isAdminUser(adminObj)) {
+        await sendJson(req, res, 403, { error: 'الوصول مرفوض — هذه اللوحة مخصصة لمدير الموقع فقط' });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/overview' && req.method === 'GET') {
+        const [stats, siteConfig, nominees, pool] = await Promise.all([
+          getAdminOverviewStats(__dirname),
+          getSiteConfig(__dirname),
+          getWeeklyNominees(),
+          loadVerifiedCatalogPool(),
+        ]);
+        const summary = await getWeeklyVoteSummary(__dirname, nominees.map((n) => n.key), null);
+        const mergedPool = [];
+        const seenPool = new Set();
+        for (const it of [...pool.featured, ...pool.items]) {
+          if (!it.key || seenPool.has(it.key)) continue;
+          seenPool.add(it.key);
+          mergedPool.push({
+            key: it.key,
+            title: it.title,
+            arTitle: it.arTitle || '',
+            sourceLabel: it.sourceLabel || '',
+            chapterCount: it.chapterCount || 0,
+            coverUrl: it.coverUrl || '',
+          });
+          if (mergedPool.length >= 45) break;
+        }
+        await sendJson(req, res, 200, {
+          admin: toPublicProfile(adminObj),
+          stats,
+          siteConfig,
+          weeklyPick: {
+            weekId: summary.weekId,
+            totalVotes: summary.totalVotes,
+            nominees: nominees.map((n) => ({ ...n, votes: summary.counts[n.key] || 0 })),
+          },
+          catalogPool: mergedPool,
+          runtime: {
+            env: IS_VERCEL ? 'vercel' : 'node',
+            uptimeSec: Math.round(process.uptime()),
+            imgLruEntries: imgLru.size,
+            memoryMb: Math.round((process.memoryUsage().rss || 0) / (1024 * 1024)),
+          },
+        });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/users' && req.method === 'GET') {
+        const q = reqUrl.searchParams.get('q') || '';
+        const limit = Number(reqUrl.searchParams.get('limit') || 60);
+        const offset = Number(reqUrl.searchParams.get('offset') || 0);
+        const data = await listAdminUsers(__dirname, { q, limit, offset });
+        await sendJson(req, res, 200, data);
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/users/mute' && req.method === 'POST') {
+        const body = await readJsonBody(req, 8 * 1024);
+        const target = normalizeUsername(body.username || '');
+        if (!target) {
+          await sendJson(req, res, 400, { error: 'اسم المستخدم مطلوب' });
+          return;
+        }
+        if (target === normalizeUsername(adminObj.username)) {
+          await sendJson(req, res, 400, { error: 'لا يمكنك تقييد حسابك الإداري' });
+          return;
+        }
+        const targetObj = await getUser(__dirname, target);
+        if (!targetObj) {
+          await sendJson(req, res, 404, { error: 'المستخدم غير موجود' });
+          return;
+        }
+        if (isAdminUser(targetObj)) {
+          await sendJson(req, res, 400, { error: 'لا يمكن تقييد حساب إداري آخر' });
+          return;
+        }
+        const updated = await setUserMuted(__dirname, target, Boolean(body.muted), body.reason || '');
+        await sendJson(req, res, 200, { ok: true, user: updated });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/comments' && req.method === 'GET') {
+        const q = reqUrl.searchParams.get('q') || '';
+        const onlySpoilers = reqUrl.searchParams.get('spoiler') === '1';
+        const limit = Number(reqUrl.searchParams.get('limit') || 80);
+        const offset = Number(reqUrl.searchParams.get('offset') || 0);
+        const data = await listAdminComments(__dirname, { q, onlySpoilers, limit, offset });
+        await sendJson(req, res, 200, data);
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/comments' && req.method === 'DELETE') {
+        const id = reqUrl.searchParams.get('id') || '';
+        if (!id) {
+          await sendJson(req, res, 400, { error: 'معرّف التعليق مطلوب' });
+          return;
+        }
+        const deleted = await adminDeleteComment(__dirname, id);
+        if (!deleted) {
+          await sendJson(req, res, 404, { error: 'التعليق غير موجود' });
+          return;
+        }
+        await sendJson(req, res, 200, { ok: true, id });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/config/announcement' && req.method === 'POST') {
+        const body = await readJsonBody(req, 8 * 1024);
+        const updated = await updateSiteConfig(__dirname, {
+          announcement: {
+            enabled: Boolean(body.enabled),
+            text: String(body.text || ''),
+            tone: String(body.tone || 'crimson'),
+            linkUrl: String(body.linkUrl || ''),
+            linkLabel: String(body.linkLabel || ''),
+          },
+        });
+        await sendJson(req, res, 200, { ok: true, announcement: updated.announcement });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/config/weekly-pick' && req.method === 'POST') {
+        const body = await readJsonBody(req, 8 * 1024);
+        if (body.action === 'reset') {
+          const r = await resetWeeklyVotes(__dirname);
+          await sendJson(req, res, 200, { ok: true, ...r });
+          return;
+        }
+        const pool = await loadVerifiedCatalogPool();
+        const validSet = new Set([...pool.featured, ...pool.items].map((it) => it.key));
+        const requestedKeys = Array.isArray(body.nomineeKeys)
+          ? [...new Set(body.nomineeKeys.map((k) => String(k || '').trim()).filter((k) => validSet.has(k)))].slice(0, 6)
+          : [];
+        if (requestedKeys.length !== 0 && requestedKeys.length < 2) {
+          await sendJson(req, res, 400, { error: 'اختر عملين على الأقل (أو اترك القائمة فارغة للافتراضي)' });
+          return;
+        }
+        const updated = await updateSiteConfig(__dirname, {
+          weeklyPick: { customNomineeKeys: requestedKeys },
+        });
+        const nominees = await getWeeklyNominees();
+        const summary = await getWeeklyVoteSummary(__dirname, nominees.map((n) => n.key), null);
+        await sendJson(req, res, 200, {
+          ok: true,
+          weeklyPickConfig: updated.weeklyPick,
+          weeklyPick: {
+            weekId: summary.weekId,
+            totalVotes: summary.totalVotes,
+            nominees: nominees.map((n) => ({ ...n, votes: summary.counts[n.key] || 0 })),
+          },
+        });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/sources/check' && req.method === 'POST') {
+        if (!checkRateLimit(`admin-src:${adminObj.username}`, 6, 60000)) {
+          await sendJson(req, res, 429, { error: 'انتظر دقيقة قبل إعادة فحص كل المصادر' });
+          return;
+        }
+        const runProbe = async (source, label, fn) => {
+          const t0 = Date.now();
+          let timer = null;
+          try {
+            const out = await Promise.race([
+              fn(),
+              new Promise((_, rej) => {
+                timer = setTimeout(() => rej(new Error('انتهت مهلة الاتصال (6s)')), 6000);
+              }),
+            ]);
+            const count = Array.isArray(out?.items) ? out.items.length : 0;
+            return {
+              source,
+              label,
+              ok: count > 0,
+              count,
+              ms: Date.now() - t0,
+              sample: out?.items?.[0]?.title || '',
+              error: count > 0 ? '' : 'عاد 0 نتائج',
+            };
+          } catch (e) {
+            return {
+              source,
+              label,
+              ok: false,
+              count: 0,
+              ms: Date.now() - t0,
+              sample: '',
+              error: String(e?.message || 'خطأ غير متوقع').slice(0, 120),
+            };
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        };
+        const results = await Promise.all([
+          runProbe('mangatime', 'مانجا تايم (MangaTime)', () => listMangatimeCatalog({ page: 1, limit: 6 })),
+          runProbe('onma', 'مانجا أون لاين (Onma)', () => listOnmaCatalog({ page: 1 })),
+          runProbe('3asq', 'مانجا العاشق (3asq)', () => list3asqCatalog({ page: 1 })),
+          runProbe('azora', 'أزورا مانجا (Azora)', () => listAzoraCatalog({ page: 1 })),
+          runProbe('fareeqx', 'تيم إكس (FareeqX)', () => listFareeqxCatalog({ page: 1 })),
+          runProbe('xsano', 'xsano عربي', () => getXsanoArabicSeries()),
+          runProbe('mangadex', 'MangaDex عربي', () => searchMangaDex('', 'ar', { offset: 0, limit: 6 })),
+        ]);
+        await sendJson(req, res, 200, { ok: true, checkedAt: new Date().toISOString(), results });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/cache/clear' && req.method === 'POST') {
+        const clearedImgLru = imgLru.size;
+        imgLru.clear();
+        await sendJson(req, res, 200, { ok: true, clearedImgLru });
+        return;
+      }
+
+      await sendJson(req, res, 404, { error: 'مسار الإدارة غير موجود' });
       return;
     }
 

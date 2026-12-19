@@ -4316,6 +4316,9 @@ function renderAvatarInto(el, user) {
 }
 
 function updateAccountHeaderUi() {
+  const isAdmin = Boolean(userState.user?.isAdmin);
+  document.getElementById('adminPanelNavBtn')?.classList.toggle('hidden', !isAdmin);
+  document.getElementById('libAdminPanelBtn')?.classList.toggle('hidden', !isAdmin);
   if (userState.user) {
     const label = userState.user.displayName || userState.user.username;
     renderAvatarInto(ui.accountAvatar, userState.user);
@@ -6992,6 +6995,51 @@ audio.unlockOnFirstGesture?.();
 
 // Restore active account session (if signed in)
 bootstrapAuthSession();
+
+// Load admin-managed site announcement banner (if enabled)
+(async function loadSiteAnnouncement() {
+  const bar = document.getElementById('siteAnnouncementBar');
+  const txtEl = document.getElementById('siteAnnouncementText');
+  const linkEl = document.getElementById('siteAnnouncementLink');
+  const dismissBtn = document.getElementById('dismissAnnouncementBtn');
+  if (!bar || !txtEl) return;
+  try {
+    const res = await fetch('/api/site/config');
+    if (!res.ok) return;
+    const data = await res.json();
+    const ann = data?.announcement;
+    if (!ann?.enabled || !ann.text) return;
+    const stamp = String(ann.updatedAt || ann.text);
+    try {
+      if (localStorage.getItem('mm_dismissed_ann') === stamp) return;
+    } catch {}
+    const tone = ['crimson', 'info', 'amber', 'emerald'].includes(ann.tone) ? ann.tone : 'crimson';
+    bar.className = `site-announcement tone-${tone}`;
+    txtEl.textContent = ann.text;
+    let safeHref = '';
+    if (ann.linkUrl && !/[\x00-\x1f\\]/.test(ann.linkUrl)) {
+      if (ann.linkUrl.startsWith('/') && !ann.linkUrl.startsWith('//')) {
+        try {
+          const u = new URL(ann.linkUrl, 'https://x.invalid');
+          if (u.origin === 'https://x.invalid') safeHref = `${u.pathname}${u.search}${u.hash}`;
+        } catch {}
+      } else if (/^https?:\/\//i.test(ann.linkUrl)) {
+        safeHref = ann.linkUrl;
+      }
+    }
+    if (linkEl && safeHref) {
+      linkEl.href = safeHref;
+      linkEl.textContent = ann.linkLabel || 'التفاصيل';
+      linkEl.classList.remove('hidden');
+    } else if (linkEl) {
+      linkEl.classList.add('hidden');
+    }
+    dismissBtn?.addEventListener('click', () => {
+      bar.classList.add('hidden');
+      try { localStorage.setItem('mm_dismissed_ann', stamp); } catch {}
+    });
+  } catch {}
+})();
 
 // Start render loop
 requestAnimationFrame(tick);

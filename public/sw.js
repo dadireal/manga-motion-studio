@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'mangamotion-shell-v21';
+const SHELL_CACHE = 'mangamotion-shell-v22';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
 const OFFLINE_CACHE = 'mangamotion-offline-v1';
 
@@ -28,8 +28,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept private auth/user/community routes
-  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/user/') || url.pathname.startsWith('/api/community/')) return;
+  // Never intercept private auth/user/community/admin routes
+  if (
+    url.pathname.startsWith('/api/auth/') ||
+    url.pathname.startsWith('/api/user/') ||
+    url.pathname.startsWith('/api/community/') ||
+    url.pathname.startsWith('/api/admin/') ||
+    url.pathname === '/admin' ||
+    url.pathname === '/admin.html' ||
+    url.pathname === '/css/admin.css' ||
+    url.pathname === '/js/admin.js'
+  ) return;
 
   // Offline-saved chapters & proxied page images: check offline cache first for instant zero-network reading!
   if (url.pathname === '/api/extract' || url.pathname === '/api/proxy') {

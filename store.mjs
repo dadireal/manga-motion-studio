@@ -161,6 +161,7 @@ export function createSessionToken(username, extra = {}) {
   if (extra.avatarUrl) payload.av = String(extra.avatarUrl).slice(0, 300);
   if (extra.avatarColor) payload.ac = String(extra.avatarColor).slice(0, 16);
   if (extra.provider) payload.pr = String(extra.provider).slice(0, 16);
+  if (extra.email) payload.em = String(extra.email).trim().toLowerCase().slice(0, 120);
   const b64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(b64).digest('base64url');
   return `${b64}.${sig}`;
@@ -324,7 +325,8 @@ export async function findOrCreateGoogleUser(baseDir, profile) {
   if (!sub) throw new Error('Invalid Google profile sub');
   const key = normalizeUsername(`g_${sub}`);
   const existing = await getUser(baseDir, key);
-  const email = String(profile.email || '').trim().slice(0, 120);
+  const emailVerified = profile.email_verified === true;
+  const email = emailVerified ? String(profile.email || '').trim().slice(0, 120) : '';
   const displayName = String(profile.name || (email ? email.split('@')[0] : 'قارئ Google')).trim().slice(0, 40);
   const avatarUrl = typeof profile.picture === 'string' && /^https:\/\//i.test(profile.picture)
     ? profile.picture.slice(0, 300)
@@ -332,7 +334,12 @@ export async function findOrCreateGoogleUser(baseDir, profile) {
 
   if (existing) {
     existing.displayName = displayName || existing.displayName;
-    if (email) existing.email = email;
+    if (emailVerified && email) {
+      existing.email = email;
+      existing.emailVerified = true;
+    } else if (profile.email_verified === false) {
+      existing.emailVerified = false;
+    }
     if (avatarUrl) existing.avatarUrl = avatarUrl;
     existing.provider = 'google';
     await saveUser(baseDir, existing);
@@ -345,6 +352,7 @@ export async function findOrCreateGoogleUser(baseDir, profile) {
     username: key,
     displayName,
     email,
+    emailVerified,
     avatarUrl,
     avatarColor,
     provider: 'google',
@@ -356,6 +364,29 @@ export async function findOrCreateGoogleUser(baseDir, profile) {
   return userObj;
 }
 
+export function isAdminUser(userObj) {
+  if (!userObj || typeof userObj !== 'object') return false;
+  const adminEmails = String(process.env.ADMIN_EMAILS || 'dadireal@gmail.com')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const adminUsernames = String(process.env.ADMIN_USERNAMES || '')
+    .split(',')
+    .map((s) => normalizeUsername(s))
+    .filter(Boolean);
+
+  // Only trust verified Google OAuth email for email-based admin checks
+  const email = String(userObj.email || '').trim().toLowerCase();
+  if (userObj.provider === 'google' && userObj.emailVerified !== false && email && adminEmails.includes(email)) {
+    return true;
+  }
+  const uname = normalizeUsername(userObj.username || '');
+  if (uname && adminUsernames.includes(uname)) {
+    return true;
+  }
+  return false;
+}
+
 export function toPublicProfile(userObj) {
   return {
     username: userObj.username,
@@ -364,6 +395,8 @@ export function toPublicProfile(userObj) {
     avatarUrl: userObj.avatarUrl || '',
     avatarColor: userObj.avatarColor || '#e11d48',
     provider: userObj.provider || 'local',
+    muted: Boolean(userObj.muted),
+    isAdmin: isAdminUser(userObj),
     createdAt: userObj.createdAt,
     storageMode: getStorageMode(),
     data: sanitizeUserData(userObj.data),
@@ -797,5 +830,442 @@ export async function castWeeklyVote(baseDir, allowedSeriesKeys, seriesKey, user
     db.weeklyVotes[weekId] = weekMap;
     await writeLocalCommunity(baseDir, db);
     return getWeeklyVoteSummary(baseDir, allowedSeriesKeys, uKey);
+  });
+}
+
+// ===================== ADMIN & SITE CONFIG STORAGE (NEON POSTGRES + LOCAL ATOMIC FALLBACK) =====================
+
+let pgSiteConfigReady = null;
+function ensurePgSiteConfigSchema() {
+  if (!pgSiteConfigReady) {
+    pgSiteConfigReady = pgQuery(
+      `CREATE TABLE IF NOT EXISTS mm_site_config (
+         config_key TEXT PRIMARY KEY,
+         value      JSONB NOT NULL,
+         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+       )`
+    ).catch((err) => {
+      pgSiteConfigReady = null;
+      throw err;
+    });
+  }
+  return pgSiteConfigReady;
+}
+
+function getLocalSiteConfigPath(baseDir) {
+  return IS_VERCEL
+    ? path.join('/tmp', 'mangamotion_site_config.json')
+    : path.join(baseDir, '.cache', 'site_config.json');
+}
+
+let localSiteConfigQueue = Promise.resolve();
+function withLocalSiteConfigLock(fn) {
+  const run = localSiteConfigQueue.then(fn, fn);
+  localSiteConfigQueue = run.catch(() => {});
+  return run;
+}
+
+export function defaultSiteConfig() {
+  return {
+    announcement: {
+      enabled: false,
+      text: '',
+      tone: 'crimson',
+      linkUrl: '',
+      linkLabel: '',
+      updatedAt: null,
+    },
+    weeklyPick: {
+      customNomineeKeys: [],
+      updatedAt: null,
+    },
+  };
+}
+
+function sanitizeSafeLinkUrl(raw = '') {
+  const s = String(raw || '').trim().slice(0, 320);
+  if (!s || /[\x00-\x1f\\]/.test(s)) return '';
+  if (s.startsWith('/')) {
+    if (s.startsWith('//')) return '';
+    try {
+      const u = new URL(s, 'https://x.invalid');
+      if (u.origin === 'https://x.invalid') return `${u.pathname}${u.search}${u.hash}`;
+    } catch {}
+    return '';
+  }
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+  } catch {}
+  return '';
+}
+
+function sanitizeSiteConfig(raw = {}) {
+  const base = defaultSiteConfig();
+  const ann = raw?.announcement && typeof raw.announcement === 'object' ? raw.announcement : {};
+  const allowedTones = ['crimson', 'info', 'amber', 'emerald'];
+  const tone = allowedTones.includes(ann.tone) ? ann.tone : 'crimson';
+  const wp = raw?.weeklyPick && typeof raw.weeklyPick === 'object' ? raw.weeklyPick : {};
+  const customKeys = Array.isArray(wp.customNomineeKeys)
+    ? [...new Set(wp.customNomineeKeys.map((k) => sanitizeStoreKey(k)).filter(Boolean))].slice(0, 6)
+    : [];
+
+  return {
+    announcement: {
+      enabled: Boolean(ann.enabled) && Boolean(String(ann.text || '').trim()),
+      text: String(ann.text || '').trim().slice(0, 220),
+      tone,
+      linkUrl: sanitizeSafeLinkUrl(ann.linkUrl),
+      linkLabel: String(ann.linkLabel || '').trim().slice(0, 36),
+      updatedAt: ann.updatedAt || null,
+    },
+    weeklyPick: {
+      customNomineeKeys: customKeys,
+      updatedAt: wp.updatedAt || null,
+    },
+  };
+}
+
+export async function getSiteConfig(baseDir) {
+  if (HAS_PG) {
+    await ensurePgSiteConfigSchema();
+    const rows = await pgQuery('SELECT value FROM mm_site_config WHERE config_key = $1', ['main']);
+    if (!rows.length) return defaultSiteConfig();
+    const val = typeof rows[0].value === 'string' ? JSON.parse(rows[0].value) : rows[0].value;
+    return sanitizeSiteConfig(val);
+  }
+  try {
+    const parsed = JSON.parse(await fs.readFile(getLocalSiteConfigPath(baseDir), 'utf8'));
+    return sanitizeSiteConfig(parsed);
+  } catch {
+    return defaultSiteConfig();
+  }
+}
+
+export async function updateSiteConfig(baseDir, patch = {}) {
+  if (HAS_PG) {
+    await ensurePgSiteConfigSchema();
+    const current = await getSiteConfig(baseDir);
+    const merged = sanitizeSiteConfig({
+      announcement: patch.announcement ? { ...current.announcement, ...patch.announcement, updatedAt: new Date().toISOString() } : current.announcement,
+      weeklyPick: patch.weeklyPick ? { ...current.weeklyPick, ...patch.weeklyPick, updatedAt: new Date().toISOString() } : current.weeklyPick,
+    });
+    await pgQuery(
+      `INSERT INTO mm_site_config (config_key, value) VALUES ($1, $2::jsonb)
+       ON CONFLICT (config_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      ['main', JSON.stringify(merged)]
+    );
+    return merged;
+  }
+
+  return withLocalSiteConfigLock(async () => {
+    const current = await getSiteConfig(baseDir);
+    const merged = sanitizeSiteConfig({
+      announcement: patch.announcement ? { ...current.announcement, ...patch.announcement, updatedAt: new Date().toISOString() } : current.announcement,
+      weeklyPick: patch.weeklyPick ? { ...current.weeklyPick, ...patch.weeklyPick, updatedAt: new Date().toISOString() } : current.weeklyPick,
+    });
+    const filePath = getLocalSiteConfigPath(baseDir);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const tmpPath = `${filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    await fs.writeFile(tmpPath, JSON.stringify(merged, null, 2), 'utf8');
+    await fs.rename(tmpPath, filePath);
+    return merged;
+  });
+}
+
+function summarizeUserForAdmin(u, createdAt = null, updatedAt = null) {
+  const data = sanitizeUserData(u?.data);
+  const libEntries = Object.values(data.library || {});
+  const readCount = Object.keys(data.readChapters || {}).length;
+  return {
+    username: String(u?.username || ''),
+    displayName: String(u?.displayName || u?.username || ''),
+    email: String(u?.email || ''),
+    avatarUrl: String(u?.avatarUrl || ''),
+    avatarColor: String(u?.avatarColor || '#e11d48'),
+    provider: String(u?.provider || 'local'),
+    muted: Boolean(u?.muted),
+    mutedReason: String(u?.mutedReason || '').slice(0, 120),
+    isAdmin: isAdminUser(u),
+    libraryCount: libEntries.length,
+    readChaptersCount: readCount,
+    historyCount: (data.history || []).length,
+    streakDays: Number(data.stats?.streakDays) || 0,
+    createdAt: u?.createdAt || createdAt || null,
+    updatedAt: updatedAt || null,
+  };
+}
+
+export async function getAdminOverviewStats(baseDir) {
+  const weekId = getCurrentWeekId();
+  if (HAS_PG) {
+    await ensurePgSchema();
+    await ensurePgCommunitySchema();
+    const [uRows, cRows, rRows, lRows, wRows] = await Promise.all([
+      pgQuery('SELECT doc, created_at, updated_at FROM mm_users ORDER BY created_at DESC LIMIT 1000'),
+      pgQuery('SELECT COUNT(*)::int AS cnt FROM mm_comments'),
+      pgQuery('SELECT COUNT(*)::int AS cnt FROM mm_ratings'),
+      pgQuery('SELECT COUNT(*)::int AS cnt FROM mm_chapter_likes'),
+      pgQuery('SELECT COUNT(*)::int AS cnt FROM mm_weekly_votes WHERE week_id = $1', [weekId]),
+    ]);
+    let googleUsers = 0;
+    let mutedUsers = 0;
+    let totalChaptersRead = 0;
+    let totalLibraryEntries = 0;
+    for (const row of uRows) {
+      const doc = typeof row.doc === 'string' ? JSON.parse(row.doc) : row.doc;
+      if (doc?.provider === 'google') googleUsers += 1;
+      if (doc?.muted) mutedUsers += 1;
+      totalChaptersRead += Object.keys(doc?.data?.readChapters || {}).length;
+      totalLibraryEntries += Object.keys(doc?.data?.library || {}).length;
+    }
+    return {
+      storageMode: getStorageMode(),
+      weekId,
+      usersCount: uRows.length,
+      googleUsersCount: googleUsers,
+      mutedUsersCount: mutedUsers,
+      commentsCount: Number(cRows[0]?.cnt) || 0,
+      ratingsCount: Number(rRows[0]?.cnt) || 0,
+      likesCount: Number(lRows[0]?.cnt) || 0,
+      weeklyVotesCount: Number(wRows[0]?.cnt) || 0,
+      totalChaptersRead,
+      totalLibraryEntries,
+    };
+  }
+
+  const [usersDb, commDb] = await Promise.all([readLocalDb(baseDir), readLocalCommunity(baseDir)]);
+  const allUsers = Object.values(usersDb || {});
+  let googleUsers = 0;
+  let mutedUsers = 0;
+  let totalChaptersRead = 0;
+  let totalLibraryEntries = 0;
+  for (const doc of allUsers) {
+    if (doc?.provider === 'google') googleUsers += 1;
+    if (doc?.muted) mutedUsers += 1;
+    totalChaptersRead += Object.keys(doc?.data?.readChapters || {}).length;
+    totalLibraryEntries += Object.keys(doc?.data?.library || {}).length;
+  }
+  const ratingsCount = Object.values(commDb.ratings || {}).reduce((acc, m) => acc + Object.keys(m || {}).length, 0);
+  const likesCount = Object.values(commDb.likes || {}).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
+  const weekVotes = Object.hasOwn(commDb.weeklyVotes || {}, weekId) ? Object.keys(commDb.weeklyVotes[weekId] || {}).length : 0;
+
+  return {
+    storageMode: getStorageMode(),
+    weekId,
+    usersCount: allUsers.length,
+    googleUsersCount: googleUsers,
+    mutedUsersCount: mutedUsers,
+    commentsCount: (commDb.comments || []).length,
+    ratingsCount,
+    likesCount,
+    weeklyVotesCount: weekVotes,
+    totalChaptersRead,
+    totalLibraryEntries,
+  };
+}
+
+export async function listAdminUsers(baseDir, { q = '', limit = 60, offset = 0 } = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 60), 150);
+  const safeOffset = Math.max(0, Number(offset) || 0);
+  const term = String(q || '').trim().slice(0, 100);
+
+  if (HAS_PG) {
+    await ensurePgSchema();
+    const params = [];
+    let whereSql = '';
+    if (term) {
+      params.push(`%${term}%`);
+      whereSql = `WHERE (
+        username ILIKE $1
+        OR COALESCE(doc->>'displayName', '') ILIKE $1
+        OR COALESCE(doc->>'email', '') ILIKE $1
+        OR COALESCE(doc->>'provider', '') ILIKE $1
+      )`;
+    }
+    const countRows = await pgQuery(`SELECT COUNT(*)::int AS cnt FROM mm_users ${whereSql}`, params);
+    const total = Number(countRows[0]?.cnt) || 0;
+    const limIdx = params.length + 1;
+    const offIdx = params.length + 2;
+    const rows = await pgQuery(
+      `SELECT
+         username,
+         doc->>'displayName' AS display_name,
+         doc->>'email' AS email,
+         doc->>'avatarUrl' AS avatar_url,
+         doc->>'avatarColor' AS avatar_color,
+         doc->>'provider' AS provider,
+         COALESCE((doc->>'muted')::boolean, false) AS muted,
+         doc->>'mutedReason' AS muted_reason,
+         (doc->>'emailVerified') AS email_verified,
+         (SELECT COUNT(*)::int FROM jsonb_object_keys(COALESCE(doc->'data'->'library', '{}'::jsonb))) AS lib_count,
+         (SELECT COUNT(*)::int FROM jsonb_object_keys(COALESCE(doc->'data'->'readChapters', '{}'::jsonb))) AS read_count,
+         jsonb_array_length(COALESCE(doc->'data'->'history', '[]'::jsonb)) AS hist_count,
+         COALESCE((doc->'data'->'stats'->>'streakDays')::int, 0) AS streak_days,
+         created_at,
+         updated_at
+       FROM mm_users
+       ${whereSql}
+       ORDER BY updated_at DESC
+       LIMIT $${limIdx} OFFSET $${offIdx}`,
+      [...params, safeLimit, safeOffset]
+    );
+    const items = rows.map((r) => {
+      const probeObj = {
+        username: r.username,
+        email: r.email || '',
+        provider: r.provider || 'local',
+        emailVerified: r.email_verified === 'false' ? false : true,
+      };
+      return {
+        username: String(r.username || ''),
+        displayName: String(r.display_name || r.username || ''),
+        email: String(r.email || ''),
+        avatarUrl: String(r.avatar_url || ''),
+        avatarColor: String(r.avatar_color || '#e11d48'),
+        provider: String(r.provider || 'local'),
+        muted: Boolean(r.muted),
+        mutedReason: String(r.muted_reason || '').slice(0, 120),
+        isAdmin: isAdminUser(probeObj),
+        libraryCount: Number(r.lib_count) || 0,
+        readChaptersCount: Number(r.read_count) || 0,
+        historyCount: Number(r.hist_count) || 0,
+        streakDays: Number(r.streak_days) || 0,
+        createdAt: r.created_at || null,
+        updatedAt: r.updated_at || null,
+      };
+    });
+    return { total, items };
+  }
+
+  const db = await readLocalDb(baseDir);
+  let list = Object.values(db || {})
+    .map((doc) => summarizeUserForAdmin(doc))
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  if (term) {
+    const low = term.toLowerCase();
+    list = list.filter((u) =>
+      `${u.username} ${u.displayName} ${u.email} ${u.provider}`.toLowerCase().includes(low)
+    );
+  }
+  return {
+    total: list.length,
+    items: list.slice(safeOffset, safeOffset + safeLimit),
+  };
+}
+
+export async function setUserMuted(baseDir, targetUsername, muted, reason = '') {
+  const norm = normalizeUsername(targetUsername);
+  if (!norm) throw new Error('اسم المستخدم مطلوب');
+  const userObj = await getUser(baseDir, norm);
+  if (!userObj) throw new Error('المستخدم غير موجود');
+  userObj.muted = Boolean(muted);
+  userObj.mutedReason = userObj.muted ? String(reason || '').trim().slice(0, 120) : '';
+  await saveUser(baseDir, userObj);
+  return summarizeUserForAdmin(userObj);
+}
+
+export async function listAdminComments(baseDir, { q = '', onlySpoilers = false, limit = 80, offset = 0 } = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(limit) || 80), 200);
+  const safeOffset = Math.max(0, Number(offset) || 0);
+  const term = String(q || '').trim().slice(0, 100);
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const clauses = [];
+    const params = [];
+    if (onlySpoilers) clauses.push('has_spoiler = true');
+    if (term) {
+      params.push(`%${term}%`);
+      const idx = params.length;
+      clauses.push(`(display_name ILIKE $${idx} OR username ILIKE $${idx} OR body ILIKE $${idx} OR target_key ILIKE $${idx})`);
+    }
+    const whereSql = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const countRows = await pgQuery(`SELECT COUNT(*)::int AS cnt FROM mm_comments ${whereSql}`, params);
+    const total = Number(countRows[0]?.cnt) || 0;
+    const limIdx = params.length + 1;
+    const offIdx = params.length + 2;
+    const rows = await pgQuery(
+      `SELECT id, target_type, target_key, username, display_name, avatar_color, body, has_spoiler, created_at
+       FROM mm_comments
+       ${whereSql}
+       ORDER BY created_at DESC
+       LIMIT $${limIdx} OFFSET $${offIdx}`,
+      [...params, safeLimit, safeOffset]
+    );
+    return {
+      total,
+      items: rows.map((r) => ({
+        id: r.id,
+        targetType: r.target_type,
+        targetKey: r.target_key,
+        username: r.username,
+        displayName: r.display_name,
+        avatarColor: r.avatar_color,
+        body: r.body,
+        hasSpoiler: Boolean(r.has_spoiler),
+        createdAt: r.created_at,
+      })),
+    };
+  }
+
+  const db = await readLocalCommunity(baseDir);
+  let items = (db.comments || []).map((c) => ({
+    id: c.id,
+    targetType: c.targetType,
+    targetKey: c.targetKey,
+    username: c.username,
+    displayName: c.displayName,
+    avatarColor: c.avatarColor,
+    body: c.body,
+    hasSpoiler: Boolean(c.hasSpoiler),
+    createdAt: c.createdAt,
+  }));
+  if (onlySpoilers) items = items.filter((c) => c.hasSpoiler);
+  if (term) {
+    const low = term.toLowerCase();
+    items = items.filter((c) =>
+      `${c.displayName} ${c.username} ${c.body} ${c.targetKey}`.toLowerCase().includes(low)
+    );
+  }
+  return {
+    total: items.length,
+    items: items.slice(safeOffset, safeOffset + safeLimit),
+  };
+}
+
+export async function adminDeleteComment(baseDir, commentId) {
+  const cid = String(commentId || '').trim().slice(0, 80);
+  if (!cid) return false;
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const rows = await pgQuery('DELETE FROM mm_comments WHERE id = $1 RETURNING id', [cid]);
+    return rows.length > 0;
+  }
+
+  return withLocalCommunityLock(async () => {
+    const db = await readLocalCommunity(baseDir);
+    const before = db.comments.length;
+    db.comments = db.comments.filter((c) => c.id !== cid);
+    if (db.comments.length === before) return false;
+    await writeLocalCommunity(baseDir, db);
+    return true;
+  });
+}
+
+export async function resetWeeklyVotes(baseDir) {
+  const weekId = getCurrentWeekId();
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const rows = await pgQuery('DELETE FROM mm_weekly_votes WHERE week_id = $1 RETURNING username', [weekId]);
+    return { weekId, clearedCount: rows.length };
+  }
+  return withLocalCommunityLock(async () => {
+    const db = await readLocalCommunity(baseDir);
+    const prev = Object.hasOwn(db.weeklyVotes, weekId) ? Object.keys(db.weeklyVotes[weekId] || {}).length : 0;
+    delete db.weeklyVotes[weekId];
+    await writeLocalCommunity(baseDir, db);
+    return { weekId, clearedCount: prev };
   });
 }
