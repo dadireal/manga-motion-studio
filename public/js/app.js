@@ -4742,6 +4742,8 @@ async function bootstrapAuthSession() {
         avatarUrl: out.user.avatarUrl || '',
         avatarColor: out.user.avatarColor,
         provider: out.user.provider || 'local',
+        isAdmin: Boolean(out.user.isAdmin),
+        muted: Boolean(out.user.muted),
       };
       if (out.user.data) {
         userState.data = mergeUserData(userState.data, out.user.data);
@@ -4824,7 +4826,12 @@ ui.authForm.addEventListener('submit', async (e) => {
     userState.user = {
       username: out.user.username,
       displayName: out.user.displayName,
+      email: out.user.email || '',
+      avatarUrl: out.user.avatarUrl || '',
       avatarColor: out.user.avatarColor,
+      provider: out.user.provider || 'local',
+      isAdmin: Boolean(out.user.isAdmin),
+      muted: Boolean(out.user.muted),
     };
     if (out.user.storageMode) userState.storageMode = out.user.storageMode;
     userState.data = mergeUserData(userState.data, out.user.data);
