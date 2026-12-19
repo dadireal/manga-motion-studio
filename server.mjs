@@ -1107,7 +1107,7 @@ async function extractMangatimeChapter(mt, { skipNav = false } = {}) {
   try {
     data = await getMangatimeChapterPages(mt.slug, mt.chapterNumber);
   } catch (err) {
-    const out = new Error(err?.message || 'تعذر جلب هذا الفصل من مانغا تايم');
+    const out = new Error(err?.message || 'تعذر جلب هذا الفصل من مانجا تايم');
     out.statusCode = /غير متوفر|not found|NOT_FOUND/i.test(`${err?.message || ''} ${err?.code || ''}`) ? 404 : 502;
     throw out;
   }
@@ -1116,8 +1116,8 @@ async function extractMangatimeChapter(mt, { skipNav = false } = {}) {
   if (!rawPages.length) {
     const err = new Error(
       data?.isUnlocked === false
-        ? 'هذا الفصل مقفل على مانغا تايم ويتطلب فتحه من الموقع'
-        : 'لم يتم العثور على صور هذا الفصل على مانغا تايم'
+        ? 'هذا الفصل مقفل على مانجا تايم ويتطلب فتحه من الموقع'
+        : 'لم يتم العثور على صور هذا الفصل على مانجا تايم'
     );
     err.statusCode = 404;
     throw err;

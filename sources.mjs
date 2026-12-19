@@ -1135,7 +1135,7 @@ export async function getOnmaChapters(seriesUrl, seriesCacheDir, { forceRefresh 
   return payload;
 }
 
-// ===================== 5. MANGATIME.ORG (مانغا تايم — Arabic tRPC Archive) =====================
+// ===================== 5. MANGATIME.ORG (مانجا تايم — Arabic tRPC Archive) =====================
 
 const MT_BASE = 'https://mangatime.org';
 const MT_SERIES_TYPES = ['manga', 'manhwa', 'manhua', 'webtoon', 'comic'];
@@ -1158,6 +1158,8 @@ const MT_GENRE_SLUGS = {
   mystery: 'غموض',
   psychological: 'نفسي',
   romance: 'رومانسي',
+  scifi: 'خيال-علمي',
+  slice: 'شريحة-من-الحياة',
   sports: 'رياضة',
 };
 
@@ -1176,7 +1178,7 @@ async function mtTrpc(proc, input, timeoutMs = 10000) {
   try {
     json = JSON.parse(res.text);
   } catch {
-    throw new Error(`تعذر الاتصال بمانغا تايم (HTTP ${res.status})`);
+    throw new Error(`تعذر الاتصال بمانجا تايم (HTTP ${res.status})`);
   }
   const first = Array.isArray(json) ? json[0] : json;
   const errObj = first?.error?.json || first?.error;
@@ -1184,13 +1186,13 @@ async function mtTrpc(proc, input, timeoutMs = 10000) {
     const rawMsg = String(errObj?.message || errObj?.data?.code || '');
     const code = String(errObj?.data?.code || errObj?.code || '');
     const notFound = /NOT_FOUND|not found/i.test(`${code} ${rawMsg}`);
-    const err = new Error(notFound ? 'هذا الفصل أو العمل غير متوفر على مانغا تايم' : 'تعذر جلب البيانات من مانغا تايم');
+    const err = new Error(notFound ? 'هذا الفصل أو العمل غير متوفر على مانجا تايم' : 'تعذر جلب البيانات من مانجا تايم');
     err.code = code;
     err.upstreamStatus = errObj?.data?.httpStatus;
     throw err;
   }
   const data = first?.result?.data;
-  if (!data) throw new Error('استجابة غير متوقعة من مانغا تايم');
+  if (!data) throw new Error('استجابة غير متوقعة من مانجا تايم');
   return data.json !== undefined ? data.json : data;
 }
 
@@ -1216,17 +1218,19 @@ function mapMangatimeSeriesItem(s) {
   const status = ['ongoing', 'completed', 'hiatus', 'cancelled'].includes(statusRaw) ? statusRaw : '';
   const url = `${MT_BASE}/${type}/${slug}`;
   const chapterCount = Number.isFinite(Number(s.chapterCount)) ? Math.max(0, Number(s.chapterCount)) : 0;
+  const ratingNum = Number(s.rating);
+  const year = Number.isFinite(ratingNum) && ratingNum > 0 ? `⭐ ${ratingNum.toFixed(1)}` : '';
   return {
     id: url,
     url,
     title,
     arTitle,
-    year: '',
+    year,
     status,
     tags: genres.slice(0, 2),
     coverUrl: rawCover ? makeProxyCover(rawCover, `${MT_BASE}/`) : '',
     source: 'mangatime',
-    sourceLabel: 'مانغا تايم',
+    sourceLabel: 'مانجا تايم',
     chapterCount,
     format: type === 'manga' ? 'manga' : 'manhwa',
   };
@@ -1240,7 +1244,7 @@ export async function listMangatimeCatalog({ page = 1, q = '', sort = 'popular',
   const genreSlug = tag ? MT_GENRE_SLUGS[String(tag).toLowerCase()] : '';
   if (genreSlug) filters.genres = [genreSlug];
   const fmt = String(format || '').toLowerCase();
-  if (fmt === 'manhwa') filters.type = ['manhwa', 'manhua'];
+  if (fmt === 'manhwa') filters.type = ['manhwa', 'manhua', 'webtoon'];
   else if (fmt === 'manga') filters.type = ['manga'];
 
   const sortMap = {
@@ -1265,7 +1269,7 @@ export async function listMangatimeCatalog({ page = 1, q = '', sort = 'popular',
   const items = [];
   for (const raw of Array.isArray(payload?.results) ? payload.results : []) {
     const it = mapMangatimeSeriesItem(raw);
-    if (!it || seen.has(it.url) || isForeignLanguageEdition(it.title)) continue;
+    if (!it || it.chapterCount <= 0 || seen.has(it.url) || isForeignLanguageEdition(it.title)) continue;
     seen.add(it.url);
     items.push(it);
   }
@@ -1290,7 +1294,7 @@ function parseMangatimeSeriesRef(raw) {
 
 export async function getMangatimeChapters(seriesUrl, seriesCacheDir, { forceRefresh = false } = {}) {
   const ref = parseMangatimeSeriesRef(seriesUrl);
-  if (!ref) throw new Error('رابط مانغا تايم غير صالح');
+  if (!ref) throw new Error('رابط مانجا تايم غير صالح');
 
   const cacheKey = ref.type ? `${MT_BASE}/${ref.type}/${ref.slug}` : `slug:${ref.slug}`;
   const cachePath = path.join(seriesCacheDir, `mangatime_ch_${hashKey(cacheKey)}.json`);
@@ -1305,7 +1309,7 @@ export async function getMangatimeChapters(seriesUrl, seriesCacheDir, { forceRef
   }
 
   const series = await mtTrpc('content.getSeriesBySlug', { slug: ref.slug }, 10000);
-  if (!series || !series.id) throw new Error('لم يتم العثور على هذا العمل في مانغا تايم');
+  if (!series || !series.id) throw new Error('لم يتم العثور على هذا العمل في مانجا تايم');
   const type = normalizeMangatimeType(series.type || ref.type);
   const slug = String(series.slug || ref.slug).trim();
   const chapterData = await mtTrpc(
@@ -1314,10 +1318,33 @@ export async function getMangatimeChapters(seriesUrl, seriesCacheDir, { forceRef
     20000
   );
 
-  const chapters = [];
-  for (const c of Array.isArray(chapterData?.chapters) ? chapterData.chapters : []) {
+  const rawList = Array.isArray(chapterData?.chapters) ? chapterData.chapters : [];
+  let lockedCount = 0;
+  const playable = [];
+  for (const c of rawList) {
+    if (c?.isBlocked) {
+      lockedCount += 1;
+      continue;
+    }
+    if (c?.isUnlocked === false || (c?.isPremium && c?.isUnlocked !== true)) {
+      lockedCount += 1;
+      continue;
+    }
+    playable.push(c);
+  }
+
+  const arList = playable.filter((c) => !c?.language || String(c.language).toLowerCase() === 'ar');
+  const otherList = playable.filter((c) => c?.language && String(c.language).toLowerCase() !== 'ar');
+  const useAr = arList.length > 0;
+  const chosenList = useAr ? arList : otherList;
+  const effectiveLang = useAr ? 'ar' : (otherList.length > 0 ? String(otherList[0].language || 'en').toLowerCase() : 'ar');
+  const skippedOtherLangCount = useAr ? otherList.length : 0;
+
+  const byNum = new Map();
+  for (const c of chosenList) {
     const num = Number(c?.number);
     if (!Number.isFinite(num) || num < 0 || num >= 100000) continue;
+    if (byNum.has(num)) continue;
     const rawTitle = stripTags(String(c?.title || '')).trim();
     const isGenericTitle =
       !rawTitle ||
@@ -1325,17 +1352,19 @@ export async function getMangatimeChapters(seriesUrl, seriesCacheDir, { forceRef
       /^(?:chapter|ch\.?|فصل|الفصل)?\s*[-–—#]*\s*\d+(?:\.\d+)?$/i.test(rawTitle);
     const numText = String(num);
     const chUrl = `${MT_BASE}/${type}/${slug}/chapter/${numText}`;
-    chapters.push({
+    const langTag = !useAr && effectiveLang !== 'ar' ? ` (${effectiveLang.toUpperCase()})` : '';
+    byNum.set(num, {
       id: chUrl,
       url: chUrl,
       num,
       chapter: numText,
-      title: isGenericTitle ? `الفصل ${numText}` : `الفصل ${numText} — ${rawTitle}`,
+      title: (isGenericTitle ? `الفصل ${numText}` : `الفصل ${numText} — ${rawTitle}`) + langTag,
       pages: Number(c?.pageCount) || 0,
-      group: 'مانغا تايم',
+      group: 'مانجا تايم',
+      lang: effectiveLang,
     });
   }
-  chapters.sort((a, b) => a.num - b.num);
+  const chapters = Array.from(byNum.values()).sort((a, b) => a.num - b.num);
 
   const unavailableCount = Array.isArray(chapterData?.unavailableChapters) ? chapterData.unavailableChapters.length : 0;
   const seriesTitle = stripTags(String(series.nameEn || series.title || slug)).trim() || slug;
@@ -1347,11 +1376,13 @@ export async function getMangatimeChapters(seriesUrl, seriesCacheDir, { forceRef
     seriesType: type,
     title: seriesTitle,
     arTitle: stripTags(String(series.nameAr || '')).trim(),
-    lang: 'ar',
+    lang: effectiveLang,
     total: chapters.length,
     unavailableCount,
+    lockedCount,
+    skippedOtherLangCount,
     chapters,
-    completeness: evaluateChapterCompleteness(chapters, { status: String(series.status || '').toLowerCase() }),
+    completeness: evaluateChapterCompleteness(useAr ? chapters : [], { status: String(series.status || '').toLowerCase() }),
   };
   await fs.writeFile(cachePath, JSON.stringify(payload), 'utf8').catch(() => {});
   return payload;
@@ -1367,7 +1398,7 @@ export function parseMangatimeChapterUrl(raw) {
 export async function getMangatimeChapterPages(seriesSlug, chapterNumber) {
   const slug = String(seriesSlug || '').trim();
   const num = Number(chapterNumber);
-  if (!slug || !Number.isFinite(num) || num < 0) throw new Error('بيانات فصل مانغا تايم غير صالحة');
+  if (!slug || !Number.isFinite(num) || num < 0) throw new Error('بيانات فصل مانجا تايم غير صالحة');
   return mtTrpc('content.getChapterPagesWeb', { seriesSlug: slug, chapterNumber: num }, 20000);
 }
 
@@ -1388,7 +1419,7 @@ const SOURCE_PRIORITY = {
 const SOURCE_AR_NAMES = {
   xsano: 'xsano-manga',
   onma: 'مانجا أون لاين',
-  mangatime: 'مانغا تايم',
+  mangatime: 'مانجا تايم',
   azora: 'أزورا مانجا',
   fareeqx: 'fareeqx',
   '3asq': 'مانجا العاشق',
@@ -1839,7 +1870,7 @@ export async function getVerifiedCompleteCatalog({
   }
 
   // Landing page verified & cross-source-merged catalog (6-hour disk cache + bundled cold-start seed for Vercel!)
-  const cachePath = path.join(seriesCacheDir, 'verified_merged_ar_v5.json');
+  const cachePath = path.join(seriesCacheDir, 'verified_merged_ar_v6.json');
   let cachedPayload = null;
   if (!forceRefresh) {
     // Prefer bundled enriched seed if disk cache lacks genre tags
@@ -1868,8 +1899,10 @@ export async function getVerifiedCompleteCatalog({
   if (!cachedPayload) {
     if (!verifiedBuildInFlight) {
       verifiedBuildInFlight = (async () => {
-        // Fetch rich candidate pool across ALL 5 Arabic sources in parallel (including fareeqx.com homepage 53 blockbusters!)
-        const [asq1, asq2, asq3, asq4, fxHome, fx2, fx3, az1, az2, xsList, mdList] = await Promise.allSettled([
+        // Fetch rich candidate pool across ALL Arabic sources in parallel (including MangaTime & fareeqx blockbusters!)
+        const [mt1, mt2, asq1, asq2, asq3, asq4, fxHome, fx2, fx3, az1, az2, xsList, mdList] = await Promise.allSettled([
+          withTimeout(listMangatimeCatalog({ page: 1, sort: 'popular', limit: 36 }), 8000, { items: [] }),
+          withTimeout(listMangatimeCatalog({ page: 2, sort: 'popular', limit: 36 }), 8000, { items: [] }),
           list3asqCatalog({ page: 1, sort: 'popular' }),
           list3asqCatalog({ page: 2, sort: 'popular' }),
           list3asqCatalog({ page: 3, sort: 'popular' }),
@@ -1884,7 +1917,7 @@ export async function getVerifiedCompleteCatalog({
         ]);
 
         const candidates = [];
-        for (const r of [fxHome, asq1, asq2, asq3, asq4, fx2, fx3, az1, az2]) {
+        for (const r of [mt1, mt2, fxHome, asq1, asq2, asq3, asq4, fx2, fx3, az1, az2]) {
           if (r.status === 'fulfilled') candidates.push(...(r.value.items || []));
         }
         if (xsList.status === 'fulfilled') {
@@ -2055,7 +2088,7 @@ export async function listAllSourcesCatalog({
       }
     }
   }
-  countsBySource['مانغا تايم'] = mtList.length;
+  countsBySource['مانجا تايم'] = mtList.length;
   buckets.push(mtList);
 
   const asqList = (asqRes.items || []).filter((x) => !isForeignLanguageEdition(x.title));

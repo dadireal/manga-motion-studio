@@ -2778,7 +2778,7 @@ const SOURCE_LABELS = {
   all: 'كل المواقع',
   merged: 'مدمج من عدة مصادر',
   onma: 'مانجا أون لاين',
-  mangatime: 'مانغا تايم',
+  mangatime: 'مانجا تايم',
   '3asq': 'مانجا العاشق',
   azora: 'أزورا مانجا',
   fareeqx: 'fareeqx (تيم إكس)',
@@ -2804,7 +2804,7 @@ function syncCatalogControlsVisibility() {
     complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
     all: 'ابحث في كل المواقع معاً بدون استبعاد (فجر يونا، ون بيس، One Piece, Solo)…',
     onma: 'ابحث في مانجا أون لاين (Akatsuki no Yona, One Piece, Attack on Titan, Bleach)…',
-    mangatime: 'ابحث في مانغا تايم (Blue Lock, Solo Leveling, One Piece, ون بيس)…',
+    mangatime: 'ابحث في مانجا تايم (Blue Lock, Sakamoto Days, Tomb Raider King, Magic Emperor)…',
     '3asq': 'ابحث في مانجا العاشق (One Piece, Berserk, Kingdom, Naruto)…',
     azora: 'ابحث في أزورا مانجا (Nano Machine, Omniscient Reader, Swordmaster)…',
     fareeqx: 'ابحث في fareeqx.com (Eleceed, Demonic Emperor, Martial Peak, Solo)…',
@@ -3056,8 +3056,14 @@ async function openCatalogChapters(item, overrideLang = null) {
     const sourceTag = usedDesc
       || (itemSource === 'mangadex'
         ? (lang === 'ar' ? 'MangaDex بالعربية' : 'MangaDex EN')
-        : (item.sourceLabel || SOURCE_LABELS[itemSource] || 'عربي'));
-    ui.mdStatusBar.textContent = `${item.arTitle || item.title} — ${numFmt.format(mdCatalog.currentChapters.length)} فصل متاح (${sourceTag})`;
+        : (data.lang === 'en'
+          ? `${item.sourceLabel || SOURCE_LABELS[itemSource] || 'مصدر'} — إنجليزي (EN)`
+          : (item.sourceLabel || SOURCE_LABELS[itemSource] || 'عربي')));
+    const extraNotes = [];
+    if (data.skippedOtherLangCount > 0) extraNotes.push(`تم إخفاء ${numFmt.format(data.skippedOtherLangCount)} فصل غير عربي`);
+    if (data.lockedCount > 0) extraNotes.push(`${numFmt.format(data.lockedCount)} مقفل`);
+    if (data.unavailableCount > 0) extraNotes.push(`${numFmt.format(data.unavailableCount)} غير متاح على الويب`);
+    ui.mdStatusBar.textContent = `${item.arTitle || item.title} — ${numFmt.format(mdCatalog.currentChapters.length)} فصل متاح (${sourceTag})${extraNotes.length ? ` • ${extraNotes.join(' • ')}` : ''}`;
     if (usedDesc) {
       ui.mdSelectedMeta.textContent = `مدمج تلقائياً: ${usedDesc}`;
     }
