@@ -159,8 +159,8 @@ select, option {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--bg-2);
-  border: 1px solid var(--border-strong);
+  background: #111217;
+  border: 1px solid rgba(255, 255, 255, 0.15);
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -262,7 +262,7 @@ select, option {
 .btn-showcase {
   background: var(--bg-2);
   border-color: rgba(225, 29, 72, 0.45);
-  color: #ffe4e6;
+  color: var(--accent-soft-text);
 }
 
 .btn-showcase:hover:not(:disabled) {
