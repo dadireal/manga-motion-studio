@@ -244,7 +244,7 @@ export class MangaCinemaRenderer {
     bctx.filter = 'none';
   }
 
-  computePanelCamera(img, panel, progress, elapsedSec, isScrollMode = false) {
+  computePanelCamera(img, panel, progress, elapsedSec, isScrollMode = false, allowDynamicPan = true) {
     const cw = this.canvas.width;
     const ch = this.canvas.height;
     const iw = img.naturalWidth || img.width || 800;
@@ -258,26 +258,31 @@ export class MangaCinemaRenderer {
 
     // Fit FULL panel artwork + character + dialogue cleanly inside viewport without clipping edges!
     const isPortrait = ch > cw;
-    const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.93 : 0.87) : (isPortrait ? 0.94 : 0.90);
+    const padFactor = this.viewMode === 'spotlight' ? (isPortrait ? 0.95 : 0.89) : (isPortrait ? 0.95 : 0.91);
     const fitW = (cw * padFactor) / pw;
     const fitH = (ch * padFactor) / ph;
     let baseScale = Math.min(fitW, fitH);
     let tallScrollSpan = 0;
     let widePanSpan = 0;
 
-    // Tall full-body character / webtoon panel: keep full width crisp & glide smoothly top -> bottom!
-    const minReadableScale = fitW * (isPortrait ? 0.92 : 0.80);
-    if (baseScale < minReadableScale && ph > pw * 1.32) {
-      baseScale = minReadableScale;
-      const visibleImgH = (ch * 0.96) / baseScale;
-      tallScrollSpan = Math.max(0, ph - visibleImgH);
-    } else if (isPortrait && pw > ph * 1.65) {
-      // Wide panoramic scene on portrait phone: boost legibility & sweep RTL right -> left!
-      const boostScale = Math.min(fitH * 0.88, fitW * 1.55);
-      if (boostScale > baseScale * 1.12) {
-        baseScale = boostScale;
-        const visibleImgW = (cw * 0.96) / baseScale;
-        widePanSpan = Math.max(0, pw - visibleImgW);
+    // Only apply dynamic vertical/horizontal pan sweeps when actively playing/scrolling!
+    // In interactive / paused mode (allowDynamicPan === false), ALWAYS fit 100% of panel width & height
+    // so both right and left Arabic speech bubbles remain completely visible without edge cutoff.
+    if (allowDynamicPan) {
+      // Tall full-body character / webtoon panel: keep full width crisp & glide smoothly top -> bottom!
+      const minReadableScale = fitW * (isPortrait ? 0.92 : 0.80);
+      if (baseScale < minReadableScale && ph > pw * 1.48) {
+        baseScale = minReadableScale;
+        const visibleImgH = (ch * 0.96) / baseScale;
+        tallScrollSpan = Math.max(0, ph - visibleImgH);
+      } else if (isPortrait && pw > ph * 2.15) {
+        // Truly ultra-wide panoramic spread on portrait phone: gentle RTL sweep (never crop normal dialogue rows!)
+        const boostScale = Math.min(fitH * 0.88, fitW * 1.28);
+        if (boostScale > baseScale * 1.1) {
+          baseScale = boostScale;
+          const visibleImgW = (cw * 0.96) / baseScale;
+          widePanSpan = Math.max(0, pw - visibleImgW);
+        }
       }
     }
 
@@ -414,6 +419,7 @@ export class MangaCinemaRenderer {
     } = state;
 
     const isScrollMode = readingMode === 'scroll';
+    const allowDynamicPan = readingMode === 'auto';
     const rawBlend = nextPanel && Number.isFinite(transitionBlend) ? clamp(transitionBlend, 0, 1) : 0;
     const isScrubbing = Boolean(nextPanel && rawBlend > 0.0005);
     const isSamePageScrub = isScrubbing && nextPanel.pageIndex === panel.pageIndex;
@@ -458,8 +464,8 @@ export class MangaCinemaRenderer {
       // Current page glides off to the right while next page sweeps cleanly in from the left!
       const nextIw = nextImg.naturalWidth || nextImg.width;
       const nextIh = nextImg.naturalHeight || nextImg.height;
-      const camA = this.computePanelCamera(img, panel, progress, isScrollMode ? 1.5 : elapsedSec, true);
-      const camB = this.computePanelCamera(nextImg, nextPanel, 0, 1.5, true);
+      const camA = this.computePanelCamera(img, panel, progress, isScrollMode ? 1.5 : elapsedSec, true, allowDynamicPan);
+      const camB = this.computePanelCamera(nextImg, nextPanel, 0, 1.5, true, allowDynamicPan);
 
       const outOx = blendT * cw * 0.94;
       const inOx = -(1 - blendT) * cw * 0.94;
@@ -541,11 +547,11 @@ export class MangaCinemaRenderer {
       }
     } else {
       // Same-Page Scrub OR Normal Single-Panel Render
-      const targetCam = this.computePanelCamera(img, panel, progress, elapsedSec, isScrollMode);
+      const targetCam = this.computePanelCamera(img, panel, progress, elapsedSec, isScrollMode, allowDynamicPan);
       let cam = targetCam;
 
       if (isSamePageScrub) {
-        const camB = this.computePanelCamera(img, nextPanel, 0, 1.5, true);
+        const camB = this.computePanelCamera(img, nextPanel, 0, 1.5, true, allowDynamicPan);
         cam = {
           x: lerp(targetCam.x, camB.x, blendT),
           y: lerp(targetCam.y, camB.y, blendT),

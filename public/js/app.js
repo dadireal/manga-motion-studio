@@ -1942,8 +1942,14 @@ function stopRecording() {
 
 function syncResponsiveCanvasAspect() {
   if (state.userPickedAspect) return;
-  const isMobilePortrait = window.innerWidth <= 768 && window.innerHeight > window.innerWidth;
-  const targetAspect = isMobilePortrait ? '9:16' : '16:9';
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  let targetAspect = '16:9';
+  if (w <= 460 && h > w) {
+    targetAspect = '9:16';
+  } else if (w <= 900 && h > w) {
+    targetAspect = '4:5';
+  }
   if (renderer.aspect !== targetAspect) {
     renderer.setAspect(targetAspect);
     if (ui.aspectSelect) ui.aspectSelect.value = targetAspect;

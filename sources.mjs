@@ -18,6 +18,7 @@ export function decodeHtmlEntities(str = '') {
     .replace(/&gt;/g, '>')
     .replace(/&#8211;|&ndash;/g, '–')
     .replace(/&#8217;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .trim();
 }
@@ -2760,15 +2761,30 @@ const chapterAltMemCache = new Map();
 const CHAPTER_ALT_TTL_MS = 5 * 60 * 1000;
 const CHAPTER_ALT_MAX = 150;
 
+function extractSlugTitleFromUrl(rawUrl = '') {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    const m = /\/(?:manga|series)\/([^/?#]+)/i.exec(u.pathname);
+    if (!m?.[1]) return '';
+    const decoded = decodeURIComponent(m[1]).replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!decoded || /^\d+$/.test(decoded) || /^[0-9a-f-]{32,40}$/i.test(decoded)) return '';
+    return decoded;
+  } catch {
+    return '';
+  }
+}
+
 /**
  * In-Reader Source Failover ("تبديل المصدر بضغطة"):
  * Finds alternative Arabic chapter URLs for the exact same series & chapter number across all 7 sources.
  */
 export async function findChapterAlternatives({ title, chapterNum, currentUrl = '', deps }) {
   const cleanName = cleanDisplayTitle(String(title || '')).replace(/^\([^)]*\)\s*/g, '').trim();
+  const slugName = extractSlugTitleFromUrl(currentUrl);
   const targetNum = Number(chapterNum);
-  const targetKey = canonicalMangaKey(cleanName);
-  if (!cleanName || !targetKey || !Number.isFinite(targetNum) || targetNum < 0) {
+  const primarySeed = slugName || cleanName;
+  const targetKey = canonicalMangaKey(primarySeed);
+  if (!primarySeed || !targetKey || !Number.isFinite(targetNum) || targetNum < 0) {
     return { alternatives: [] };
   }
 
@@ -2782,12 +2798,16 @@ export async function findChapterAlternatives({ title, chapterNum, currentUrl = 
   }
 
   const { getXsanoArabicSeries, searchMangaDex } = deps;
-  const resolved = await withTimeout(resolveSearchTerms(cleanName, searchMangaDex), 1800, { allTerms: [cleanName] });
-  const searchNames = [...new Set([cleanName, ...(resolved?.allTerms || [])])].slice(0, 2);
+  const resolveSeed = cleanName || slugName;
+  const resolved = await withTimeout(resolveSearchTerms(resolveSeed, searchMangaDex), 1800, { allTerms: [resolveSeed] });
+  const searchNames = [...new Set([slugName, ...(resolved?.allTerms || []), cleanName].filter(Boolean))].slice(0, 4);
   const targetKeys = new Set(searchNames.map((n) => canonicalMangaKey(n)).filter(Boolean));
   targetKeys.add(targetKey);
+  if (cleanName) targetKeys.add(canonicalMangaKey(cleanName));
 
-  const primarySearch = searchNames[0] || cleanName;
+  // Prefer Latin/English title for English-indexed Arabic hubs (onma, 3asq, azora, fareeqx, MangaDex)
+  const latinSearch = searchNames.find((n) => /[a-zA-Z]{2,}/.test(n)) || searchNames[0] || primarySeed;
+  const primarySearch = latinSearch;
   const emptyList = { items: [] };
   const [onmaRes, mtRes, asqRes, fxRes, azRes, xsRes, mdRes] = await Promise.all([
     withTimeout(listOnmaCatalog({ page: 1, q: primarySearch }), 2800, emptyList),
@@ -2805,7 +2825,9 @@ export async function findChapterAlternatives({ title, chapterNum, currentUrl = 
     for (const raw of arr || []) {
       const it = forcedSource ? { ...raw, source: forcedSource, sourceLabel: SOURCE_AR_NAMES[forcedSource] || forcedSource } : raw;
       if (isForeignLanguageEdition(it.title)) continue;
-      if (!targetKeys.has(canonicalMangaKey(it.title))) continue;
+      const kTitle = canonicalMangaKey(it.title);
+      const kAr = it.arTitle ? canonicalMangaKey(it.arTitle) : '';
+      if (!targetKeys.has(kTitle) && (!kAr || !targetKeys.has(kAr))) continue;
       const k = `${it.source}::${it.url || it.id}`;
       if (seen.has(k)) continue;
       seen.add(k);
