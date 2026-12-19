@@ -3433,9 +3433,9 @@ html[data-theme="light"] .section-box {
   position: absolute;
   inset: -20px;
   background-size: cover;
-  background-position: center 22%;
-  filter: blur(22px) saturate(1.2) brightness(0.45);
-  transform: scale(1.06);
+  background-position: center 20%;
+  filter: blur(16px) saturate(1.35) brightness(0.72);
+  transform: scale(1.08);
   opacity: 0;
   transition: opacity 0.35s ease;
   pointer-events: none;
@@ -3448,7 +3448,7 @@ html[data-theme="light"] .section-box {
 .series-header-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(108deg, rgba(10, 11, 16, 0.72) 0%, rgba(10, 11, 16, 0.88) 55%, rgba(10, 11, 16, 0.94) 100%);
+  background: linear-gradient(108deg, rgba(9, 10, 15, 0.48) 0%, rgba(9, 10, 15, 0.82) 52%, rgba(9, 10, 15, 0.95) 100%);
   opacity: 0;
   transition: opacity 0.35s ease;
   pointer-events: none;
@@ -3465,9 +3465,14 @@ html[data-theme="light"] .section-box {
 }
 
 .home-series-header.has-backdrop .home-series-cover {
-  width: 136px;
-  border-radius: 12px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+  width: 164px;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.62);
 }
 
 /* Ensure razor-sharp white copy over dark cinema backdrop even in light theme */
@@ -5357,15 +5362,25 @@ body.series-detail-open .home-chapters-view {
     padding: 5px 9px;
   }
 
-  /* Compact Series Detail Header on Phone (so chapters start much higher!) */
+  /* Bold Cinema Manga Cover & Vertical Art Backdrop on Phone Series Page */
   body.series-detail-open .home-series-header.has-backdrop {
-    padding: 14px 12px;
-    gap: 10px;
+    padding: 50px 14px 16px;
+    gap: 12px;
+  }
+
+  body.series-detail-open .home-series-header.has-backdrop .series-header-scrim {
+    background: linear-gradient(180deg, rgba(9, 10, 15, 0.22) 0%, rgba(9, 10, 15, 0.78) 42%, rgba(9, 10, 15, 0.96) 100%);
   }
 
   body.series-detail-open .home-series-header.has-backdrop .home-series-cover {
-    width: 96px;
-    height: 144px;
+    width: 152px;
+    height: 224px;
+    aspect-ratio: 2 / 3;
+    object-fit: cover;
+    object-position: top center;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.7);
   }
 
   body.series-detail-open .series-synopsis-text {
