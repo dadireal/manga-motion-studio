@@ -2,7 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="color-scheme" content="dark light" />
   <meta name="theme-color" content="#09090b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -55,7 +56,8 @@
         type="url"
         aria-label="رابط فصل المانغا"
         spellcheck="false"
-        placeholder="الصق رابط أي فصل (xsano-manga أو MangaDex)…"
+        enterkeyhint="go"
+        placeholder="الصق رابط أي فصل (مانجا تايم، العاشق، أون لاين، MangaDex)…"
         value=""
         required
       />
@@ -169,6 +171,7 @@
             id="mdSearchInput"
             name="mangaQuery"
             type="search"
+            enterkeyhint="search"
             class="url-input search-rtl"
             aria-label="ابحث باسم المانغا"
             placeholder="ابحث في كل المصادر العربية (One Piece, Berserk, Nano Machine, Solo)…"
@@ -319,7 +322,7 @@
         <div class="community-card">
           <h3 style="font-size:15px; font-weight:900;">💬 التعليقات والمراجعات</h3>
           <form id="seriesCommentForm" class="comment-form">
-            <textarea id="seriesCommentInput" rows="3" maxlength="600" placeholder="شارك رأيك حول العمل (بدون حرق أو فعّل خيار الحرق بالأسفل)…"></textarea>
+            <textarea id="seriesCommentInput" rows="3" maxlength="600" enterkeyhint="send" placeholder="شارك رأيك حول العمل (بدون حرق أو فعّل خيار الحرق بالأسفل)…"></textarea>
             <div class="comment-form-bar">
               <label class="check-row">
                 <input id="seriesCommentSpoiler" type="checkbox" />
@@ -699,7 +702,7 @@
     </div>
     <div class="chapter-comments-body">
       <form id="chapterCommentForm" class="comment-form">
-        <textarea id="chapterCommentInput" rows="2" maxlength="600" placeholder="اكتب تعليقك على هذا الفصل…"></textarea>
+        <textarea id="chapterCommentInput" rows="2" maxlength="600" enterkeyhint="send" placeholder="اكتب تعليقك على هذا الفصل…"></textarea>
         <div class="comment-form-bar">
           <label class="check-row">
             <input id="chapterCommentSpoiler" type="checkbox" />
@@ -1065,7 +1068,7 @@
       <form id="authForm" class="sheet-form" autocomplete="on">
         <div class="field">
           <label for="authUsernameInput">اسم المستخدم</label>
-          <input id="authUsernameInput" name="username" type="text" autocomplete="username" spellcheck="false" required placeholder="مثال: ahmed_manga…" />
+          <input id="authUsernameInput" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="مثال: ahmed_manga…" />
         </div>
         <div class="field hidden" id="authDisplayNameField">
           <label for="authDisplayNameInput">الاسم الظاهر (اختياري)</label>

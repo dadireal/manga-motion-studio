@@ -19,6 +19,9 @@ html[data-theme="dark"] {
   --purple: #a855f7;
   --radius: 14px;
   --radius-sm: 10px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 html[data-theme="amoled"] {
@@ -557,9 +560,9 @@ select, option {
   bottom: max(16px, env(safe-area-inset-bottom));
   z-index: 45;
   background: rgba(9, 9, 11, 0.88);
-  border: 1px solid var(--border-strong);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(8px);
-  color: var(--text-1);
+  color: #f4f4f6;
   padding: 6px 13px;
   border-radius: 999px;
   font-size: 12px;
@@ -637,7 +640,7 @@ body.scroll-mode .topbar {
 .scroll-stage-track.scroll-active .canvas-shell {
   position: sticky;
   top: 12px;
-  height: min(82vh, calc(100vh - 24px));
+  height: min(82dvh, calc(100dvh - 24px));
   z-index: 20;
 }
 
@@ -1304,7 +1307,7 @@ body.scroll-mode .topbar {
 }
 
 .section-box {
-  background: rgba(18, 26, 45, 0.55);
+  background: var(--bg-2);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 13px;
@@ -1453,25 +1456,26 @@ body.scroll-mode .topbar {
 
 .toast {
   position: fixed;
-  bottom: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom));
   right: 20px;
   background: rgba(15, 23, 42, 0.96);
-  border: 1px solid var(--border-strong);
-  color: var(--text-1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f4f6;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   padding: 10px 15px;
   border-radius: 11px;
   font-size: 13px;
   font-weight: 700;
   z-index: 130;
-  transform: translateY(14px);
+  transform: translateY(14px) scale(0.97);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
+  transition: opacity 220ms var(--ease-out), transform 260ms var(--ease-out);
 }
 
 .toast.show {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
 }
 
 .toast.error {
@@ -1834,21 +1838,34 @@ body.scroll-mode .topbar {
 .md-card {
   background: var(--bg-1);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 13px;
   overflow: hidden;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  transition: transform 0.16s ease, border-color 0.16s ease;
+  transition: transform 180ms var(--ease-out), border-color 160ms var(--ease-out), box-shadow 180ms var(--ease-out);
   text-align: right;
   padding: 0;
   color: inherit;
   font-family: inherit;
+  content-visibility: auto;
+  contain-intrinsic-size: 190px 320px;
 }
 
-.md-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(225, 29, 72, 0.72);
+@media (hover: hover) and (pointer: fine) {
+  .md-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(225, 29, 72, 0.72);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  }
+
+  .md-card:hover .md-cover-wrap img {
+    transform: scale(1.03);
+  }
+}
+
+.md-card:active {
+  transform: scale(0.985);
 }
 
 .md-cover-wrap {
@@ -1862,16 +1879,20 @@ body.scroll-mode .topbar {
   justify-content: center;
 }
 
+.md-cover-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
 .md-cover-wrap img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.28s ease;
-}
-
-.md-card:hover .md-cover-wrap img {
-  transform: scale(1.03);
+  transition: transform 240ms var(--ease-out);
 }
 
 .md-cover-fallback {
@@ -1898,8 +1919,8 @@ body.scroll-mode .topbar {
   left: 8px;
   background: rgba(9, 9, 11, 0.86);
   backdrop-filter: blur(4px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: var(--text-1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f4f6;
   font-size: 10.5px;
   font-weight: 700;
   padding: 2px 8px;
@@ -2424,9 +2445,9 @@ body.scroll-mode .topbar {
     z-index: 60;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    background: rgba(17, 18, 23, 0.96);
+    background: var(--topbar-bg);
     border-top: 1px solid var(--border-strong);
-    backdrop-filter: blur(18px);
+    backdrop-filter: saturate(180%) blur(20px);
     padding: 6px 4px max(8px, env(safe-area-inset-bottom));
   }
 
@@ -3756,7 +3777,7 @@ html[data-theme="light"] .home-series-header:not(.backdrop-active) .series-fact-
 
 .classic-pages.layout-double .classic-page-img {
   width: 100%;
-  max-height: calc(100vh - 150px);
+  max-height: calc(100dvh - 150px);
   object-fit: contain;
 }
 
@@ -4494,5 +4515,182 @@ body.reader-active .status-right .mini-select {
     max-width: none;
     max-height: 55dvh;
     overflow-y: auto;
+  }
+}
+
+/* ==================== DESIGN-ENG & MOBILE-NATIVE PWA LAYER ==================== */
+
+/* Prevent long-press text selection & iOS callouts on interactive controls (keep reading copy selectable!) */
+button,
+[role="button"],
+.md-tab,
+.md-format-chip,
+.md-status-chip,
+.md-genre-chip,
+.chapter-range-chip,
+.hero-arrow-btn,
+.mobile-tab {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent iOS Safari auto-zoom on form controls on touch screens without disabling user pinch-zoom */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Contain scroll chaining inside all sheets, drawers, popovers, and modal lists */
+.drawer-body,
+.picker-modal-card,
+.sheet-card,
+.page-thumbs-grid,
+.chapter-comments-body,
+.switch-source-menu,
+.theme-menu,
+.reader-display-popover {
+  overscroll-behavior: contain;
+}
+
+/* Prevent accidental pull-to-refresh while reading or inside installed standalone PWA */
+body.reader-active {
+  overscroll-behavior-y: none;
+}
+
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}
+
+/* Instant tactile press feedback (emil-design-eng: 100-150ms ease-out scale on :active) */
+.btn,
+.md-tab,
+.md-format-chip,
+.md-status-chip,
+.md-genre-chip,
+.chapter-range-chip,
+.hero-arrow-btn,
+.mobile-tab,
+.chapter-card {
+  transition: transform 130ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.btn:active:not(:disabled),
+.md-tab:active,
+.md-format-chip:active,
+.md-status-chip:active,
+.md-genre-chip:active,
+.chapter-range-chip:active,
+.hero-arrow-btn:active,
+.mobile-tab:active {
+  transform: scale(0.97);
+}
+
+/* Origin-aware popovers & crisp scale(0.96) modal/sheet entrances */
+.theme-menu,
+.switch-source-menu,
+.reader-display-popover {
+  transform-origin: top left;
+  transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+@starting-style {
+  .theme-menu:not(.hidden),
+  .switch-source-menu:not(.hidden),
+  .reader-display-popover:not(.hidden) {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+.picker-modal-card,
+.sheet-card {
+  transition: opacity 200ms var(--ease-out), transform 240ms var(--ease-out);
+}
+
+@starting-style {
+  .picker-modal-card,
+  .sheet-card {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+}
+
+/* Native-app active indicator on mobile bottom tabbar */
+@media (max-width: 768px) {
+  .mobile-tab {
+    position: relative;
+  }
+
+  .mobile-tab.active::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    width: 24px;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+
+  .theme-menu,
+  .switch-source-menu,
+  .reader-display-popover {
+    transform-origin: bottom center;
+    transition: opacity 180ms var(--ease-drawer), transform 240ms var(--ease-drawer);
+  }
+
+  @starting-style {
+    .switch-source-menu:not(.hidden),
+    .reader-display-popover:not(.hidden) {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+    }
+  }
+}
+
+/* Crisp Editorial Elevation for Light & Sepia Themes */
+html[data-theme="light"] .md-card {
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="light"] .md-card-title {
+  color: var(--text-1);
+}
+
+html[data-theme="light"] .weekly-pick-bar,
+html[data-theme="light"] .md-controls-card,
+html[data-theme="light"] .home-series-card {
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .mobile-tabbar {
+  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.07);
+}
+
+.md-card-title,
+.hero-title,
+.home-series-title {
+  text-wrap: balance;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .md-card,
+  .md-cover-wrap img,
+  .md-tab,
+  .theme-menu,
+  .switch-source-menu,
+  .reader-display-popover,
+  .picker-modal-card,
+  .sheet-card,
+  .toast {
+    transition-duration: 0.01ms !important;
+    transform: none !important;
   }
 }
