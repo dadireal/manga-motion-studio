@@ -4430,16 +4430,28 @@ function renderLibraryView() {
   const favCount = libList.filter((i) => i.favorite).length;
 
   // Profile header
+  const linkGoogleBtn = document.getElementById('libLinkGoogleBtn');
+  const unlinkGoogleBtn = document.getElementById('libUnlinkGoogleBtn');
   if (userState.user) {
     const name = userState.user.displayName || userState.user.username;
     renderAvatarInto(ui.libProfileAvatar, userState.user);
     ui.libProfileName.textContent = name;
-    const handleText = userState.user.provider === 'google'
+    const isNativeGoogle = userState.user.provider === 'google';
+    const isLinkedGoogle = !isNativeGoogle && Boolean(userState.user.googleLinked);
+    const handleText = isNativeGoogle
       ? (userState.user.email ? `حساب Google (${userState.user.email})` : 'حساب Google')
-      : `@${userState.user.username}`;
+      : isLinkedGoogle
+        ? `@${userState.user.username} • مرتبط بـ Google${userState.user.email ? ` (${userState.user.email})` : ''}`
+        : `@${userState.user.username}`;
     ui.libProfileSub.textContent = `${handleText} • يتم حفظ مكتبتك وتقدمك في القراءة تلقائياً.`;
     ui.libAuthBtn.classList.add('hidden');
     ui.libLogoutBtn.classList.remove('hidden');
+    if (linkGoogleBtn) {
+      linkGoogleBtn.classList.toggle('hidden', isNativeGoogle || isLinkedGoogle || !userState.providers?.google);
+    }
+    if (unlinkGoogleBtn) {
+      unlinkGoogleBtn.classList.toggle('hidden', !isLinkedGoogle || userState.user.hasPassword === false);
+    }
   } else {
     ui.libProfileAvatar.innerHTML = '';
     ui.libProfileAvatar.textContent = 'م';
@@ -4448,6 +4460,8 @@ function renderLibraryView() {
     ui.libProfileSub.textContent = 'مكتبتك وسجل قراءتك محفوظان تلقائياً على هذا الجهاز — سجّل حساباً (بـ Google أو اسم مستخدم) لحفظها ومزامنتها.';
     ui.libAuthBtn.classList.remove('hidden');
     ui.libLogoutBtn.classList.add('hidden');
+    linkGoogleBtn?.classList.add('hidden');
+    unlinkGoogleBtn?.classList.add('hidden');
   }
   updateSyncBadge();
 
@@ -4742,6 +4756,8 @@ async function bootstrapAuthSession() {
         avatarUrl: out.user.avatarUrl || '',
         avatarColor: out.user.avatarColor,
         provider: out.user.provider || 'local',
+        googleLinked: Boolean(out.user.googleLinked),
+        hasPassword: Boolean(out.user.hasPassword),
         isAdmin: Boolean(out.user.isAdmin),
         muted: Boolean(out.user.muted),
       };
@@ -4759,6 +4775,9 @@ async function bootstrapAuthSession() {
       if (authOutcome === 'google_ok') {
         scheduleUserSync();
         showToast(`أهلاً بك ${userState.user.displayName}! تم تسجيل الدخول بحساب Google ✓`);
+      } else if (authOutcome === 'google_linked') {
+        scheduleUserSync();
+        showToast('تم ربط حسابك بحساب Google بنجاح دون فقدان مكتبتك! يمكنك الآن الدخول بأي منهما ✓');
       }
     }
   } catch {}
@@ -4766,9 +4785,17 @@ async function bootstrapAuthSession() {
   if (authErr === 'google_not_configured') {
     showToast('تسجيل الدخول عبر Google يحتاج إضافة GOOGLE_CLIENT_ID و GOOGLE_CLIENT_SECRET في إعدادات البيئة', true);
   } else if (authErr === 'cancelled') {
-    showToast('تم إلغاء تسجيل الدخول بحساب Google');
+    showToast('تم إلغاء عملية Google');
+  } else if (authErr === 'google_already_linked') {
+    showToast('حساب Google هذا مرتبط بالفعل بحساب آخر على المنصة', true);
+  } else if (authErr === 'already_linked') {
+    showToast('حسابك مرتبط بالفعل بحساب Google ✓');
+  } else if (authErr === 'google_email_unverified') {
+    showToast('حساب Google المختار لا يحتوي على بريد إلكتروني موثّق', true);
+  } else if (authErr === 'link_login_required' || authErr === 'link_session_mismatch') {
+    showToast('انتهت جلسة الربط — يرجى المحاولة مرة أخرى من صفحة مكتبتي', true);
   } else if (authErr) {
-    showToast('تعذر إكمال تسجيل الدخول بحساب Google — جرّب مرة أخرى', true);
+    showToast('تعذر إكمال العملية عبر Google — جرّب مرة أخرى', true);
   }
 }
 
@@ -4830,6 +4857,8 @@ ui.authForm.addEventListener('submit', async (e) => {
       avatarUrl: out.user.avatarUrl || '',
       avatarColor: out.user.avatarColor,
       provider: out.user.provider || 'local',
+      googleLinked: Boolean(out.user.googleLinked),
+      hasPassword: Boolean(out.user.hasPassword),
       isAdmin: Boolean(out.user.isAdmin),
       muted: Boolean(out.user.muted),
     };
@@ -4863,6 +4892,48 @@ ui.libLogoutBtn.addEventListener('click', async () => {
   updateAccountHeaderUi();
   renderLibraryView();
   showToast('تم تسجيل الخروج بنجاح');
+});
+
+document.getElementById('libLinkGoogleBtn')?.addEventListener('click', () => {
+  if (!userState.user) {
+    openAuthModal('login');
+    return;
+  }
+  if (!userState.providers?.google) {
+    showToast('ربط Google غير مفعّل حالياً على الخادم', true);
+    return;
+  }
+  saveLocalUserData();
+  window.location.href = '/api/auth/google?mode=link';
+});
+
+document.getElementById('libUnlinkGoogleBtn')?.addEventListener('click', async (e) => {
+  if (!userState.user) return;
+  const ok = window.confirm('هل تريد فك ربط حساب Google؟ ستبقى مكتبتك وحسابك المحلي وكلمة مرورك كما هي تماماً.');
+  if (!ok) return;
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/google/unlink', { method: 'POST' });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || 'تعذر فك ربط Google');
+    if (out.user) {
+      userState.user = {
+        ...userState.user,
+        email: out.user.email || '',
+        avatarUrl: out.user.avatarUrl || '',
+        googleLinked: Boolean(out.user.googleLinked),
+        hasPassword: Boolean(out.user.hasPassword),
+      };
+    }
+    updateAccountHeaderUi();
+    renderLibraryView();
+    showToast('تم فك ربط Google مع الإبقاء على حسابك المحلي ومكتبتك ✓');
+  } catch (err) {
+    showToast(err.message || 'تعذر فك ربط Google', true);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 ui.libShelfTabs.addEventListener('click', (e) => {

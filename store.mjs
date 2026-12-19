@@ -83,14 +83,21 @@ async function pgQuery(query, params = []) {
 let pgSchemaReady = null;
 function ensurePgSchema() {
   if (!pgSchemaReady) {
-    pgSchemaReady = pgQuery(
-      `CREATE TABLE IF NOT EXISTS mm_users (
-         username   TEXT PRIMARY KEY,
-         doc        JSONB NOT NULL,
-         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-       )`
-    ).catch((err) => {
+    pgSchemaReady = (async () => {
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_users (
+           username   TEXT PRIMARY KEY,
+           doc        JSONB NOT NULL,
+           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+           updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+         )`
+      );
+      await pgQuery(
+        `CREATE UNIQUE INDEX IF NOT EXISTS mm_users_google_sub_uidx
+         ON mm_users ((doc->>'googleSub'))
+         WHERE doc->>'googleSub' IS NOT NULL AND doc->>'googleSub' <> ''`
+      ).catch(() => {});
+    })().catch((err) => {
       pgSchemaReady = null; // retry on next call
       throw err;
     });
@@ -221,12 +228,33 @@ export function buildSessionCookieHeader(token, clear = false) {
   return `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SEC}${secure}`;
 }
 
+export function signOauthStateValue(rawValue) {
+  const b64 = Buffer.from(String(rawValue || ''), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(`oauth:${b64}`).digest('base64url');
+  return `${b64}.${sig}`;
+}
+
+export function verifyOauthStateValue(signedToken) {
+  if (!signedToken || typeof signedToken !== 'string' || !signedToken.includes('.')) return null;
+  const [b64, sig] = signedToken.split('.');
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(`oauth:${b64}`).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    return Buffer.from(b64, 'base64url').toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
 export function buildOauthStateCookieHeader(stateVal, clear = false, isHttps = IS_VERCEL) {
   const secure = isHttps ? '; Secure' : '';
   if (clear) {
     return `mm_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
   }
-  return `mm_oauth_state=${encodeURIComponent(stateVal)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`;
+  const signed = signOauthStateValue(stateVal);
+  return `mm_oauth_state=${encodeURIComponent(signed)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600${secure}`;
 }
 
 export function getSessionPayload(req) {
@@ -373,11 +401,199 @@ export async function updateUserDataOnly(baseDir, username, data, optionalDispla
   return next;
 }
 
+export async function findUserByGoogleSub(baseDir, rawSub) {
+  const sub = String(rawSub || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (!sub) return null;
+
+  if (HAS_PG) {
+    await ensurePgSchema();
+    const rows = await pgQuery(
+      `SELECT doc FROM mm_users
+       WHERE doc->>'googleSub' = $1
+          OR (username = $2 AND COALESCE(doc->>'provider', 'local') = 'google')
+       LIMIT 1`,
+      [sub, normalizeUsername(`g_${sub}`)]
+    );
+    const found = rows[0]?.doc || null;
+    if (found) memUsers.set(normalizeUsername(found.username), found);
+    return found;
+  }
+
+  if (HAS_KV) {
+    try {
+      const mappedUsername = await kvCommand('GET', `mm:gsub:${sub}`);
+      if (mappedUsername) {
+        const mappedUser = await getUser(baseDir, mappedUsername);
+        if (mappedUser && mappedUser.googleSub === sub) return mappedUser;
+      }
+    } catch {}
+  }
+
+  // Check in-memory cache
+  for (const u of memUsers.values()) {
+    if (u && u.googleSub === sub) return u;
+  }
+  const direct = await getUser(baseDir, `g_${sub}`);
+  if (direct && (direct.provider === 'google' || direct.googleSub === sub)) return direct;
+
+  if (!HAS_KV) {
+    const db = await readLocalDb(baseDir);
+    for (const u of Object.values(db)) {
+      if (u && u.googleSub === sub) {
+        memUsers.set(normalizeUsername(u.username), u);
+        return u;
+      }
+    }
+  }
+  return null;
+}
+
+export async function linkGoogleToLocalUser(baseDir, username, profile) {
+  const key = normalizeUsername(username);
+  const sub = String(profile?.sub || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  if (!key || !sub) {
+    const err = new Error('بيانات الربط غير صالحة');
+    err.code = 'google_failed';
+    throw err;
+  }
+  const emailVerified = profile.email_verified === true;
+  const email = emailVerified ? String(profile.email || '').trim().slice(0, 120) : '';
+  if (!emailVerified || !email) {
+    const err = new Error('حساب Google لا يحتوي على بريد إلكتروني موثّق');
+    err.code = 'google_email_unverified';
+    throw err;
+  }
+  const avatarUrl = typeof profile.picture === 'string' && /^https:\/\//i.test(profile.picture)
+    ? profile.picture.slice(0, 300)
+    : '';
+
+  const userObj = await getUser(baseDir, key);
+  if (!userObj) {
+    const err = new Error('الحساب المحلي غير موجود');
+    err.code = 'link_session_mismatch';
+    throw err;
+  }
+  if (userObj.googleSub) {
+    const err = new Error('هذا الحساب مرتبط بالفعل بحساب Google');
+    err.code = 'already_linked';
+    throw err;
+  }
+
+  // Prevent hijacking or colliding with another account that already owns this Google identity
+  const existingOwner = await findUserByGoogleSub(baseDir, sub);
+  if (existingOwner && normalizeUsername(existingOwner.username) !== key) {
+    const err = new Error('حساب Google هذا مرتبط بالفعل بحساب آخر على المنصة');
+    err.code = 'google_already_linked';
+    throw err;
+  }
+
+  const patch = {
+    googleSub: sub,
+    googleLinked: true,
+    email,
+    emailVerified: true,
+    googleLinkedAt: new Date().toISOString(),
+  };
+  if (!userObj.avatarUrl && avatarUrl) {
+    patch.avatarUrl = avatarUrl;
+  }
+
+  if (HAS_PG) {
+    await ensurePgSchema();
+    try {
+      // Atomic partial JSONB merge: preserves concurrent library/history updates AND enforces unique googleSub index!
+      const rows = await pgQuery(
+        `UPDATE mm_users
+         SET doc = doc || $2::jsonb,
+             updated_at = now()
+         WHERE username = $1
+           AND COALESCE(doc->>'googleSub', '') = ''
+         RETURNING doc`,
+        [key, JSON.stringify(patch)]
+      );
+      if (!rows.length) {
+        const err = new Error('هذا الحساب مرتبط بالفعل بحساب Google');
+        err.code = 'already_linked';
+        throw err;
+      }
+      const updated = rows[0].doc;
+      memUsers.set(key, updated);
+      return updated;
+    } catch (pgErr) {
+      if (/duplicate key|unique|mm_users_google_sub_uidx|23505/i.test(String(pgErr?.message || ''))) {
+        const err = new Error('حساب Google هذا مرتبط بالفعل بحساب آخر على المنصة');
+        err.code = 'google_already_linked';
+        throw err;
+      }
+      throw pgErr;
+    }
+  }
+
+  if (HAS_KV) {
+    const claimed = await kvCommand('SET', `mm:gsub:${sub}`, key, 'NX').catch(() => null);
+    if (!claimed) {
+      const err = new Error('حساب Google هذا مرتبط بالفعل بحساب آخر على المنصة');
+      err.code = 'google_already_linked';
+      throw err;
+    }
+  }
+
+  // Local / KV fallback: re-read latest user doc before saving so concurrent library edits are never lost
+  const freshUser = (await getUser(baseDir, key)) || userObj;
+  Object.assign(freshUser, patch);
+  await saveUser(baseDir, freshUser);
+  return freshUser;
+}
+
+export async function unlinkGoogleFromLocalUser(baseDir, username) {
+  const key = normalizeUsername(username);
+  if (!key) return null;
+  const userObj = await getUser(baseDir, key);
+  if (!userObj) return null;
+  if (!userObj.passwordHash || userObj.provider === 'google') {
+    const err = new Error('لا يمكن فك ربط Google من حساب لا يملك كلمة مرور محلية');
+    err.statusCode = 400;
+    throw err;
+  }
+  const prevSub = userObj.googleSub || '';
+  const clearAvatar = typeof userObj.avatarUrl === 'string' && /googleusercontent\.com/i.test(userObj.avatarUrl);
+  const patch = {
+    googleLinked: false,
+    email: '',
+    emailVerified: false,
+    ...(clearAvatar ? { avatarUrl: '' } : {}),
+  };
+
+  if (HAS_PG) {
+    await ensurePgSchema();
+    const rows = await pgQuery(
+      `UPDATE mm_users
+       SET doc = (doc - 'googleSub' - 'googleLinkedAt') || $2::jsonb,
+           updated_at = now()
+       WHERE username = $1
+       RETURNING doc`,
+      [key, JSON.stringify(patch)]
+    );
+    const updated = rows[0]?.doc || null;
+    if (updated) memUsers.set(key, updated);
+    return updated;
+  }
+
+  if (HAS_KV && prevSub) {
+    await kvCommand('DEL', `mm:gsub:${prevSub}`).catch(() => {});
+  }
+
+  const freshUser = (await getUser(baseDir, key)) || userObj;
+  delete freshUser.googleSub;
+  delete freshUser.googleLinkedAt;
+  Object.assign(freshUser, patch);
+  await saveUser(baseDir, freshUser);
+  return freshUser;
+}
+
 export async function findOrCreateGoogleUser(baseDir, profile) {
   const sub = String(profile?.sub || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
   if (!sub) throw new Error('Invalid Google profile sub');
-  const key = normalizeUsername(`g_${sub}`);
-  const existing = await getUser(baseDir, key);
   const emailVerified = profile.email_verified === true;
   const email = emailVerified ? String(profile.email || '').trim().slice(0, 120) : '';
   const displayName = String(profile.name || (email ? email.split('@')[0] : 'قارئ Google')).trim().slice(0, 40);
@@ -385,20 +601,41 @@ export async function findOrCreateGoogleUser(baseDir, profile) {
     ? profile.picture.slice(0, 300)
     : '';
 
+  // 1. Check if ANY existing account (linked local OR native Google) already owns this Google sub!
+  const existing = await findUserByGoogleSub(baseDir, sub);
   if (existing) {
-    existing.displayName = displayName || existing.displayName;
-    if (emailVerified && email) {
-      existing.email = email;
-      existing.emailVerified = true;
-    } else if (profile.email_verified === false) {
-      existing.emailVerified = false;
+    const patch = { googleSub: sub, googleLinked: true };
+    if (existing.provider === 'google') {
+      if (displayName) patch.displayName = displayName;
+      if (avatarUrl) patch.avatarUrl = avatarUrl;
+    } else if (!existing.avatarUrl && avatarUrl) {
+      patch.avatarUrl = avatarUrl;
     }
-    if (avatarUrl) existing.avatarUrl = avatarUrl;
-    existing.provider = 'google';
+    if (emailVerified && email) {
+      patch.email = email;
+      patch.emailVerified = true;
+    } else if (profile.email_verified === false) {
+      patch.emailVerified = false;
+    }
+
+    if (HAS_PG) {
+      await ensurePgSchema();
+      const rows = await pgQuery(
+        `UPDATE mm_users SET doc = doc || $2::jsonb, updated_at = now() WHERE username = $1 RETURNING doc`,
+        [normalizeUsername(existing.username), JSON.stringify(patch)]
+      );
+      const updated = rows[0]?.doc || { ...existing, ...patch };
+      memUsers.set(normalizeUsername(updated.username), updated);
+      return updated;
+    }
+
+    Object.assign(existing, patch);
     await saveUser(baseDir, existing);
+    if (HAS_KV) await kvCommand('SET', `mm:gsub:${sub}`, normalizeUsername(existing.username)).catch(() => {});
     return existing;
   }
 
+  const key = normalizeUsername(`g_${sub}`);
   const palette = ['#e11d48', '#f59e0b', '#10b981', '#6366f1', '#0ea5e9'];
   const avatarColor = palette[sub.charCodeAt(0) % palette.length];
   const userObj = {
@@ -409,11 +646,13 @@ export async function findOrCreateGoogleUser(baseDir, profile) {
     avatarUrl,
     avatarColor,
     provider: 'google',
+    googleLinked: true,
     googleSub: sub,
     createdAt: new Date().toISOString(),
     data: defaultUserData(),
   };
   await saveUser(baseDir, userObj);
+  if (HAS_KV) await kvCommand('SET', `mm:gsub:${sub}`, key).catch(() => {});
   return userObj;
 }
 
@@ -448,6 +687,8 @@ export function toPublicProfile(userObj) {
     avatarUrl: userObj.avatarUrl || '',
     avatarColor: userObj.avatarColor || '#e11d48',
     provider: userObj.provider || 'local',
+    googleLinked: Boolean(userObj.googleSub || userObj.googleLinked || userObj.provider === 'google'),
+    hasPassword: Boolean(userObj.passwordHash),
     muted: Boolean(userObj.muted),
     isAdmin: isAdminUser(userObj),
     createdAt: userObj.createdAt,

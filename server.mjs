@@ -40,6 +40,7 @@ import {
   parseCookies,
   buildSessionCookieHeader,
   buildOauthStateCookieHeader,
+  verifyOauthStateValue,
   getSessionPayload,
   getSessionUsername,
   defaultUserData,
@@ -48,6 +49,8 @@ import {
   saveUser,
   updateUserDataOnly,
   findOrCreateGoogleUser,
+  linkGoogleToLocalUser,
+  unlinkGoogleFromLocalUser,
   isAdminUser,
   toPublicProfile,
   getSeriesRatingSummary,
@@ -2098,18 +2101,39 @@ export async function handleRequest(req, res) {
         redirectTo('/?view=library&auth_err=google_not_configured');
         return;
       }
-      const oauthState = crypto.randomBytes(24).toString('hex');
+      const mode = reqUrl.searchParams.get('mode') === 'link' ? 'link' : 'login';
+      const oauthNonce = crypto.randomBytes(24).toString('hex');
+      let stateCookieVal = `login:${oauthNonce}`;
+
+      if (mode === 'link') {
+        const sessUsername = getSessionUsername(req);
+        if (!sessUsername) {
+          redirectTo('/?view=library&auth_err=link_login_required');
+          return;
+        }
+        const currentUser = await getUser(__dirname, sessUsername);
+        if (!currentUser) {
+          redirectTo('/?view=library&auth_err=link_login_required');
+          return;
+        }
+        if (currentUser.googleSub || currentUser.provider === 'google') {
+          redirectTo('/?view=library&auth_err=already_linked');
+          return;
+        }
+        stateCookieVal = `link:${currentUser.username}:${oauthNonce}`;
+      }
+
       const redirectUri = `${origin}/api/auth/google/callback`;
       const params = new URLSearchParams({
         client_id: googleClientId,
         redirect_uri: redirectUri,
         response_type: 'code',
         scope: 'openid email profile',
-        state: oauthState,
+        state: oauthNonce,
         prompt: 'select_account',
       });
       redirectTo(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`, [
-        buildOauthStateCookieHeader(oauthState, false, isHttps),
+        buildOauthStateCookieHeader(stateCookieVal, false, isHttps),
       ]);
       return;
     }
@@ -2129,13 +2153,37 @@ export async function handleRequest(req, res) {
       const code = reqUrl.searchParams.get('code') || '';
       const returnedState = reqUrl.searchParams.get('state') || '';
       const cookies = parseCookies(req.headers?.cookie || '');
-      const expectedState = cookies.mm_oauth_state || '';
+      const expectedRaw = verifyOauthStateValue(cookies.mm_oauth_state || '') || '';
+
+      let oauthMode = 'login';
+      let linkTargetUser = '';
+      let expectedNonce = expectedRaw;
+      if (expectedRaw.startsWith('link:')) {
+        const parts = expectedRaw.split(':');
+        if (parts.length === 3 && parts[1] && parts[2]) {
+          oauthMode = 'link';
+          linkTargetUser = parts[1];
+          expectedNonce = parts[2];
+        } else {
+          expectedNonce = '';
+        }
+      } else if (expectedRaw.startsWith('login:')) {
+        expectedNonce = expectedRaw.slice(6);
+      }
 
       const a = Buffer.from(returnedState);
-      const b = Buffer.from(expectedState);
-      if (!code || !returnedState || !expectedState || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      const b = Buffer.from(expectedNonce);
+      if (!code || !returnedState || !expectedNonce || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
         redirectTo('/?view=library&auth_err=invalid_state', [clearStateCookie]);
         return;
+      }
+
+      if (oauthMode === 'link') {
+        const currentSessUser = getSessionUsername(req);
+        if (!currentSessUser || normalizeUsername(currentSessUser) !== normalizeUsername(linkTargetUser)) {
+          redirectTo('/?view=library&auth_err=link_session_mismatch', [clearStateCookie]);
+          return;
+        }
       }
 
       try {
@@ -2166,12 +2214,28 @@ export async function handleRequest(req, res) {
           throw new Error('Failed to fetch Google userinfo');
         }
 
+        if (oauthMode === 'link') {
+          const userObj = await linkGoogleToLocalUser(__dirname, linkTargetUser, profile);
+          const sessionToken = createSessionToken(userObj.username, {
+            displayName: userObj.displayName,
+            avatarUrl: userObj.avatarUrl,
+            avatarColor: userObj.avatarColor,
+            provider: userObj.provider || 'local',
+            email: userObj.email,
+          });
+          redirectTo('/?view=library&auth=google_linked', [
+            clearStateCookie,
+            buildSessionCookieHeader(sessionToken, false),
+          ]);
+          return;
+        }
+
         const userObj = await findOrCreateGoogleUser(__dirname, profile);
         const sessionToken = createSessionToken(userObj.username, {
           displayName: userObj.displayName,
           avatarUrl: userObj.avatarUrl,
           avatarColor: userObj.avatarColor,
-          provider: 'google',
+          provider: userObj.provider || 'google',
           email: userObj.email,
         });
         redirectTo('/?view=library&auth=google_ok', [
@@ -2180,8 +2244,47 @@ export async function handleRequest(req, res) {
         ]);
       } catch (err) {
         console.error('[Google OAuth Error]', err.message);
-        redirectTo('/?view=library&auth_err=google_failed', [clearStateCookie]);
+        const allowedCodes = new Set([
+          'google_already_linked',
+          'already_linked',
+          'google_email_unverified',
+          'link_session_mismatch',
+        ]);
+        const errCode = allowedCodes.has(err?.code) ? err.code : 'google_failed';
+        redirectTo(`/?view=library&auth_err=${encodeURIComponent(errCode)}`, [clearStateCookie]);
       }
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/auth/google/unlink' && req.method === 'POST') {
+      const secFetch = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+      if (!isSameOriginRequest(req) || (secFetch && secFetch !== 'same-origin') || (!req.headers.origin && !secFetch)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const username = getSessionUsername(req);
+      if (!username) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول أولاً' });
+        return;
+      }
+      if (!checkRateLimit(`unlink:${username}`, 6, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
+        return;
+      }
+      const updated = await unlinkGoogleFromLocalUser(__dirname, username);
+      if (!updated) {
+        await sendJson(req, res, 404, { error: 'الحساب غير موجود' });
+        return;
+      }
+      const sessionToken = createSessionToken(updated.username, {
+        displayName: updated.displayName,
+        avatarUrl: updated.avatarUrl,
+        avatarColor: updated.avatarColor,
+        provider: updated.provider || 'local',
+        email: '',
+      });
+      res.setHeader('Set-Cookie', buildSessionCookieHeader(sessionToken, false));
+      await sendJson(req, res, 200, { ok: true, user: toPublicProfile(updated) });
       return;
     }
 
