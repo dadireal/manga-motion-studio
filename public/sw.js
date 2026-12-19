@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'mangamotion-shell-v5';
+const SHELL_CACHE = 'mangamotion-shell-v6';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
 
 self.addEventListener('install', (event) => {

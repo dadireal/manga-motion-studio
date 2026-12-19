@@ -389,6 +389,39 @@
           <option value="story">🎬 مؤثرات القصة (AI/مخرج)</option>
         </select>
 
+        <button type="button" id="openPageThumbsBtn" class="btn" aria-label="لوحة صفحات الفصل" title="لوحة الصفحات (G)">📑 الصفحات</button>
+        <div class="reader-display-wrap">
+          <button type="button" id="readerDisplayBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات الإضاءة وحماية العين" title="إضاءة وحماية العين">🔆 العرض</button>
+          <div id="readerDisplayPopover" class="reader-display-popover hidden" role="dialog" aria-label="إعدادات عرض القارئ">
+            <div class="rdp-head">
+              <strong>🔆 إضاءة وحماية العين</strong>
+              <button type="button" id="rdpResetBtn" class="btn btn-ghost" style="min-height:28px; padding:2px 8px; font-size:11px;">إعادة ضبط</button>
+            </div>
+            <div class="rdp-presets">
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="default">افتراضي</button>
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="night">🌙 ليلي</button>
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="warm">📜 دافئ</button>
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="crisp">✒️ توضيح</button>
+            </div>
+            <div class="slider-row">
+              <span>السطوع</span>
+              <input id="rdpBrightness" type="range" min="55" max="120" step="5" value="100" />
+              <span id="rdpBrightnessVal" class="slider-val">100%</span>
+            </div>
+            <div class="slider-row">
+              <span>حماية العين</span>
+              <input id="rdpWarmth" type="range" min="0" max="45" step="5" value="0" />
+              <span id="rdpWarmthVal" class="slider-val">0%</span>
+            </div>
+            <div class="slider-row">
+              <span>تباين الرسم</span>
+              <input id="rdpContrast" type="range" min="90" max="140" step="5" value="100" />
+              <span id="rdpContrastVal" class="slider-val">100%</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="readerImmersiveBtn" class="btn" aria-label="وضع التركيز وإخفاء الأشرطة" title="وضع التركيز (إخفاء الأشرطة)">👁️ تركيز</button>
+        <button type="button" id="quickReelBtn" class="btn btn-reel" aria-label="تصدير ريلز 9:16" title="حوّل المشهد إلى ريلز 9:16">🎬 ريلز</button>
         <button type="button" id="bubbleZoomBtn" class="btn" aria-label="تكبير فقاعة الحوار">🔍 حوار</button>
         <button type="button" id="muteBtn" class="btn" aria-label="تشغيل أو كتم الصوت">🔇</button>
         <button type="button" id="fullscreenBtn" class="btn" aria-label="ملء الشاشة">⛶</button>
@@ -399,8 +432,9 @@
     <section id="classicReaderStage" class="classic-reader hidden" aria-label="وضع القراءة العادي للمانغا">
       <div class="classic-toolbar">
         <div class="classic-layout-switch" role="group" aria-label="طريقة عرض الصفحات">
-          <button type="button" id="classicLayoutStripBtn" class="active">عمودي متصل (مانهوا/مانغا)</button>
-          <button type="button" id="classicLayoutSingleBtn">صفحة بصفحة</button>
+          <button type="button" id="classicLayoutStripBtn" class="active">عمودي متصل</button>
+          <button type="button" id="classicLayoutSingleBtn">صفحة</button>
+          <button type="button" id="classicLayoutDoubleBtn">صفحتان</button>
         </div>
 
         <select id="classicFitSelect" class="mini-select" aria-label="حجم الصفحة">
@@ -441,6 +475,7 @@
       </div>
 
       <div id="classicFloatingPill" class="classic-floating-pill hidden" aria-live="polite">1 / 1</div>
+      <button type="button" id="immersiveExitBtn" class="immersive-exit-btn hidden" aria-label="إظهار أشرطة القارئ">إظهار الأدوات ✕</button>
       <div id="classicAutoFab" class="classic-auto-fab hidden" role="group" aria-label="التحكم بالتمرير التلقائي">
         <button type="button" id="classicFabToggleBtn" class="classic-fab-btn" aria-label="تشغيل أو إيقاف التمرير التلقائي">▶ تلقائي</button>
         <button type="button" id="classicFabSpeedBtn" class="classic-fab-speed" aria-label="تغيير سرعة التمرير التلقائي">1.0x</button>
@@ -581,6 +616,16 @@
       <div id="panelsChips" class="panels-chips"></div>
     </div>
   </main>
+
+  <!-- Visual Page-Thumbnail Side Drawer (لوحة الصفحات) -->
+  <div id="pageThumbsBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="pageThumbsDrawer" class="page-thumbs-drawer closed" aria-label="لوحة صفحات الفصل">
+    <div class="drawer-header">
+      <h2 id="pageThumbsTitle">📑 صفحات الفصل</h2>
+      <button type="button" id="closePageThumbsBtn" class="btn btn-ghost" aria-label="إغلاق لوحة الصفحات">✕</button>
+    </div>
+    <div id="pageThumbsGrid" class="page-thumbs-grid"></div>
+  </aside>
 
   <!-- Collapsible Studio Drawer (Cleanly hidden while reading!) -->
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>

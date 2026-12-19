@@ -166,12 +166,31 @@ const ui = {
   modeClassicBtn: $('modeClassicBtn'),
   viewModeSelect: $('viewModeSelect'),
   audioMoodSelect: $('audioMoodSelect'),
+  openPageThumbsBtn: $('openPageThumbsBtn'),
+  pageThumbsBackdrop: $('pageThumbsBackdrop'),
+  pageThumbsDrawer: $('pageThumbsDrawer'),
+  pageThumbsTitle: $('pageThumbsTitle'),
+  closePageThumbsBtn: $('closePageThumbsBtn'),
+  pageThumbsGrid: $('pageThumbsGrid'),
+  readerDisplayBtn: $('readerDisplayBtn'),
+  readerDisplayPopover: $('readerDisplayPopover'),
+  rdpResetBtn: $('rdpResetBtn'),
+  rdpBrightness: $('rdpBrightness'),
+  rdpBrightnessVal: $('rdpBrightnessVal'),
+  rdpWarmth: $('rdpWarmth'),
+  rdpWarmthVal: $('rdpWarmthVal'),
+  rdpContrast: $('rdpContrast'),
+  rdpContrastVal: $('rdpContrastVal'),
+  readerImmersiveBtn: $('readerImmersiveBtn'),
+  immersiveExitBtn: $('immersiveExitBtn'),
+  quickReelBtn: $('quickReelBtn'),
   bubbleZoomBtn: $('bubbleZoomBtn'),
 
   // Classic / Normal Manga Reader
   classicReaderStage: $('classicReaderStage'),
   classicLayoutStripBtn: $('classicLayoutStripBtn'),
   classicLayoutSingleBtn: $('classicLayoutSingleBtn'),
+  classicLayoutDoubleBtn: $('classicLayoutDoubleBtn'),
   classicFitSelect: $('classicFitSelect'),
   classicAutoScrollBtn: $('classicAutoScrollBtn'),
   classicAutoSpeedSelect: $('classicAutoSpeedSelect'),
@@ -439,6 +458,9 @@ function setActiveView(view, { pushHistory = true } = {}) {
     setClassicAutoScroll(false);
     audio.stopSoundscape();
     if (state.isFullscreen) toggleCinemaFullscreen();
+    setReaderImmersive(false);
+    openPageThumbsDrawer(false);
+    closeReaderDisplayPopover();
     openDrawer(false);
     hideChapterEndOverlay();
     if (state.bubbleZoomIdx >= 0) {
@@ -851,20 +873,24 @@ function renderClassicReader() {
   }
 
   const isSingle = state.classic.layout === 'single';
-  ui.classicLayoutStripBtn.classList.toggle('active', !isSingle);
+  const isDouble = state.classic.layout === 'double';
+  const isPaged = isSingle || isDouble;
+  ui.classicLayoutStripBtn.classList.toggle('active', !isPaged);
   ui.classicLayoutSingleBtn.classList.toggle('active', isSingle);
-  ui.classicSingleNav.classList.toggle('hidden', !isSingle || total === 0);
-  const showStripFloating = !isSingle && total > 0 && state.readingMode === 'classic';
+  ui.classicLayoutDoubleBtn?.classList.toggle('active', isDouble);
+  ui.classicSingleNav.classList.toggle('hidden', !isPaged || total === 0);
+  const showStripFloating = !isPaged && total > 0 && state.readingMode === 'classic';
   ui.classicFloatingPill.classList.toggle('hidden', !showStripFloating);
   ui.classicAutoFab.classList.toggle('hidden', !showStripFloating);
-  ui.classicAutoScrollBtn.classList.toggle('hidden', isSingle);
-  ui.classicAutoSpeedSelect.classList.toggle('hidden', isSingle);
-  if (isSingle && state.classic.autoScroll) {
+  ui.classicAutoScrollBtn.classList.toggle('hidden', isPaged);
+  ui.classicAutoSpeedSelect.classList.toggle('hidden', isPaged);
+  if (isPaged && state.classic.autoScroll) {
     setClassicAutoScroll(false);
   }
   syncClassicAutoScrollUi();
 
-  container.className = `classic-pages ${isSingle ? 'layout-single' : 'layout-strip'} fit-${state.classic.fit}${state.classic.gap && !isSingle ? ' with-gap' : ''}`;
+  const layoutCls = isDouble ? 'layout-double' : isSingle ? 'layout-single' : 'layout-strip';
+  container.className = `classic-pages ${layoutCls} fit-${state.classic.fit}${state.classic.gap && !isPaged ? ' with-gap' : ''}`;
   container.innerHTML = '';
 
   if (!total) {
@@ -878,23 +904,32 @@ function renderClassicReader() {
   ui.classicPageSlider.value = String(state.classic.currentPagePos);
   updateClassicPageIndicators(state.classic.currentPagePos, total);
 
-  if (isSingle) {
-    const p = pages[state.classic.currentPagePos];
-    const wrap = document.createElement('div');
-    wrap.className = 'classic-page-wrap';
-    const img = document.createElement('img');
-    img.className = 'classic-page-img';
-    img.src = p.src;
-    img.alt = `صفحة ${state.classic.currentPagePos + 1}`;
-    img.decoding = 'async';
-    wrap.appendChild(img);
-    container.appendChild(wrap);
+  if (isPaged) {
+    const indices = isDouble && state.classic.currentPagePos + 1 < total
+      ? [state.classic.currentPagePos, state.classic.currentPagePos + 1]
+      : [state.classic.currentPagePos];
+    for (const pageIdx of indices) {
+      const p = pages[pageIdx];
+      const wrap = document.createElement('div');
+      wrap.className = 'classic-page-wrap';
+      const img = document.createElement('img');
+      img.className = 'classic-page-img';
+      img.src = p.src;
+      img.alt = `صفحة ${pageIdx + 1}`;
+      img.decoding = 'async';
+      wrap.appendChild(img);
+      container.appendChild(wrap);
+    }
+    const step = isDouble ? 2 : 1;
     ui.classicPrevPageBtn.disabled = state.classic.currentPagePos <= 0;
-    ui.classicNextPageBtn.disabled = state.classic.currentPagePos >= total - 1;
-    // Preload next page cleanly for instant flip!
-    if (pages[state.classic.currentPagePos + 1]) {
-      const pre = new Image();
-      pre.src = pages[state.classic.currentPagePos + 1].src;
+    ui.classicNextPageBtn.disabled = state.classic.currentPagePos + step >= total;
+    // Preload next 1-2 pages cleanly for instant flip!
+    for (let k = 1; k <= step; k++) {
+      const nextP = pages[state.classic.currentPagePos + indices.length - 1 + k];
+      if (nextP) {
+        const pre = new Image();
+        pre.src = nextP.src;
+      }
     }
     return;
   }
@@ -962,8 +997,16 @@ function updateClassicPageIndicators(pos, total) {
 function stepClassicSinglePage(delta) {
   const pages = getVisiblePages();
   if (!pages.length) return;
-  const nextPos = state.classic.currentPagePos + delta;
-  if (nextPos < 0) return;
+  const step = state.classic.layout === 'double' ? 2 : 1;
+  const nextPos = state.classic.currentPagePos + delta * step;
+  if (nextPos < 0) {
+    if (state.classic.currentPagePos > 0) {
+      state.classic.currentPagePos = 0;
+      renderClassicReader();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    return;
+  }
   if (nextPos >= pages.length) {
     if (state.navigation?.nextUrl) {
       navigateToChapter(state.navigation.nextUrl, false);
@@ -2223,6 +2266,11 @@ ui.classicLayoutSingleBtn.addEventListener('click', () => {
   localStorage.setItem('mm_classic_layout', 'single');
   renderClassicReader();
 });
+ui.classicLayoutDoubleBtn?.addEventListener('click', () => {
+  state.classic.layout = 'double';
+  localStorage.setItem('mm_classic_layout', 'double');
+  renderClassicReader();
+});
 ui.classicFitSelect.addEventListener('change', (e) => {
   state.classic.fit = e.target.value;
   localStorage.setItem('mm_classic_fit', state.classic.fit);
@@ -2240,11 +2288,18 @@ ui.classicPageSlider.addEventListener('input', (e) => {
   renderClassicReader();
 });
 ui.classicPagesContainer.addEventListener('click', (e) => {
-  if (state.classic.layout !== 'single') return;
+  if (e.target.closest('button, a, input, select')) return;
   const rect = ui.classicPagesContainer.getBoundingClientRect();
   const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-  if (relX < 0.55) stepClassicSinglePage(1);
-  else stepClassicSinglePage(-1);
+  if (state.classic.layout === 'single' || state.classic.layout === 'double') {
+    if (relX < 0.32) stepClassicSinglePage(1);
+    else if (relX > 0.68) stepClassicSinglePage(-1);
+    else setReaderImmersive(!document.body.classList.contains('reader-immersive'));
+    return;
+  }
+  if (relX >= 0.22 && relX <= 0.78) {
+    setReaderImmersive(!document.body.classList.contains('reader-immersive'));
+  }
 });
 ui.classicPrevChBtn.addEventListener('click', () => navigateToChapter(state.navigation?.prevUrl, false));
 ui.classicNextChBtn.addEventListener('click', () => navigateToChapter(state.navigation?.nextUrl, false));
@@ -5576,6 +5631,218 @@ ui.mdSeriesSubTabs?.addEventListener('click', (e) => {
   const btn = e.target.closest('.md-tab');
   if (!btn?.dataset.seriesTab) return;
   setSeriesSubTab(btn.dataset.seriesTab);
+});
+
+// ==================== PHASE 3: NEXT-GEN READER (IMMERSIVE, PAGE DRAWER, EYE-CARE, REELS) ====================
+
+function setReaderImmersive(active) {
+  const on = Boolean(active) && state.activeView === 'reader';
+  document.body.classList.toggle('reader-immersive', on);
+  ui.immersiveExitBtn?.classList.toggle('hidden', !on);
+  ui.readerImmersiveBtn?.classList.toggle('btn-primary', on);
+  if (on) closeReaderDisplayPopover();
+}
+
+ui.readerImmersiveBtn?.addEventListener('click', () => {
+  setReaderImmersive(!document.body.classList.contains('reader-immersive'));
+});
+ui.immersiveExitBtn?.addEventListener('click', () => setReaderImmersive(false));
+
+// Visual Page-Thumbnail Side Drawer
+function renderPageThumbsGrid() {
+  if (!ui.pageThumbsGrid) return;
+  const pages = getVisiblePages();
+  ui.pageThumbsGrid.innerHTML = '';
+  if (ui.pageThumbsTitle) {
+    ui.pageThumbsTitle.textContent = pages.length ? `📑 صفحات الفصل (${pages.length})` : '📑 صفحات الفصل';
+  }
+  if (!pages.length) {
+    const empty = document.createElement('div');
+    empty.className = 'hint-text';
+    empty.style.gridColumn = '1 / -1';
+    empty.textContent = 'لا توجد صفحات محملة حالياً.';
+    ui.pageThumbsGrid.appendChild(empty);
+    return;
+  }
+
+  const activePos = state.readingMode === 'classic'
+    ? state.classic.currentPagePos
+    : Math.max(0, pages.findIndex((p) => p.index === state.timeline?.[state.currentIndex]?.pageIndex));
+
+  const frag = document.createDocumentFragment();
+  pages.forEach((p, pos) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = pos === activePos ? 'page-thumb-card active' : 'page-thumb-card';
+    btn.setAttribute('aria-label', `الانتقال إلى الصفحة ${pos + 1}`);
+    const img = document.createElement('img');
+    img.src = p.src;
+    img.alt = `صفحة ${pos + 1}`;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    const num = document.createElement('span');
+    num.className = 'page-thumb-num';
+    num.textContent = String(pos + 1);
+    btn.append(img, num);
+    btn.addEventListener('click', () => {
+      openPageThumbsDrawer(false);
+      if (state.readingMode === 'classic') {
+        state.classic.currentPagePos = pos;
+        if (state.classic.layout === 'strip') {
+          const targetEl = ui.classicPagesContainer.querySelector(`[data-pos="${pos}"]`);
+          if (targetEl) targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          updateClassicPageIndicators(pos, pages.length);
+        } else {
+          renderClassicReader();
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      } else {
+        jumpToPage(p.index);
+      }
+    });
+    frag.appendChild(btn);
+  });
+  ui.pageThumbsGrid.appendChild(frag);
+  const activeCard = ui.pageThumbsGrid.querySelector('.page-thumb-card.active');
+  if (activeCard) {
+    requestAnimationFrame(() => activeCard.scrollIntoView({ block: 'center', behavior: 'auto' }));
+  }
+}
+
+function openPageThumbsDrawer(open) {
+  if (!ui.pageThumbsDrawer) return;
+  const shouldOpen = Boolean(open);
+  ui.pageThumbsDrawer.classList.toggle('closed', !shouldOpen);
+  ui.pageThumbsBackdrop?.classList.toggle('hidden', !shouldOpen);
+  if (shouldOpen) {
+    closeReaderDisplayPopover();
+    renderPageThumbsGrid();
+  }
+}
+
+ui.openPageThumbsBtn?.addEventListener('click', () => {
+  const isClosed = ui.pageThumbsDrawer?.classList.contains('closed');
+  openPageThumbsDrawer(isClosed);
+});
+ui.closePageThumbsBtn?.addEventListener('click', () => openPageThumbsDrawer(false));
+ui.pageThumbsBackdrop?.addEventListener('click', () => openPageThumbsDrawer(false));
+
+// Eye-Care & Display Controls Popover
+const READER_DISPLAY_KEY = 'mm_reader_display_v1';
+const RDP_PRESETS = {
+  default: { brightness: 100, warmth: 0, contrast: 100 },
+  night: { brightness: 75, warmth: 15, contrast: 100 },
+  warm: { brightness: 95, warmth: 35, contrast: 100 },
+  crisp: { brightness: 105, warmth: 0, contrast: 125 },
+};
+
+let readerDisplayState = { ...RDP_PRESETS.default };
+
+function applyReaderDisplay(next, { save = true } = {}) {
+  const b = Math.min(120, Math.max(55, Number(next?.brightness) || 100));
+  const w = Math.min(45, Math.max(0, Number(next?.warmth) || 0));
+  const c = Math.min(140, Math.max(90, Number(next?.contrast) || 100));
+  readerDisplayState = { brightness: b, warmth: w, contrast: c };
+
+  const isDefault = b === 100 && w === 0 && c === 100;
+  const filterStr = isDefault ? 'none' : `brightness(${b}%) sepia(${w}%) contrast(${c}%)`;
+  document.documentElement.style.setProperty('--reader-filter', filterStr);
+
+  if (ui.rdpBrightness) ui.rdpBrightness.value = String(b);
+  if (ui.rdpBrightnessVal) ui.rdpBrightnessVal.textContent = `${b}%`;
+  if (ui.rdpWarmth) ui.rdpWarmth.value = String(w);
+  if (ui.rdpWarmthVal) ui.rdpWarmthVal.textContent = `${w}%`;
+  if (ui.rdpContrast) ui.rdpContrast.value = String(c);
+  if (ui.rdpContrastVal) ui.rdpContrastVal.textContent = `${c}%`;
+  ui.readerDisplayBtn?.classList.toggle('btn-primary', !isDefault);
+
+  ui.readerDisplayPopover?.querySelectorAll('.rdp-preset-btn').forEach((btn) => {
+    const p = RDP_PRESETS[btn.dataset.rdpPreset];
+    const match = Boolean(p && p.brightness === b && p.warmth === w && p.contrast === c);
+    btn.classList.toggle('active', match);
+  });
+
+  if (save) {
+    try {
+      localStorage.setItem(READER_DISPLAY_KEY, JSON.stringify(readerDisplayState));
+    } catch {}
+  }
+}
+
+function closeReaderDisplayPopover() {
+  ui.readerDisplayPopover?.classList.add('hidden');
+  ui.readerDisplayBtn?.setAttribute('aria-expanded', 'false');
+}
+
+ui.readerDisplayBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isOpen = !ui.readerDisplayPopover?.classList.contains('hidden');
+  ui.readerDisplayPopover?.classList.toggle('hidden', isOpen);
+  ui.readerDisplayBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+});
+
+ui.readerDisplayPopover?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.rdp-preset-btn');
+  if (!btn?.dataset.rdpPreset || !RDP_PRESETS[btn.dataset.rdpPreset]) return;
+  applyReaderDisplay(RDP_PRESETS[btn.dataset.rdpPreset]);
+});
+
+ui.rdpResetBtn?.addEventListener('click', () => applyReaderDisplay(RDP_PRESETS.default));
+ui.rdpBrightness?.addEventListener('input', () =>
+  applyReaderDisplay({ ...readerDisplayState, brightness: Number(ui.rdpBrightness.value) })
+);
+ui.rdpWarmth?.addEventListener('input', () =>
+  applyReaderDisplay({ ...readerDisplayState, warmth: Number(ui.rdpWarmth.value) })
+);
+ui.rdpContrast?.addEventListener('input', () =>
+  applyReaderDisplay({ ...readerDisplayState, contrast: Number(ui.rdpContrast.value) })
+);
+
+document.addEventListener('click', (e) => {
+  if (!ui.readerDisplayPopover || ui.readerDisplayPopover.classList.contains('hidden')) return;
+  if (!e.target.closest('.reader-display-wrap')) closeReaderDisplayPopover();
+});
+
+// Restore saved Reader Display settings on boot
+try {
+  const savedRdp = JSON.parse(localStorage.getItem(READER_DISPLAY_KEY) || 'null');
+  if (savedRdp) applyReaderDisplay(savedRdp, { save: false });
+  else applyReaderDisplay(RDP_PRESETS.default, { save: false });
+} catch {
+  applyReaderDisplay(RDP_PRESETS.default, { save: false });
+}
+
+// 1-Click 9:16 Reels Video Export Shortcut
+ui.quickReelBtn?.addEventListener('click', () => {
+  if (!state.pages.length) {
+    showToast('افتح فصلاً أولاً لتصدير ريلز 9:16', true);
+    return;
+  }
+  if (state.readingMode === 'classic') {
+    setReadingMode('auto');
+  }
+  if (ui.aspectSelect) {
+    ui.aspectSelect.value = '9:16';
+    ui.aspectSelect.dispatchEvent(new Event('change'));
+  }
+  showToast('جارٍ تجهيز تصدير ريلز 9:16 للصفحة الحالية…');
+  setTimeout(() => {
+    if (!ui.exportVideoBtn?.disabled) startOrStopRecording();
+  }, 180);
+});
+
+// Keyboard shortcuts inside Reader: G = page thumbnails drawer, Escape = close drawer / popover / immersive
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input, textarea, select')) return;
+  if (e.key === 'Escape') {
+    closeReaderDisplayPopover();
+    openPageThumbsDrawer(false);
+    if (document.body.classList.contains('reader-immersive')) setReaderImmersive(false);
+  } else if ((e.key === 'g' || e.key === 'G') && state.activeView === 'reader') {
+    e.preventDefault();
+    const isClosed = ui.pageThumbsDrawer?.classList.contains('closed');
+    openPageThumbsDrawer(isClosed);
+  }
 });
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
