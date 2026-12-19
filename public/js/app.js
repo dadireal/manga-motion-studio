@@ -50,6 +50,10 @@ const ui = {
   heroNextBtn: $('heroNextBtn'),
   heroDots: $('heroDots'),
   heroCounter: $('heroCounter'),
+  weeklyPickSection: $('weeklyPickSection'),
+  weeklyPickMeta: $('weeklyPickMeta'),
+  weeklyPickToggleBtn: $('weeklyPickToggleBtn'),
+  weeklyPickGrid: $('weeklyPickGrid'),
   mdSourceTabs: $('mdSourceTabs'),
   mdSearchForm: $('mdSearchForm'),
   mdSearchInput: $('mdSearchInput'),
@@ -91,6 +95,14 @@ const ui = {
   mdSeriesDetailCard: $('mdSeriesDetailCard'),
   mdSimilarSection: $('mdSimilarSection'),
   mdSimilarGrid: $('mdSimilarGrid'),
+  mdSeriesCommentsPane: $('mdSeriesCommentsPane'),
+  seriesRatingSummary: $('seriesRatingSummary'),
+  seriesStarPicker: $('seriesStarPicker'),
+  seriesCommentForm: $('seriesCommentForm'),
+  seriesCommentInput: $('seriesCommentInput'),
+  seriesCommentSpoiler: $('seriesCommentSpoiler'),
+  seriesCommentSubmitBtn: $('seriesCommentSubmitBtn'),
+  seriesCommentsList: $('seriesCommentsList'),
   mdChapterFilter: $('mdChapterFilter'),
   mdJumpChapterForm: $('mdJumpChapterForm'),
   mdJumpChapterInput: $('mdJumpChapterInput'),
@@ -109,6 +121,8 @@ const ui = {
   statReadCount: $('statReadCount'),
   statReadingCount: $('statReadingCount'),
   statFavCount: $('statFavCount'),
+  statStreakDays: $('statStreakDays'),
+  statReadingHours: $('statReadingHours'),
   libAuthBtn: $('libAuthBtn'),
   libCheckUpdatesBtn: $('libCheckUpdatesBtn'),
   libClearOfflineBtn: $('libClearOfflineBtn'),
@@ -174,6 +188,19 @@ const ui = {
   switchSourceBtn: $('switchSourceBtn'),
   switchSourceMenu: $('switchSourceMenu'),
   readerSaveOfflineBtn: $('readerSaveOfflineBtn'),
+  readerLikeBtn: $('readerLikeBtn'),
+  readerLikeCount: $('readerLikeCount'),
+  readerCommentsBtn: $('readerCommentsBtn'),
+  readerCommentsCount: $('readerCommentsCount'),
+  chapterCommentsBackdrop: $('chapterCommentsBackdrop'),
+  chapterCommentsDrawer: $('chapterCommentsDrawer'),
+  chapterCommentsDrawerTitle: $('chapterCommentsDrawerTitle'),
+  closeChapterCommentsBtn: $('closeChapterCommentsBtn'),
+  chapterCommentForm: $('chapterCommentForm'),
+  chapterCommentInput: $('chapterCommentInput'),
+  chapterCommentSpoiler: $('chapterCommentSpoiler'),
+  chapterCommentSubmitBtn: $('chapterCommentSubmitBtn'),
+  chapterCommentsList: $('chapterCommentsList'),
   pageThumbsBackdrop: $('pageThumbsBackdrop'),
   pageThumbsDrawer: $('pageThumbsDrawer'),
   pageThumbsTitle: $('pageThumbsTitle'),
@@ -467,6 +494,7 @@ function setActiveView(view, { pushHistory = true } = {}) {
     if (state.isFullscreen) toggleCinemaFullscreen();
     setReaderImmersive(false);
     openPageThumbsDrawer(false);
+    openChapterCommentsDrawer(false);
     closeReaderDisplayPopover();
     closeSwitchSourceMenu();
     openDrawer(false);
@@ -1517,6 +1545,8 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
     ui.chapterTitle.textContent = state.chapterTitle;
     ui.chapterUrlInput.value = state.sourceUrl;
     syncUrlBarToChapter(state.sourceUrl);
+    syncReaderOfflineBtn(state.sourceUrl);
+    loadChapterCommunityState(state.sourceUrl);
     saveLastChapter(state.sourceUrl, state.chapterTitle);
     recordChapterProgress({
       chapterUrl: state.sourceUrl,
@@ -3162,6 +3192,7 @@ async function openCatalogChapters(item, overrideLang = null) {
 
   // Load rich series metadata & similar picks in parallel (non-blocking!)
   loadSeriesMetadata(item, itemSource, sToken);
+  loadSeriesCommunity(item, sToken);
 
   try {
     const idVal = item.url || item.id;
@@ -3598,6 +3629,8 @@ function resumeLastOrActiveChapter() {
     setActiveView('reader');
     if (state.sourceUrl && /^https?:\/\//i.test(state.sourceUrl)) {
       syncUrlBarToChapter(state.sourceUrl);
+    syncReaderOfflineBtn(state.sourceUrl);
+    loadChapterCommunityState(state.sourceUrl);
     }
     return;
   }
@@ -4370,6 +4403,9 @@ function renderLibraryView() {
   ui.statReadCount.textContent = numFmt.format(readCount);
   ui.statReadingCount.textContent = numFmt.format(readingCount);
   ui.statFavCount.textContent = numFmt.format(favCount);
+  const { streakDays, readingHours } = computeReaderStats();
+  if (ui.statStreakDays) ui.statStreakDays.textContent = numFmt.format(streakDays);
+  if (ui.statReadingHours) ui.statReadingHours.textContent = readingHours;
 
   // Continue Reading horizontal strip (deduped by seriesKey or chapterUrl, top 10)
   const seenSeries = new Set();
@@ -4958,6 +4994,7 @@ function syncHeroVisibility() {
   ui.heroSpotlight.classList.toggle('hidden', !shouldShow);
   if (shouldShow) startHeroAutoplay();
   else stopHeroAutoplay();
+  syncWeeklyPickVisibility(onDefaultComplete);
 }
 
 function stopHeroAutoplay() {
@@ -5288,7 +5325,7 @@ document.addEventListener('keydown', (e) => {
 // ==================== PHASE 2: RICH SERIES DETAIL PAGE ====================
 
 function setSeriesSubTab(tabName) {
-  const activeTab = tabName === 'info' ? 'info' : 'chapters';
+  const activeTab = tabName === 'info' ? 'info' : tabName === 'comments' ? 'comments' : 'chapters';
   ui.mdSeriesSubTabs?.querySelectorAll('.md-tab').forEach((btn) => {
     const isActive = btn.dataset.seriesTab === activeTab;
     btn.classList.toggle('active', isActive);
@@ -5297,6 +5334,7 @@ function setSeriesSubTab(tabName) {
   ui.mdChaptersPane?.classList.toggle('hidden', activeTab !== 'chapters');
   ui.mdChapterFilterRow?.classList.toggle('hidden', activeTab !== 'chapters');
   ui.mdSeriesInfoPane?.classList.toggle('hidden', activeTab !== 'info');
+  ui.mdSeriesCommentsPane?.classList.toggle('hidden', activeTab !== 'comments');
 }
 
 function setSeriesHeaderBackdrop(imgUrl) {
@@ -5854,7 +5892,9 @@ document.addEventListener('keydown', (e) => {
   if (e.target.closest('input, textarea, select')) return;
   if (e.key === 'Escape') {
     closeReaderDisplayPopover();
+    closeSwitchSourceMenu();
     openPageThumbsDrawer(false);
+    openChapterCommentsDrawer(false);
     if (document.body.classList.contains('reader-immersive')) setReaderImmersive(false);
   } else if ((e.key === 'g' || e.key === 'G') && state.activeView === 'reader') {
     e.preventDefault();
@@ -6187,6 +6227,466 @@ setTimeout(() => {
     checkLibraryUpdates({ silent: true });
   }
 }, 4500);
+
+// ==================== PHASE 5: COMMUNITY (RATINGS, SPOILER COMMENTS, LIKES, WEEKLY PICK & STREAK) ====================
+
+function syncReaderOfflineBtn(url) {
+  if (!ui.readerSaveOfflineBtn) return;
+  const saved = isChapterSavedOffline(url);
+  ui.readerSaveOfflineBtn.textContent = saved ? '✓ محفوظ' : '📥 أوفلاين';
+}
+
+function computeReaderStats() {
+  const timestamps = Object.values(userState.data.readChapters || {})
+    .map(Number)
+    .filter((t) => Number.isFinite(t) && t > 0);
+  const totalChapters = timestamps.length;
+  const hours = totalChapters > 0 ? (totalChapters * 0.1).toFixed(1) : '0';
+
+  if (!timestamps.length) return { streakDays: 0, readingHours: hours };
+  const dayKeys = new Set(
+    timestamps.map((ts) => {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })
+  );
+  let streak = 0;
+  const cursor = new Date();
+  const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (!dayKeys.has(fmt(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (dayKeys.has(fmt(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+    if (streak > 3650) break;
+  }
+  return { streakDays: streak, readingHours: hours };
+}
+
+function formatRelativeTimeAr(isoStr) {
+  const ts = new Date(isoStr).getTime();
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'الآن';
+  if (diffSec < 3600) return `منذ ${Math.floor(diffSec / 60)} د`;
+  if (diffSec < 86400) return `منذ ${Math.floor(diffSec / 3600)} س`;
+  const days = Math.floor(diffSec / 86400);
+  if (days < 30) return `منذ ${days} يوم`;
+  return new Date(ts).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function renderCommentsInto(container, comments, onDelete) {
+  if (!container) return;
+  container.innerHTML = '';
+  if (!comments.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint-text';
+    empty.textContent = 'لا توجد تعليقات بعد — كن أول من يشارك رأيه!';
+    container.appendChild(empty);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  for (const c of comments) {
+    const card = document.createElement('div');
+    card.className = 'comment-item';
+
+    const head = document.createElement('div');
+    head.className = 'comment-head';
+
+    const author = document.createElement('div');
+    author.className = 'comment-author';
+    const av = document.createElement('span');
+    av.className = 'comment-avatar';
+    av.style.background = /^#[0-9a-f]{3,8}$/i.test(c.avatarColor || '') ? c.avatarColor : '#e11d48';
+    av.textContent = String(c.displayName || 'ق').trim().charAt(0).toUpperCase();
+    const nameEl = document.createElement('span');
+    nameEl.textContent = c.displayName || 'قارئ';
+    const timeEl = document.createElement('span');
+    timeEl.className = 'comment-time';
+    timeEl.textContent = formatRelativeTimeAr(c.createdAt);
+    author.append(av, nameEl, timeEl);
+    head.appendChild(author);
+
+    if (c.canDelete) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn btn-ghost';
+      delBtn.style.cssText = 'min-height:26px; padding:2px 8px; font-size:11px; color:#fda4af;';
+      delBtn.textContent = 'حذف';
+      delBtn.addEventListener('click', () => onDelete(c.id));
+      head.appendChild(delBtn);
+    }
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = c.hasSpoiler ? 'comment-body spoiler-hidden' : 'comment-body';
+    bodyEl.textContent = c.body;
+
+    card.appendChild(head);
+    if (c.hasSpoiler) {
+      const revBtn = document.createElement('button');
+      revBtn.type = 'button';
+      revBtn.className = 'spoiler-reveal-btn';
+      revBtn.textContent = '⚠️ تحذير حرق — اضغط للإظهار';
+      const reveal = () => {
+        bodyEl.classList.remove('spoiler-hidden');
+        revBtn.remove();
+      };
+      revBtn.addEventListener('click', reveal);
+      bodyEl.addEventListener('click', reveal, { once: true });
+      card.appendChild(revBtn);
+    }
+    card.appendChild(bodyEl);
+    frag.appendChild(card);
+  }
+  container.appendChild(frag);
+}
+
+// Series Ratings & Comments
+const communityState = {
+  seriesKey: '',
+  seriesComments: [],
+  chapterKey: '',
+  chapterComments: [],
+  chapterLiked: false,
+  weeklyData: null,
+  weeklyDismissed: false,
+};
+
+function renderSeriesRatingUi(data) {
+  if (!ui.seriesRatingSummary || !ui.seriesStarPicker) return;
+  const avg = Number(data?.average) || 0;
+  const cnt = Number(data?.count) || 0;
+  const my = Number(data?.myScore) || 0;
+  ui.seriesRatingSummary.textContent = cnt > 0
+    ? `متوسط التقييم: ${avg} / 5 (${numFmt.format(cnt)} تقييم)${my ? ` • تقييمك: ${my} ★` : ''}`
+    : 'لا توجد تقييمات بعد — كن أول من يقيّم!';
+  ui.seriesStarPicker.querySelectorAll('.star-btn').forEach((btn) => {
+    const s = Number(btn.dataset.star);
+    btn.classList.toggle('filled', s <= (my || Math.round(avg)));
+  });
+}
+
+async function loadSeriesCommunity(item, sToken) {
+  const key = getSeriesLibraryKey(item);
+  communityState.seriesKey = key;
+  communityState.seriesComments = [];
+  const tabBtn = ui.mdSeriesSubTabs?.querySelector('[data-series-tab="comments"]');
+  if (tabBtn) tabBtn.textContent = 'التعليقات والتقييمات';
+  if (!key) return;
+
+  try {
+    const [rRes, cRes] = await Promise.all([
+      fetch(`/api/community/ratings?key=${encodeURIComponent(key)}`),
+      fetch(`/api/community/comments?type=series&key=${encodeURIComponent(key)}`),
+    ]);
+    if (sToken !== mdCatalog.seriesLoadToken) return;
+    if (rRes.ok) renderSeriesRatingUi(await rRes.json());
+    if (cRes.ok) {
+      const cData = await cRes.json();
+      communityState.seriesComments = cData.comments || [];
+      if (tabBtn && cData.total > 0) tabBtn.textContent = `التعليقات (${numFmt.format(cData.total)})`;
+      renderCommentsInto(ui.seriesCommentsList, communityState.seriesComments, deleteSeriesComment);
+    }
+  } catch {}
+}
+
+async function deleteSeriesComment(id) {
+  try {
+    const res = await fetch(`/api/community/comments?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error();
+    communityState.seriesComments = communityState.seriesComments.filter((c) => c.id !== id);
+    renderCommentsInto(ui.seriesCommentsList, communityState.seriesComments, deleteSeriesComment);
+    showToast('تم حذف التعليق ✓');
+  } catch {
+    showToast('تعذر حذف التعليق', true);
+  }
+}
+
+ui.seriesStarPicker?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.star-btn');
+  if (!btn || !communityState.seriesKey) return;
+  if (!userState.user) {
+    showToast('سجّل الدخول أولاً لتقييم العمل');
+    openAuthModal('login');
+    return;
+  }
+  const score = Number(btn.dataset.star);
+  try {
+    const res = await fetch('/api/community/ratings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: communityState.seriesKey, score }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'تعذر حفظ التقييم');
+    renderSeriesRatingUi(data);
+    showToast(`تم حفظ تقييمك (${score} ★) ✓`);
+  } catch (err) {
+    showToast(err.message || 'تعذر حفظ التقييم', true);
+  }
+});
+
+ui.seriesCommentForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!communityState.seriesKey) return;
+  if (!userState.user) {
+    showToast('سجّل الدخول أولاً لكتابة تعليق');
+    openAuthModal('login');
+    return;
+  }
+  const body = (ui.seriesCommentInput?.value || '').trim();
+  if (body.length < 2) {
+    showToast('اكتب تعليقاً قصيراً أولاً', true);
+    return;
+  }
+  ui.seriesCommentSubmitBtn.disabled = true;
+  try {
+    const res = await fetch('/api/community/comments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'series',
+        key: communityState.seriesKey,
+        body,
+        hasSpoiler: Boolean(ui.seriesCommentSpoiler?.checked),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'تعذر إرسال التعليق');
+    ui.seriesCommentInput.value = '';
+    if (ui.seriesCommentSpoiler) ui.seriesCommentSpoiler.checked = false;
+    communityState.seriesComments.unshift(data.comment);
+    renderCommentsInto(ui.seriesCommentsList, communityState.seriesComments, deleteSeriesComment);
+    showToast('تم نشر تعليقك ✓');
+  } catch (err) {
+    showToast(err.message || 'تعذر إرسال التعليق', true);
+  } finally {
+    ui.seriesCommentSubmitBtn.disabled = false;
+  }
+});
+
+// In-Reader Chapter Like & Comments Drawer
+function openChapterCommentsDrawer(open) {
+  if (!ui.chapterCommentsDrawer) return;
+  const shouldOpen = Boolean(open);
+  ui.chapterCommentsDrawer.classList.toggle('closed', !shouldOpen);
+  ui.chapterCommentsBackdrop?.classList.toggle('hidden', !shouldOpen);
+  if (shouldOpen) {
+    openPageThumbsDrawer(false);
+    closeReaderDisplayPopover();
+    closeSwitchSourceMenu();
+  }
+}
+
+async function loadChapterCommunityState(chapterUrl) {
+  const key = String(chapterUrl || '').trim().replace(/\/+$/, '');
+  communityState.chapterKey = key;
+  communityState.chapterComments = [];
+  if (ui.readerLikeCount) ui.readerLikeCount.textContent = '0';
+  if (ui.readerCommentsCount) ui.readerCommentsCount.textContent = '0';
+  ui.readerLikeBtn?.classList.remove('liked');
+  if (!key || key.startsWith('local://')) return;
+
+  try {
+    const [lRes, cRes] = await Promise.all([
+      fetch(`/api/community/chapter-like?key=${encodeURIComponent(key)}`),
+      fetch(`/api/community/comments?type=chapter&key=${encodeURIComponent(key)}`),
+    ]);
+    if (communityState.chapterKey !== key) return;
+    if (lRes.ok) {
+      const lData = await lRes.json();
+      communityState.chapterLiked = Boolean(lData.liked);
+      if (ui.readerLikeCount) ui.readerLikeCount.textContent = numFmt.format(lData.count || 0);
+      ui.readerLikeBtn?.classList.toggle('liked', communityState.chapterLiked);
+    }
+    if (cRes.ok) {
+      const cData = await cRes.json();
+      communityState.chapterComments = cData.comments || [];
+      if (ui.readerCommentsCount) ui.readerCommentsCount.textContent = numFmt.format(cData.total || 0);
+      if (ui.chapterCommentsDrawerTitle) ui.chapterCommentsDrawerTitle.textContent = `💬 تعليقات الفصل (${numFmt.format(cData.total || 0)})`;
+      renderCommentsInto(ui.chapterCommentsList, communityState.chapterComments, deleteChapterComment);
+    }
+  } catch {}
+}
+
+async function deleteChapterComment(id) {
+  try {
+    const res = await fetch(`/api/community/comments?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error();
+    communityState.chapterComments = communityState.chapterComments.filter((c) => c.id !== id);
+    if (ui.readerCommentsCount) ui.readerCommentsCount.textContent = numFmt.format(communityState.chapterComments.length);
+    renderCommentsInto(ui.chapterCommentsList, communityState.chapterComments, deleteChapterComment);
+    showToast('تم حذف التعليق ✓');
+  } catch {
+    showToast('تعذر حذف التعليق', true);
+  }
+}
+
+ui.readerLikeBtn?.addEventListener('click', async () => {
+  if (!communityState.chapterKey || communityState.chapterKey.startsWith('local://')) return;
+  if (!userState.user) {
+    showToast('سجّل الدخول للإعجاب بالفصل');
+    openAuthModal('login');
+    return;
+  }
+  try {
+    const res = await fetch('/api/community/chapter-like', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: communityState.chapterKey }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'تعذر التحديث');
+    communityState.chapterLiked = Boolean(data.liked);
+    if (ui.readerLikeCount) ui.readerLikeCount.textContent = numFmt.format(data.count || 0);
+    ui.readerLikeBtn.classList.toggle('liked', communityState.chapterLiked);
+  } catch (err) {
+    showToast(err.message || 'تعذر تسجيل الإعجاب', true);
+  }
+});
+
+ui.readerCommentsBtn?.addEventListener('click', () => {
+  const isClosed = ui.chapterCommentsDrawer?.classList.contains('closed');
+  openChapterCommentsDrawer(isClosed);
+});
+ui.closeChapterCommentsBtn?.addEventListener('click', () => openChapterCommentsDrawer(false));
+ui.chapterCommentsBackdrop?.addEventListener('click', () => openChapterCommentsDrawer(false));
+
+ui.chapterCommentForm?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!communityState.chapterKey || communityState.chapterKey.startsWith('local://')) return;
+  if (!userState.user) {
+    showToast('سجّل الدخول لكتابة تعليق على الفصل');
+    openAuthModal('login');
+    return;
+  }
+  const body = (ui.chapterCommentInput?.value || '').trim();
+  if (body.length < 2) {
+    showToast('اكتب تعليقاً قصيراً أولاً', true);
+    return;
+  }
+  ui.chapterCommentSubmitBtn.disabled = true;
+  try {
+    const res = await fetch('/api/community/comments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'chapter',
+        key: communityState.chapterKey,
+        body,
+        hasSpoiler: Boolean(ui.chapterCommentSpoiler?.checked),
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'تعذر إرسال التعليق');
+    ui.chapterCommentInput.value = '';
+    if (ui.chapterCommentSpoiler) ui.chapterCommentSpoiler.checked = false;
+    communityState.chapterComments.unshift(data.comment);
+    if (ui.readerCommentsCount) ui.readerCommentsCount.textContent = numFmt.format(communityState.chapterComments.length);
+    renderCommentsInto(ui.chapterCommentsList, communityState.chapterComments, deleteChapterComment);
+    showToast('تم نشر تعليقك ✓');
+  } catch (err) {
+    showToast(err.message || 'تعذر إرسال التعليق', true);
+  } finally {
+    ui.chapterCommentSubmitBtn.disabled = false;
+  }
+});
+
+// Homepage Weekly Spotlight Vote ("عمل الأسبوع")
+function syncWeeklyPickVisibility(onDefaultComplete) {
+  if (!ui.weeklyPickSection) return;
+  const show = Boolean(onDefaultComplete && !communityState.weeklyDismissed && communityState.weeklyData?.nominees?.length);
+  ui.weeklyPickSection.classList.toggle('hidden', !show);
+}
+
+function renderWeeklyPick(data) {
+  communityState.weeklyData = data;
+  if (!ui.weeklyPickGrid || !data?.nominees?.length) return;
+  const total = Math.max(0, Number(data.totalVotes) || 0);
+  if (ui.weeklyPickMeta) {
+    ui.weeklyPickMeta.textContent = total > 0
+      ? `إجمالي الأصوات هذا الأسبوع: ${numFmt.format(total)} • اختر عملك المفضل`
+      : 'صوّت لعملك المفضل هذا الأسبوع (صوت واحد لكل حساب)';
+  }
+  ui.weeklyPickGrid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  for (const nom of data.nominees) {
+    const voted = data.myVote === nom.key;
+    const pct = total > 0 ? Math.round(((nom.votes || 0) / total) * 100) : 0;
+    const card = document.createElement('div');
+    card.className = voted ? 'weekly-nominee-card voted' : 'weekly-nominee-card';
+
+    const top = document.createElement('div');
+    top.className = 'weekly-nominee-top';
+    if (isSafeImageSrc(nom.coverUrl)) {
+      const img = document.createElement('img');
+      img.className = 'weekly-nominee-thumb';
+      img.src = nom.coverUrl;
+      img.alt = nom.arTitle || nom.title;
+      img.loading = 'lazy';
+      top.appendChild(img);
+    }
+    const title = document.createElement('div');
+    title.className = 'weekly-nominee-title';
+    title.textContent = nom.arTitle || nom.title;
+    top.appendChild(title);
+
+    const track = document.createElement('div');
+    track.className = 'weekly-vote-track';
+    const fill = document.createElement('div');
+    fill.className = 'weekly-vote-fill';
+    fill.style.width = `${pct}%`;
+    track.appendChild(fill);
+
+    const foot = document.createElement('div');
+    foot.className = 'weekly-vote-foot';
+    const pctTxt = document.createElement('span');
+    pctTxt.textContent = total > 0 ? `${pct}% (${numFmt.format(nom.votes || 0)})` : '0 صوت';
+    const voteBtn = document.createElement('button');
+    voteBtn.type = 'button';
+    voteBtn.className = 'weekly-vote-btn';
+    voteBtn.textContent = voted ? '✓ صوتك' : 'صوّت';
+    voteBtn.addEventListener('click', () => submitWeeklyVote(nom.key));
+    foot.append(pctTxt, voteBtn);
+
+    card.append(top, track, foot);
+    frag.appendChild(card);
+  }
+  ui.weeklyPickGrid.appendChild(frag);
+  syncHeroVisibility();
+}
+
+async function submitWeeklyVote(seriesKey) {
+  if (!userState.user) {
+    showToast('سجّل الدخول للتصويت لعمل الأسبوع');
+    openAuthModal('login');
+    return;
+  }
+  try {
+    const res = await fetch('/api/community/weekly-pick', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seriesKey }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'تعذر تسجيل التصويت');
+    renderWeeklyPick(data);
+    showToast('تم تسجيل صوتك لعمل الأسبوع 🏆');
+  } catch (err) {
+    showToast(err.message || 'تعذر التصويت', true);
+  }
+}
+
+ui.weeklyPickToggleBtn?.addEventListener('click', () => {
+  communityState.weeklyDismissed = true;
+  ui.weeklyPickSection?.classList.add('hidden');
+});
+
+fetch('/api/community/weekly-pick')
+  .then((r) => (r.ok ? r.json() : null))
+  .then((d) => { if (d?.nominees?.length) renderWeeklyPick(d); })
+  .catch(() => {});
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {

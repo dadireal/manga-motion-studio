@@ -369,3 +369,433 @@ export function toPublicProfile(userObj) {
     data: sanitizeUserData(userObj.data),
   };
 }
+
+// ===================== COMMUNITY STORAGE (NEON POSTGRES + LOCAL DISK FALLBACK) =====================
+
+let pgCommunitySchemaReady = null;
+function ensurePgCommunitySchema() {
+  if (!pgCommunitySchemaReady) {
+    pgCommunitySchemaReady = (async () => {
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_ratings (
+           series_key TEXT NOT NULL,
+           username   TEXT NOT NULL,
+           score      SMALLINT NOT NULL CHECK (score BETWEEN 1 AND 5),
+           updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+           PRIMARY KEY (series_key, username)
+         )`
+      );
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_comments (
+           id           TEXT PRIMARY KEY,
+           target_type  TEXT NOT NULL,
+           target_key   TEXT NOT NULL,
+           username     TEXT NOT NULL,
+           display_name TEXT NOT NULL,
+           avatar_color TEXT NOT NULL,
+           body         TEXT NOT NULL,
+           has_spoiler  BOOLEAN NOT NULL DEFAULT false,
+           created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+         )`
+      );
+      await pgQuery(
+        `CREATE INDEX IF NOT EXISTS idx_mm_comments_target ON mm_comments (target_type, target_key, created_at DESC)`
+      );
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_chapter_likes (
+           chapter_key TEXT NOT NULL,
+           username    TEXT NOT NULL,
+           created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+           PRIMARY KEY (chapter_key, username)
+         )`
+      );
+      await pgQuery(
+        `CREATE TABLE IF NOT EXISTS mm_weekly_votes (
+           week_id    TEXT NOT NULL,
+           username   TEXT NOT NULL,
+           series_key TEXT NOT NULL,
+           created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+           PRIMARY KEY (week_id, username)
+         )`
+      );
+    })().catch((err) => {
+      pgCommunitySchemaReady = null;
+      throw err;
+    });
+  }
+  return pgCommunitySchemaReady;
+}
+
+const FORBIDDEN_OBJ_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+function sanitizeStoreKey(raw, maxLen = 240) {
+  const k = String(raw || '').trim().slice(0, maxLen);
+  if (!k || FORBIDDEN_OBJ_KEYS.has(k)) return '';
+  return k;
+}
+
+function toNullProtoMap(obj) {
+  const out = Object.create(null);
+  if (obj && typeof obj === 'object') {
+    for (const [k, v] of Object.entries(obj)) {
+      if (!FORBIDDEN_OBJ_KEYS.has(k)) out[k] = v;
+    }
+  }
+  return out;
+}
+
+let localCommunityWriteChain = Promise.resolve();
+function withLocalCommunityLock(fn) {
+  const next = localCommunityWriteChain.then(fn, fn);
+  localCommunityWriteChain = next.catch(() => {});
+  return next;
+}
+
+function getLocalCommunityPath(baseDir) {
+  if (IS_VERCEL) return path.join(os.tmpdir(), 'mangamotion-community.json');
+  return path.join(baseDir, 'data', 'community.json');
+}
+
+async function readLocalCommunity(baseDir) {
+  try {
+    const raw = await fs.readFile(getLocalCommunityPath(baseDir), 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      ratings: toNullProtoMap(parsed?.ratings),
+      comments: Array.isArray(parsed?.comments) ? parsed.comments : [],
+      likes: toNullProtoMap(parsed?.likes),
+      weeklyVotes: toNullProtoMap(parsed?.weeklyVotes),
+    };
+  } catch {
+    return {
+      ratings: Object.create(null),
+      comments: [],
+      likes: Object.create(null),
+      weeklyVotes: Object.create(null),
+    };
+  }
+}
+
+async function writeLocalCommunity(baseDir, db) {
+  const fp = getLocalCommunityPath(baseDir);
+  await fs.mkdir(path.dirname(fp), { recursive: true });
+  const tmp = `${fp}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(db, null, 2), 'utf8');
+  await fs.rename(tmp, fp);
+}
+
+export function getCurrentWeekId() {
+  const d = new Date();
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc - yearStart) / 86400000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export async function getSeriesRatingSummary(baseDir, seriesKey, username = null) {
+  const key = sanitizeStoreKey(seriesKey);
+  if (!key) return { average: 0, count: 0, myScore: null };
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const agg = await pgQuery(
+      'SELECT COALESCE(ROUND(AVG(score)::numeric, 1), 0) AS avg_score, COUNT(*)::int AS cnt FROM mm_ratings WHERE series_key = $1',
+      [key]
+    );
+    let myScore = null;
+    if (username) {
+      const me = await pgQuery('SELECT score FROM mm_ratings WHERE series_key = $1 AND username = $2', [key, normalizeUsername(username)]);
+      if (me.length) myScore = Number(me[0].score);
+    }
+    return {
+      average: Number(agg[0]?.avg_score) || 0,
+      count: Number(agg[0]?.cnt) || 0,
+      myScore,
+    };
+  }
+
+  const db = await readLocalCommunity(baseDir);
+  const map = Object.hasOwn(db.ratings, key) ? toNullProtoMap(db.ratings[key]) : Object.create(null);
+  const vals = Object.values(map).map(Number).filter((n) => n >= 1 && n <= 5);
+  const count = vals.length;
+  const average = count ? Number((vals.reduce((a, b) => a + b, 0) / count).toFixed(1)) : 0;
+  const uKey = username ? sanitizeStoreKey(normalizeUsername(username), 64) : '';
+  const myScore = uKey && Object.hasOwn(map, uKey) ? Number(map[uKey]) : null;
+  return { average, count, myScore };
+}
+
+export async function setSeriesRating(baseDir, seriesKey, username, score) {
+  const key = sanitizeStoreKey(seriesKey);
+  const uKey = sanitizeStoreKey(normalizeUsername(username), 64);
+  const safeScore = Math.round(Number(score));
+  if (!key || !uKey || !Number.isFinite(safeScore) || safeScore < 1 || safeScore > 5) {
+    throw new Error('التقييم يجب أن يكون بين 1 و 5');
+  }
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    await pgQuery(
+      `INSERT INTO mm_ratings (series_key, username, score) VALUES ($1, $2, $3)
+       ON CONFLICT (series_key, username) DO UPDATE SET score = EXCLUDED.score, updated_at = now()`,
+      [key, uKey, safeScore]
+    );
+    return getSeriesRatingSummary(baseDir, key, uKey);
+  }
+
+  return withLocalCommunityLock(async () => {
+    const db = await readLocalCommunity(baseDir);
+    const map = Object.hasOwn(db.ratings, key) ? toNullProtoMap(db.ratings[key]) : Object.create(null);
+    map[uKey] = safeScore;
+    db.ratings[key] = map;
+    await writeLocalCommunity(baseDir, db);
+    return getSeriesRatingSummary(baseDir, key, uKey);
+  });
+}
+
+export async function listComments(baseDir, targetType, targetKey, viewerUsername = null, limit = 40) {
+  const tType = targetType === 'chapter' ? 'chapter' : 'series';
+  const tKey = String(targetKey || '').trim().slice(0, 240);
+  const safeLimit = Math.min(60, Math.max(5, Number(limit) || 40));
+  const viewer = viewerUsername ? normalizeUsername(viewerUsername) : '';
+  if (!tKey) return { total: 0, comments: [] };
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const rows = await pgQuery(
+      `SELECT id, username, display_name, avatar_color, body, has_spoiler, created_at
+       FROM mm_comments
+       WHERE target_type = $1 AND target_key = $2
+       ORDER BY created_at DESC
+       LIMIT $3`,
+      [tType, tKey, safeLimit]
+    );
+    const cntRows = await pgQuery(
+      'SELECT COUNT(*)::int AS cnt FROM mm_comments WHERE target_type = $1 AND target_key = $2',
+      [tType, tKey]
+    );
+    return {
+      total: Number(cntRows[0]?.cnt) || rows.length,
+      comments: rows.map((r) => ({
+        id: r.id,
+        displayName: r.display_name,
+        avatarColor: r.avatar_color,
+        body: r.body,
+        hasSpoiler: Boolean(r.has_spoiler),
+        createdAt: r.created_at,
+        canDelete: Boolean(viewer && normalizeUsername(r.username) === viewer),
+      })),
+    };
+  }
+
+  const db = await readLocalCommunity(baseDir);
+  const matched = db.comments.filter((c) => c.targetType === tType && c.targetKey === tKey);
+  matched.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return {
+    total: matched.length,
+    comments: matched.slice(0, safeLimit).map((r) => ({
+      id: r.id,
+      displayName: r.displayName,
+      avatarColor: r.avatarColor,
+      body: r.body,
+      hasSpoiler: Boolean(r.hasSpoiler),
+      createdAt: r.createdAt,
+      canDelete: Boolean(viewer && normalizeUsername(r.username) === viewer),
+    })),
+  };
+}
+
+export async function addComment(baseDir, { targetType, targetKey, user, body, hasSpoiler = false }) {
+  const tType = targetType === 'chapter' ? 'chapter' : 'series';
+  const tKey = String(targetKey || '').trim().slice(0, 240);
+  const cleanBody = String(body || '').replace(/\r\n/g, '\n').trim();
+  if (!tKey) throw new Error('معرّف المحتوى غير صالح');
+  if (cleanBody.length < 2 || cleanBody.length > 600) {
+    throw new Error('التعليق يجب أن يكون بين حرفين و 600 حرف');
+  }
+  const uKey = normalizeUsername(user?.username);
+  if (!uKey) throw new Error('يرجى تسجيل الدخول');
+  const id = `c_${Date.now().toString(36)}_${crypto.randomBytes(6).toString('hex')}`;
+  const displayName = String(user.displayName || user.username).trim().slice(0, 40);
+  const avatarColor = String(user.avatarColor || '#e11d48').slice(0, 16);
+  const spoiler = Boolean(hasSpoiler);
+  const createdAt = new Date().toISOString();
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    await pgQuery(
+      `INSERT INTO mm_comments (id, target_type, target_key, username, display_name, avatar_color, body, has_spoiler)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [id, tType, tKey, uKey, displayName, avatarColor, cleanBody, spoiler]
+    );
+  } else {
+    await withLocalCommunityLock(async () => {
+      const db = await readLocalCommunity(baseDir);
+      db.comments.unshift({
+        id,
+        targetType: tType,
+        targetKey: tKey,
+        username: uKey,
+        displayName,
+        avatarColor,
+        body: cleanBody,
+        hasSpoiler: spoiler,
+        createdAt,
+      });
+      if (db.comments.length > 5000) db.comments.length = 5000;
+      await writeLocalCommunity(baseDir, db);
+    });
+  }
+
+  return {
+    id,
+    displayName,
+    avatarColor,
+    body: cleanBody,
+    hasSpoiler: spoiler,
+    createdAt,
+    canDelete: true,
+  };
+}
+
+export async function deleteOwnComment(baseDir, commentId, username) {
+  const cid = String(commentId || '').trim().slice(0, 80);
+  const uKey = normalizeUsername(username);
+  if (!cid || !uKey) return false;
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const rows = await pgQuery(
+      'DELETE FROM mm_comments WHERE id = $1 AND username = $2 RETURNING id',
+      [cid, uKey]
+    );
+    return rows.length > 0;
+  }
+
+  return withLocalCommunityLock(async () => {
+    const db = await readLocalCommunity(baseDir);
+    const before = db.comments.length;
+    db.comments = db.comments.filter((c) => !(c.id === cid && normalizeUsername(c.username) === uKey));
+    if (db.comments.length === before) return false;
+    await writeLocalCommunity(baseDir, db);
+    return true;
+  });
+}
+
+export async function getChapterLikeStatus(baseDir, chapterKey, username = null) {
+  const key = sanitizeStoreKey(chapterKey);
+  const uKey = username ? sanitizeStoreKey(normalizeUsername(username), 64) : '';
+  if (!key) return { count: 0, liked: false };
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const cnt = await pgQuery('SELECT COUNT(*)::int AS cnt FROM mm_chapter_likes WHERE chapter_key = $1', [key]);
+    let liked = false;
+    if (uKey) {
+      const me = await pgQuery('SELECT 1 FROM mm_chapter_likes WHERE chapter_key = $1 AND username = $2', [key, uKey]);
+      liked = me.length > 0;
+    }
+    return { count: Number(cnt[0]?.cnt) || 0, liked };
+  }
+
+  const db = await readLocalCommunity(baseDir);
+  const set = Object.hasOwn(db.likes, key) && Array.isArray(db.likes[key]) ? db.likes[key] : [];
+  return { count: set.length, liked: Boolean(uKey && set.includes(uKey)) };
+}
+
+export async function toggleChapterLike(baseDir, chapterKey, username) {
+  const key = sanitizeStoreKey(chapterKey);
+  const uKey = sanitizeStoreKey(normalizeUsername(username), 64);
+  if (!key || !uKey) throw new Error('يرجى تسجيل الدخول');
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const del = await pgQuery(
+      'DELETE FROM mm_chapter_likes WHERE chapter_key = $1 AND username = $2 RETURNING username',
+      [key, uKey]
+    );
+    if (!del.length) {
+      await pgQuery(
+        'INSERT INTO mm_chapter_likes (chapter_key, username) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [key, uKey]
+      );
+    }
+    return getChapterLikeStatus(baseDir, key, uKey);
+  }
+
+  return withLocalCommunityLock(async () => {
+    const db = await readLocalCommunity(baseDir);
+    const list = Object.hasOwn(db.likes, key) && Array.isArray(db.likes[key]) ? [...db.likes[key]] : [];
+    const idx = list.indexOf(uKey);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(uKey);
+    db.likes[key] = list;
+    await writeLocalCommunity(baseDir, db);
+    return { count: list.length, liked: idx < 0 };
+  });
+}
+
+export async function getWeeklyVoteSummary(baseDir, allowedSeriesKeys, username = null) {
+  const weekId = getCurrentWeekId();
+  const uKey = username ? sanitizeStoreKey(normalizeUsername(username), 64) : '';
+  const counts = Object.create(null);
+  for (const k of allowedSeriesKeys) {
+    if (!FORBIDDEN_OBJ_KEYS.has(k)) counts[k] = 0;
+  }
+  let myVote = null;
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    const rows = await pgQuery(
+      'SELECT series_key, COUNT(*)::int AS cnt FROM mm_weekly_votes WHERE week_id = $1 GROUP BY series_key',
+      [weekId]
+    );
+    for (const r of rows) {
+      if (Object.hasOwn(counts, r.series_key)) {
+        counts[r.series_key] = Number(r.cnt) || 0;
+      }
+    }
+    if (uKey) {
+      const me = await pgQuery('SELECT series_key FROM mm_weekly_votes WHERE week_id = $1 AND username = $2', [weekId, uKey]);
+      if (me.length) myVote = me[0].series_key;
+    }
+  } else {
+    const db = await readLocalCommunity(baseDir);
+    const weekMap = Object.hasOwn(db.weeklyVotes, weekId) ? toNullProtoMap(db.weeklyVotes[weekId]) : Object.create(null);
+    for (const [u, sk] of Object.entries(weekMap)) {
+      if (Object.hasOwn(counts, sk)) counts[sk] += 1;
+      if (uKey && u === uKey) myVote = sk;
+    }
+  }
+
+  const plainCounts = { ...counts };
+  const totalVotes = Object.values(plainCounts).reduce((a, b) => a + b, 0);
+  return { weekId, totalVotes, counts: plainCounts, myVote };
+}
+
+export async function castWeeklyVote(baseDir, allowedSeriesKeys, seriesKey, username) {
+  const weekId = getCurrentWeekId();
+  const uKey = sanitizeStoreKey(normalizeUsername(username), 64);
+  const sk = sanitizeStoreKey(seriesKey);
+  if (!uKey) throw new Error('يرجى تسجيل الدخول للتصويت');
+  if (!sk || !allowedSeriesKeys.includes(sk)) throw new Error('العمل المختار غير موجود ضمن ترشيحات هذا الأسبوع');
+
+  if (HAS_PG) {
+    await ensurePgCommunitySchema();
+    await pgQuery(
+      `INSERT INTO mm_weekly_votes (week_id, username, series_key) VALUES ($1, $2, $3)
+       ON CONFLICT (week_id, username) DO UPDATE SET series_key = EXCLUDED.series_key, created_at = now()`,
+      [weekId, uKey, sk]
+    );
+    return getWeeklyVoteSummary(baseDir, allowedSeriesKeys, uKey);
+  }
+
+  return withLocalCommunityLock(async () => {
+    const db = await readLocalCommunity(baseDir);
+    const weekMap = Object.hasOwn(db.weeklyVotes, weekId) ? toNullProtoMap(db.weeklyVotes[weekId]) : Object.create(null);
+    weekMap[uKey] = sk;
+    db.weeklyVotes[weekId] = weekMap;
+    await writeLocalCommunity(baseDir, db);
+    return getWeeklyVoteSummary(baseDir, allowedSeriesKeys, uKey);
+  });
+}

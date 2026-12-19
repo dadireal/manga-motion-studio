@@ -164,10 +164,14 @@ function makeProxyCover(rawUrl, referer = '') {
 const ASQ_BASE = 'https://3asq.online';
 
 function normalize3asqUrl(u) {
-  return String(u || '')
+  const out = String(u || '')
     .trim()
-    .replace(/^https?:\/\/(?:www\.)?3asq\.org/i, ASQ_BASE)
+    .replace(/^https?:\/\/(?:www\.)?3asq\.(?:org|online)/i, ASQ_BASE)
     .replace(/\/+$/, '') + '/';
+  if (!/^https:\/\/3asq\.online\//i.test(out)) {
+    throw new Error('رابط مانجا العاشق غير صالح');
+  }
+  return out;
 }
 
 function parse3asqCards(html, isSearch = false) {
@@ -421,10 +425,14 @@ export async function get3asqChapters(seriesUrl, seriesCacheDir, { maxPages = 80
 const FAREEQX_BASE = 'https://fareeqx.com';
 
 function normalizeFareeqxUrl(u) {
-  return String(u || '')
+  const out = String(u || '')
     .trim()
-    .replace(/^https?:\/\/(?:www\.)?olympustaff\.com/i, FAREEQX_BASE)
+    .replace(/^https?:\/\/(?:www\.)?(?:olympustaff|fareeqx)\.com/i, FAREEQX_BASE)
     .replace(/\/+$/, '');
+  if (!/^https:\/\/fareeqx\.com\//i.test(out)) {
+    throw new Error('رابط fareeqx غير صالح');
+  }
+  return out;
 }
 
 const FAREEQX_GENRE_AR = {
@@ -730,10 +738,15 @@ const AZORA_BASE = 'https://azorafly.com';
 
 function normalizeAzoraUrl(u) {
   const s = String(u || '').trim();
-  if (s.startsWith('/')) return `${AZORA_BASE}${s}`.replace(/\/+$/, '');
-  return s
-    .replace(/^https?:\/\/(?:www\.)?azoranov\.com/i, AZORA_BASE)
-    .replace(/\/+$/, '');
+  const out = s.startsWith('/')
+    ? `${AZORA_BASE}${s}`.replace(/\/+$/, '')
+    : s
+      .replace(/^https?:\/\/(?:www\.)?(?:azoranov|azorafly)\.com/i, AZORA_BASE)
+      .replace(/\/+$/, '');
+  if (!/^https:\/\/azorafly\.com\//i.test(out)) {
+    throw new Error('رابط أزورا مانجا غير صالح');
+  }
+  return out;
 }
 
 export async function listAzoraCatalog({ page = 1, q = '' } = {}) {
@@ -2743,6 +2756,10 @@ export async function listAllSourcesCatalog({
   return result;
 }
 
+const chapterAltMemCache = new Map();
+const CHAPTER_ALT_TTL_MS = 5 * 60 * 1000;
+const CHAPTER_ALT_MAX = 150;
+
 /**
  * In-Reader Source Failover ("تبديل المصدر بضغطة"):
  * Finds alternative Arabic chapter URLs for the exact same series & chapter number across all 7 sources.
@@ -2753,6 +2770,15 @@ export async function findChapterAlternatives({ title, chapterNum, currentUrl = 
   const targetKey = canonicalMangaKey(cleanName);
   if (!cleanName || !targetKey || !Number.isFinite(targetNum) || targetNum < 0) {
     return { alternatives: [] };
+  }
+
+  const normCurrent = String(currentUrl || '').trim().replace(/\/+$/, '');
+  const altCacheKey = `${targetKey}::${targetNum}`;
+  const cachedAlt = chapterAltMemCache.get(altCacheKey);
+  if (cachedAlt && Date.now() - cachedAlt.ts < CHAPTER_ALT_TTL_MS) {
+    return {
+      alternatives: cachedAlt.list.filter((a) => !normCurrent || String(a.url).trim().replace(/\/+$/, '') !== normCurrent),
+    };
   }
 
   const { getXsanoArabicSeries, searchMangaDex } = deps;
@@ -2794,12 +2820,10 @@ export async function findChapterAlternatives({ title, chapterNum, currentUrl = 
   collect(xsRes.items, 'xsano');
   collect(mdRes.items, 'mangadex');
 
-  const normCurrent = String(currentUrl || '').trim().replace(/\/+$/, '');
   const fetched = await mapWithConcurrency(matchedItems.slice(0, 8), 5, async (it) => {
     const chapters = await withTimeout(fetchFullChaptersForItem(it, deps), 4200, []);
     const hit = (chapters || []).find((c) => typeof c.num === 'number' && Math.abs(c.num - targetNum) < 0.001);
     if (!hit?.url) return null;
-    if (normCurrent && String(hit.url).trim().replace(/\/+$/, '') === normCurrent) return null;
     return {
       source: it.source,
       sourceLabel: it.sourceLabel || SOURCE_AR_NAMES[it.source] || it.source,
@@ -2809,14 +2833,21 @@ export async function findChapterAlternatives({ title, chapterNum, currentUrl = 
     };
   });
 
-  const alternatives = [];
+  const allAlts = [];
   const seenUrls = new Set();
   for (const alt of fetched) {
     if (!alt || seenUrls.has(alt.url)) continue;
     seenUrls.add(alt.url);
-    alternatives.push(alt);
+    allAlts.push(alt);
   }
-  alternatives.sort((a, b) => (SOURCE_PRIORITY[b.source] || 0) - (SOURCE_PRIORITY[a.source] || 0));
+  allAlts.sort((a, b) => (SOURCE_PRIORITY[b.source] || 0) - (SOURCE_PRIORITY[a.source] || 0));
+  if (chapterAltMemCache.size >= CHAPTER_ALT_MAX) {
+    const firstK = chapterAltMemCache.keys().next().value;
+    if (firstK) chapterAltMemCache.delete(firstK);
+  }
+  chapterAltMemCache.set(altCacheKey, { ts: Date.now(), list: allAlts });
+
+  const alternatives = allAlts.filter((a) => !normCurrent || String(a.url).trim().replace(/\/+$/, '') !== normCurrent);
   return { alternatives };
 }
 

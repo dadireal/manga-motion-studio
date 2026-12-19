@@ -135,6 +135,18 @@
       </div>
     </section>
 
+    <!-- Weekly Community Spotlight Vote ("عمل الأسبوع") -->
+    <section id="weeklyPickSection" class="weekly-pick-bar hidden" aria-label="تصويت عمل الأسبوع">
+      <div class="weekly-pick-head">
+        <div>
+          <strong>🏆 عمل الأسبوع — تصويت القرّاء</strong>
+          <span id="weeklyPickMeta" class="weekly-pick-meta">صوّت لعملك المفضل هذا الأسبوع</span>
+        </div>
+        <button type="button" id="weeklyPickToggleBtn" class="btn btn-ghost" style="min-height:30px; padding:4px 10px; font-size:12px;">إخفاء</button>
+      </div>
+      <div id="weeklyPickGrid" class="weekly-pick-grid"></div>
+    </section>
+
     <div class="home-catalog-panel">
       <div class="home-controls-top">
         <div id="mdSourceTabs" class="md-source-tabs" role="tablist" aria-label="مصادر المانغا">
@@ -255,6 +267,7 @@
         <div id="mdSeriesSubTabs" class="md-source-tabs" role="tablist" aria-label="أقسام صفحة العمل">
           <button type="button" role="tab" aria-selected="true" class="md-tab active" data-series-tab="chapters">الفصول</button>
           <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="info">معلومات وأعمال مشابهة</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="comments">التعليقات والتقييمات</button>
         </div>
 
         <div id="mdChapterFilterRow" class="home-series-filter-row">
@@ -280,6 +293,39 @@
         <div id="mdSimilarSection" class="series-similar-section hidden">
           <h3 class="series-similar-heading">أعمال مشابهة قد تعجبك (فصول عربية كاملة)</h3>
           <div id="mdSimilarGrid" class="home-catalog-grid"></div>
+        </div>
+      </div>
+
+      <div id="mdSeriesCommentsPane" class="series-comments-pane hidden">
+        <div class="community-card">
+          <div class="community-rating-row">
+            <div>
+              <h3 style="font-size:15px; font-weight:900;">⭐ تقييم القرّاء</h3>
+              <p id="seriesRatingSummary" class="hint-text">لا توجد تقييمات بعد — كن أول من يقيّم!</p>
+            </div>
+            <div id="seriesStarPicker" class="star-picker" role="group" aria-label="قيّم هذا العمل من 1 إلى 5 نجوم">
+              <button type="button" class="star-btn" data-star="1" aria-label="1 نجمة">★</button>
+              <button type="button" class="star-btn" data-star="2" aria-label="2 نجوم">★</button>
+              <button type="button" class="star-btn" data-star="3" aria-label="3 نجوم">★</button>
+              <button type="button" class="star-btn" data-star="4" aria-label="4 نجوم">★</button>
+              <button type="button" class="star-btn" data-star="5" aria-label="5 نجوم">★</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="community-card">
+          <h3 style="font-size:15px; font-weight:900;">💬 التعليقات والمراجعات</h3>
+          <form id="seriesCommentForm" class="comment-form">
+            <textarea id="seriesCommentInput" rows="3" maxlength="600" placeholder="شارك رأيك حول العمل (بدون حرق أو فعّل خيار الحرق بالأسفل)…"></textarea>
+            <div class="comment-form-bar">
+              <label class="check-row">
+                <input id="seriesCommentSpoiler" type="checkbox" />
+                <span>⚠️ يحتوي على حرق (Spoiler)</span>
+              </label>
+              <button type="submit" id="seriesCommentSubmitBtn" class="btn btn-primary">إرسال التعليق</button>
+            </div>
+          </form>
+          <div id="seriesCommentsList" class="comments-list"></div>
         </div>
       </div>
     </div>
@@ -315,6 +361,14 @@
         <div class="lib-stat-tile">
           <strong id="statFavCount">0</strong>
           <span>المفضلة</span>
+        </div>
+        <div class="lib-stat-tile">
+          <strong id="statStreakDays">0</strong>
+          <span>🔥 سلسلة الأيام</span>
+        </div>
+        <div class="lib-stat-tile">
+          <strong id="statReadingHours">0</strong>
+          <span>⏱️ ساعات قراءة</span>
         </div>
       </div>
 
@@ -398,6 +452,8 @@
           <div id="switchSourceMenu" class="switch-source-menu hidden" role="menu" aria-label="مصادر بديلة للفصل"></div>
         </div>
         <button type="button" id="readerSaveOfflineBtn" class="btn" title="حفظ هذا الفصل للقراءة بدون إنترنت">📥 أوفلاين</button>
+        <button type="button" id="readerLikeBtn" class="btn" aria-label="أعجبني هذا الفصل" title="أعجبني">♡ <span id="readerLikeCount">0</span></button>
+        <button type="button" id="readerCommentsBtn" class="btn" aria-label="تعليقات الفصل" title="تعليقات الفصل">💬 <span id="readerCommentsCount">0</span></button>
         <div class="reader-display-wrap">
           <button type="button" id="readerDisplayBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات الإضاءة وحماية العين" title="إضاءة وحماية العين">🔆 العرض</button>
           <div id="readerDisplayPopover" class="reader-display-popover hidden" role="dialog" aria-label="إعدادات عرض القارئ">
@@ -624,6 +680,28 @@
       <div id="panelsChips" class="panels-chips"></div>
     </div>
   </main>
+
+  <!-- Chapter Comments Side Drawer -->
+  <div id="chapterCommentsBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="chapterCommentsDrawer" class="page-thumbs-drawer closed" aria-label="تعليقات الفصل">
+    <div class="drawer-header">
+      <h2 id="chapterCommentsDrawerTitle">💬 تعليقات الفصل</h2>
+      <button type="button" id="closeChapterCommentsBtn" class="btn btn-ghost" aria-label="إغلاق تعليقات الفصل">✕</button>
+    </div>
+    <div class="chapter-comments-body">
+      <form id="chapterCommentForm" class="comment-form">
+        <textarea id="chapterCommentInput" rows="2" maxlength="600" placeholder="اكتب تعليقك على هذا الفصل…"></textarea>
+        <div class="comment-form-bar">
+          <label class="check-row">
+            <input id="chapterCommentSpoiler" type="checkbox" />
+            <span>⚠️ حرق</span>
+          </label>
+          <button type="submit" id="chapterCommentSubmitBtn" class="btn btn-primary" style="min-height:34px; padding:5px 12px;">إرسال</button>
+        </div>
+      </form>
+      <div id="chapterCommentsList" class="comments-list"></div>
+    </div>
+  </aside>
 
   <!-- Visual Page-Thumbnail Side Drawer (لوحة الصفحات) -->
   <div id="pageThumbsBackdrop" class="drawer-backdrop hidden"></div>

@@ -48,6 +48,15 @@ import {
   saveUser,
   findOrCreateGoogleUser,
   toPublicProfile,
+  getSeriesRatingSummary,
+  setSeriesRating,
+  listComments,
+  addComment,
+  deleteOwnComment,
+  getChapterLikeStatus,
+  toggleChapterLike,
+  getWeeklyVoteSummary,
+  castWeeklyVote,
 } from './store.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
@@ -1830,6 +1839,64 @@ async function serveStatic(req, reqPath, res) {
   }
 }
 
+// Bounded sliding-window rate limiters (evict oldest entry instead of clearing everyone)
+const rateBuckets = new Map();
+function checkRateLimit(bucketKey, maxReq, windowMs) {
+  const now = Date.now();
+  const prev = rateBuckets.get(bucketKey) || [];
+  const recent = prev.filter((ts) => now - ts < windowMs);
+  if (recent.length >= maxReq) {
+    rateBuckets.set(bucketKey, recent);
+    return false;
+  }
+  recent.push(now);
+  if (rateBuckets.size >= 4000) {
+    const firstK = rateBuckets.keys().next().value;
+    if (firstK) rateBuckets.delete(firstK);
+  }
+  rateBuckets.set(bucketKey, recent);
+  return true;
+}
+
+function getClientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xff || req.socket?.remoteAddress || 'unknown';
+}
+
+function isSameOriginRequest(req) {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return true; // non-browser / direct API client
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  try {
+    return new URL(origin).host.toLowerCase() === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+async function getWeeklyNominees() {
+  try {
+    const parsed = JSON.parse(await fs.readFile(path.join(DATA_DIR, 'verified_complete_ar.json'), 'utf8'));
+    const src = Array.isArray(parsed?.featured) && parsed.featured.length >= 5
+      ? parsed.featured.slice(0, 5)
+      : (parsed?.items || []).slice(0, 5);
+    return src.map((it) => ({
+      key: String(it.id || it.url),
+      id: it.id,
+      url: it.url,
+      title: it.title,
+      arTitle: it.arTitle || '',
+      coverUrl: it.coverUrl || '',
+      source: it.source,
+      sourceLabel: it.sourceLabel || '',
+      chapterCount: it.chapterCount || 0,
+      year: it.year || '',
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function handleRequest(req, res) {
   try {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -2106,6 +2173,181 @@ export async function handleRequest(req, res) {
       return;
     }
 
+    // ===================== COMMUNITY APIs (RATINGS, SPOILER COMMENTS, LIKES & WEEKLY VOTE) =====================
+
+    if (reqUrl.pathname === '/api/community/ratings' && req.method === 'GET') {
+      const seriesKey = reqUrl.searchParams.get('key') || '';
+      const username = getSessionUsername(req);
+      const data = await getSeriesRatingSummary(__dirname, seriesKey, username);
+      await sendJson(req, res, 200, data);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/ratings' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const username = getSessionUsername(req);
+      if (!username) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول لإضافة تقييمك' });
+        return;
+      }
+      if (!checkRateLimit(`rate:${username}`, 12, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
+        return;
+      }
+      const body = await readJsonBody(req, 8 * 1024);
+      const score = Number(body.score);
+      if (!body.key || !Number.isFinite(score) || score < 1 || score > 5) {
+        await sendJson(req, res, 400, { error: 'التقييم يجب أن يكون بين 1 و 5 نجوم' });
+        return;
+      }
+      try {
+        const data = await setSeriesRating(__dirname, body.key, username, score);
+        await sendJson(req, res, 200, data);
+      } catch (e) {
+        await sendJson(req, res, 400, { error: e.message || 'تعذر حفظ التقييم' });
+      }
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/comments' && req.method === 'GET') {
+      const targetType = reqUrl.searchParams.get('type') === 'chapter' ? 'chapter' : 'series';
+      const targetKey = reqUrl.searchParams.get('key') || '';
+      const limit = Number(reqUrl.searchParams.get('limit') || 40);
+      const username = getSessionUsername(req);
+      const data = await listComments(__dirname, targetType, targetKey, username, limit);
+      await sendJson(req, res, 200, data);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/comments' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const sess = getSessionPayload(req);
+      if (!sess?.u) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول لكتابة تعليق' });
+        return;
+      }
+      if (!checkRateLimit(`comment:${sess.u}`, 1, 8000)) {
+        await sendJson(req, res, 429, { error: 'انتظر بضع ثوانٍ قبل إرسال تعليق آخر' });
+        return;
+      }
+      const body = await readJsonBody(req, 8 * 1024);
+      const userObj = (await getUser(__dirname, sess.u)) || {
+        username: sess.u,
+        displayName: sess.dn || sess.u,
+        avatarColor: sess.ac || '#e11d48',
+      };
+      try {
+        const comment = await addComment(__dirname, {
+          targetType: body.type === 'chapter' ? 'chapter' : 'series',
+          targetKey: body.key,
+          user: userObj,
+          body: body.body,
+          hasSpoiler: Boolean(body.hasSpoiler),
+        });
+        await sendJson(req, res, 201, { comment });
+      } catch (e) {
+        await sendJson(req, res, 400, { error: e.message || 'تعذر حفظ التعليق' });
+      }
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/comments' && req.method === 'DELETE') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const username = getSessionUsername(req);
+      if (!username) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول' });
+        return;
+      }
+      const id = reqUrl.searchParams.get('id') || '';
+      const deleted = await deleteOwnComment(__dirname, id, username);
+      if (!deleted) {
+        await sendJson(req, res, 404, { error: 'التعليق غير موجود أو لا تملك صلاحية حذفه' });
+        return;
+      }
+      await sendJson(req, res, 200, { ok: true, id });
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/chapter-like' && req.method === 'GET') {
+      const key = reqUrl.searchParams.get('key') || '';
+      const username = getSessionUsername(req);
+      const data = await getChapterLikeStatus(__dirname, key, username);
+      await sendJson(req, res, 200, data);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/chapter-like' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const username = getSessionUsername(req);
+      if (!username) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول للإعجاب بالفصل' });
+        return;
+      }
+      if (!checkRateLimit(`like:${username}`, 20, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
+        return;
+      }
+      const body = await readJsonBody(req, 8 * 1024);
+      if (!body.key) {
+        await sendJson(req, res, 400, { error: 'معرّف الفصل مطلوب' });
+        return;
+      }
+      const data = await toggleChapterLike(__dirname, body.key, username);
+      await sendJson(req, res, 200, data);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/weekly-pick' && req.method === 'GET') {
+      const nominees = await getWeeklyNominees();
+      const username = getSessionUsername(req);
+      const summary = await getWeeklyVoteSummary(__dirname, nominees.map((n) => n.key), username);
+      await sendJson(req, res, 200, {
+        ...summary,
+        nominees: nominees.map((n) => ({ ...n, votes: summary.counts[n.key] || 0 })),
+      });
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/community/weekly-pick' && req.method === 'POST') {
+      if (!isSameOriginRequest(req)) {
+        await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+        return;
+      }
+      const username = getSessionUsername(req);
+      if (!username) {
+        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول للتصويت لعمل الأسبوع' });
+        return;
+      }
+      if (!checkRateLimit(`vote:${username}`, 10, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
+        return;
+      }
+      const body = await readJsonBody(req, 8 * 1024);
+      const nominees = await getWeeklyNominees();
+      try {
+        const summary = await castWeeklyVote(__dirname, nominees.map((n) => n.key), body.seriesKey, username);
+        await sendJson(req, res, 200, {
+          ...summary,
+          nominees: nominees.map((n) => ({ ...n, votes: summary.counts[n.key] || 0 })),
+        });
+      } catch (e) {
+        await sendJson(req, res, 400, { error: e.message || 'تعذر تسجيل التصويت' });
+      }
+      return;
+    }
+
     if (reqUrl.pathname === '/api/catalog' && req.method === 'GET') {
       const source = (reqUrl.searchParams.get('source') || 'complete').toLowerCase();
       const q = reqUrl.searchParams.get('q') || '';
@@ -2308,7 +2550,12 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/extract/alternatives' && req.method === 'POST') {
-      const body = await readJsonBody(req);
+      const ip = getClientIp(req);
+      if (!checkRateLimit(`alt:${ip}`, 8, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات كثيرة — انتظر لحظة قبل البحث عن بدائل أخرى' });
+        return;
+      }
+      const body = await readJsonBody(req, 8 * 1024);
       const title = String(body.title || '').trim().slice(0, 160);
       const chapterNum = Number(body.chapterNum);
       const currentUrl = String(body.currentUrl || '').trim().slice(0, 400);
@@ -2333,7 +2580,12 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/library/check-updates' && req.method === 'POST') {
-      const body = await readJsonBody(req);
+      const ip = getClientIp(req);
+      if (!checkRateLimit(`upd:${ip}`, 6, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات كثيرة — انتظر لحظة قبل فحص التحديثات مجدداً' });
+        return;
+      }
+      const body = await readJsonBody(req, 16 * 1024);
       const items = Array.isArray(body.items) ? body.items.slice(0, 10) : [];
       if (!items.length) {
         await sendJson(req, res, 200, { checkedAt: Date.now(), updates: [] });
