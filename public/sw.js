@@ -1,5 +1,6 @@
-const SHELL_CACHE = 'mangamotion-shell-v6';
+const SHELL_CACHE = 'mangamotion-shell-v7';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
+const OFFLINE_CACHE = 'mangamotion-offline-v1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -12,7 +13,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE && k !== AUDIO_CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== SHELL_CACHE && k !== AUDIO_CACHE && k !== OFFLINE_CACHE).map((k) => caches.delete(k))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -25,6 +30,18 @@ self.addEventListener('fetch', (event) => {
 
   // Never intercept private auth/user sync routes
   if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/user/')) return;
+
+  // Offline-saved chapters & proxied page images: check offline cache first for instant zero-network reading!
+  if (url.pathname === '/api/extract' || url.pathname === '/api/proxy') {
+    event.respondWith(
+      caches.open(OFFLINE_CACHE).then(async (cache) => {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        return fetch(req);
+      })
+    );
+    return;
+  }
 
   // Cache-first for immutable ear-verified audio clips
   if (url.pathname.startsWith('/api/audio/')) {

@@ -27,6 +27,8 @@ import {
   listAllSourcesCatalog,
   getMergedChapters,
   mergeChaptersAcrossAllSources,
+  findChapterAlternatives,
+  checkLibraryChapterUpdates,
 } from './sources.mjs';
 import {
   getStorageMode,
@@ -2301,6 +2303,53 @@ export async function handleRequest(req, res) {
     if (reqUrl.pathname === '/api/xsano/chapters' && req.method === 'GET') {
       const label = reqUrl.searchParams.get('label') || '';
       const data = await getXsanoChaptersByLabel(label);
+      await sendJson(req, res, 200, data);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/extract/alternatives' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const title = String(body.title || '').trim().slice(0, 160);
+      const chapterNum = Number(body.chapterNum);
+      const currentUrl = String(body.currentUrl || '').trim().slice(0, 400);
+      if (!title || !Number.isFinite(chapterNum)) {
+        await sendJson(req, res, 400, { error: 'عنوان المانغا ورقم الفصل مطلوبان' });
+        return;
+      }
+      const data = await findChapterAlternatives({
+        title,
+        chapterNum,
+        currentUrl,
+        deps: {
+          seriesCacheDir: SERIES_CACHE_DIR,
+          getXsanoArabicSeries,
+          getXsanoChaptersByLabel,
+          searchMangaDex,
+          getMangaDexChapters,
+        },
+      });
+      await sendJson(req, res, 200, data);
+      return;
+    }
+
+    if (reqUrl.pathname === '/api/library/check-updates' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const items = Array.isArray(body.items) ? body.items.slice(0, 10) : [];
+      if (!items.length) {
+        await sendJson(req, res, 200, { checkedAt: Date.now(), updates: [] });
+        return;
+      }
+      const data = await checkLibraryChapterUpdates({
+        items,
+        deps: {
+          seriesCacheDir: SERIES_CACHE_DIR,
+          bundledDataDir: DATA_DIR,
+          getXsanoArabicSeries,
+          getXsanoChaptersByLabel,
+          searchMangaDex,
+          getMangaDexChapters,
+        },
+      });
       await sendJson(req, res, 200, data);
       return;
     }

@@ -2742,3 +2742,136 @@ export async function listAllSourcesCatalog({
   if (items.length > 0) setMemCachedCatalog(memKey, result);
   return result;
 }
+
+/**
+ * In-Reader Source Failover ("تبديل المصدر بضغطة"):
+ * Finds alternative Arabic chapter URLs for the exact same series & chapter number across all 7 sources.
+ */
+export async function findChapterAlternatives({ title, chapterNum, currentUrl = '', deps }) {
+  const cleanName = cleanDisplayTitle(String(title || '')).replace(/^\([^)]*\)\s*/g, '').trim();
+  const targetNum = Number(chapterNum);
+  const targetKey = canonicalMangaKey(cleanName);
+  if (!cleanName || !targetKey || !Number.isFinite(targetNum) || targetNum < 0) {
+    return { alternatives: [] };
+  }
+
+  const { getXsanoArabicSeries, searchMangaDex } = deps;
+  const resolved = await withTimeout(resolveSearchTerms(cleanName, searchMangaDex), 1800, { allTerms: [cleanName] });
+  const searchNames = [...new Set([cleanName, ...(resolved?.allTerms || [])])].slice(0, 2);
+  const targetKeys = new Set(searchNames.map((n) => canonicalMangaKey(n)).filter(Boolean));
+  targetKeys.add(targetKey);
+
+  const primarySearch = searchNames[0] || cleanName;
+  const emptyList = { items: [] };
+  const [onmaRes, mtRes, asqRes, fxRes, azRes, xsRes, mdRes] = await Promise.all([
+    withTimeout(listOnmaCatalog({ page: 1, q: primarySearch }), 2800, emptyList),
+    withTimeout(listMangatimeCatalog({ page: 1, q: primarySearch, limit: 10 }), 2800, emptyList),
+    withTimeout(list3asqCatalog({ page: 1, q: primarySearch }), 2800, emptyList),
+    withTimeout(listFareeqxCatalog({ page: 1, q: primarySearch }), 2800, emptyList),
+    withTimeout(listAzoraCatalog({ page: 1, q: primarySearch }), 2800, emptyList),
+    withTimeout(getXsanoArabicSeries(), 2000, emptyList),
+    withTimeout(searchMangaDex(primarySearch, 'ar', { offset: 0, limit: 6 }), 2600, emptyList),
+  ]);
+
+  const matchedItems = [];
+  const seen = new Set();
+  const collect = (arr, forcedSource = null) => {
+    for (const raw of arr || []) {
+      const it = forcedSource ? { ...raw, source: forcedSource, sourceLabel: SOURCE_AR_NAMES[forcedSource] || forcedSource } : raw;
+      if (isForeignLanguageEdition(it.title)) continue;
+      if (!targetKeys.has(canonicalMangaKey(it.title))) continue;
+      const k = `${it.source}::${it.url || it.id}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      matchedItems.push(it);
+    }
+  };
+  collect(mtRes.items, 'mangatime');
+  collect(onmaRes.items, 'onma');
+  collect(asqRes.items);
+  collect(fxRes.items);
+  collect(azRes.items);
+  collect(xsRes.items, 'xsano');
+  collect(mdRes.items, 'mangadex');
+
+  const normCurrent = String(currentUrl || '').trim().replace(/\/+$/, '');
+  const fetched = await mapWithConcurrency(matchedItems.slice(0, 8), 5, async (it) => {
+    const chapters = await withTimeout(fetchFullChaptersForItem(it, deps), 4200, []);
+    const hit = (chapters || []).find((c) => typeof c.num === 'number' && Math.abs(c.num - targetNum) < 0.001);
+    if (!hit?.url) return null;
+    if (normCurrent && String(hit.url).trim().replace(/\/+$/, '') === normCurrent) return null;
+    return {
+      source: it.source,
+      sourceLabel: it.sourceLabel || SOURCE_AR_NAMES[it.source] || it.source,
+      url: hit.url,
+      title: hit.title || `الفصل ${targetNum}`,
+      pages: Number(hit.pages) || 0,
+    };
+  });
+
+  const alternatives = [];
+  const seenUrls = new Set();
+  for (const alt of fetched) {
+    if (!alt || seenUrls.has(alt.url)) continue;
+    seenUrls.add(alt.url);
+    alternatives.push(alt);
+  }
+  alternatives.sort((a, b) => (SOURCE_PRIORITY[b.source] || 0) - (SOURCE_PRIORITY[a.source] || 0));
+  return { alternatives };
+}
+
+/**
+ * Automatic New-Chapter Checker for user's "أقرؤها الآن" library list.
+ * Strictly capped to 10 items, SSRF-safe (only calls known vetted source adapters).
+ */
+export async function checkLibraryChapterUpdates({ items = [], deps }) {
+  const safeItems = (Array.isArray(items) ? items : []).slice(0, 10);
+  const { seriesCacheDir, bundledDataDir } = deps;
+
+  const results = await mapWithConcurrency(safeItems, 4, async (it) => {
+    const key = String(it?.key || '').slice(0, 300);
+    const source = String(it?.source || '').toLowerCase();
+    const id = String(it?.url || it?.id || '').trim().slice(0, 320);
+    const lastReadNum = Number(it?.lastChapterNum);
+    if (!key || !source || !id) return null;
+
+    let chapters = [];
+    try {
+      if (source === 'merged') {
+        const d = await withTimeout(getMergedChapters(id, seriesCacheDir, bundledDataDir), 4000, null);
+        chapters = d?.chapters || [];
+      } else {
+        chapters = await withTimeout(fetchFullChaptersForItem({ source, id, url: id }, deps), 4500, []);
+      }
+    } catch {
+      return null;
+    }
+
+    if (!chapters.length) return null;
+    const numeric = chapters
+      .map((c) => ({ ...c, n: typeof c.num === 'number' && Number.isFinite(c.num) ? c.num : null }))
+      .filter((c) => c.n !== null)
+      .sort((a, b) => b.n - a.n);
+    const latest = numeric[0] || chapters[chapters.length - 1];
+    if (!latest?.url) return null;
+
+    const latestNum = latest.n;
+    let unreadCount = 0;
+    if (Number.isFinite(lastReadNum) && latestNum !== null && latestNum > lastReadNum) {
+      unreadCount = numeric.filter((c) => c.n > lastReadNum).length;
+    }
+    return {
+      key,
+      latestNum,
+      latestUrl: latest.url,
+      latestTitle: latest.title || (latestNum != null ? `الفصل ${latestNum}` : 'أحدث فصل'),
+      totalChapters: chapters.length,
+      unreadCount,
+    };
+  });
+
+  return {
+    checkedAt: Date.now(),
+    updates: results.filter(Boolean),
+  };
+}

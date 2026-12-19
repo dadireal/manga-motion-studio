@@ -11,6 +11,7 @@ const ui = {
   loadChapterBtn: $('loadChapterBtn'),
   homeNavBtn: $('homeNavBtn'),
   libraryNavBtn: $('libraryNavBtn'),
+  libUpdatesBadge: $('libUpdatesBadge'),
   resumeReaderBtn: $('resumeReaderBtn'),
   shareChapterBtn: $('shareChapterBtn'),
   localFilesInput: $('localFilesInput'),
@@ -70,6 +71,7 @@ const ui = {
   mdReadLatestBtn: $('mdReadLatestBtn'),
   mdLibStatusSelect: $('mdLibStatusSelect'),
   mdFavBtn: $('mdFavBtn'),
+  mdSaveOfflineBtn: $('mdSaveOfflineBtn'),
   mdMergeSourcesBtn: $('mdMergeSourcesBtn'),
   mdSwitchLangBtn: $('mdSwitchLangBtn'),
   mdSelectedCover: $('mdSelectedCover'),
@@ -108,6 +110,8 @@ const ui = {
   statReadingCount: $('statReadingCount'),
   statFavCount: $('statFavCount'),
   libAuthBtn: $('libAuthBtn'),
+  libCheckUpdatesBtn: $('libCheckUpdatesBtn'),
+  libClearOfflineBtn: $('libClearOfflineBtn'),
   libExportBtn: $('libExportBtn'),
   libImportInput: $('libImportInput'),
   libLogoutBtn: $('libLogoutBtn'),
@@ -167,6 +171,9 @@ const ui = {
   viewModeSelect: $('viewModeSelect'),
   audioMoodSelect: $('audioMoodSelect'),
   openPageThumbsBtn: $('openPageThumbsBtn'),
+  switchSourceBtn: $('switchSourceBtn'),
+  switchSourceMenu: $('switchSourceMenu'),
+  readerSaveOfflineBtn: $('readerSaveOfflineBtn'),
   pageThumbsBackdrop: $('pageThumbsBackdrop'),
   pageThumbsDrawer: $('pageThumbsDrawer'),
   pageThumbsTitle: $('pageThumbsTitle'),
@@ -461,6 +468,7 @@ function setActiveView(view, { pushHistory = true } = {}) {
     setReaderImmersive(false);
     openPageThumbsDrawer(false);
     closeReaderDisplayPopover();
+    closeSwitchSourceMenu();
     openDrawer(false);
     hideChapterEndOverlay();
     if (state.bubbleZoomIdx >= 0) {
@@ -3066,7 +3074,8 @@ function renderMdChapters(filterText = '') {
     const btn = document.createElement('button');
     btn.type = 'button';
     const wasRead = isChapterPreviouslyRead(ch.url);
-    btn.className = wasRead ? 'md-chapter-btn is-read' : 'md-chapter-btn';
+    const isOff = isChapterSavedOffline(ch.url);
+    btn.className = `md-chapter-btn${wasRead ? ' is-read' : ''}${isOff ? ' is-offline' : ''}`;
     const strong = document.createElement('strong');
     strong.textContent = wasRead ? `✓ ${ch.title}` : ch.title;
     const span = document.createElement('span');
@@ -3195,6 +3204,7 @@ async function openCatalogChapters(item, overrideLang = null) {
 
     if (mdCatalog.currentChapters.length > 0) {
       ui.mdReadFirstBtn.classList.remove('hidden');
+      if (ui.mdSaveOfflineBtn && 'caches' in window) ui.mdSaveOfflineBtn.classList.remove('hidden');
       if (mdCatalog.currentChapters.length > 1) {
         ui.mdReadLatestBtn.classList.remove('hidden');
       }
@@ -4545,6 +4555,14 @@ function renderLibraryView() {
     statusBadge.textContent = `${entry.favorite ? '♥ ' : ''}${SHELF_LABELS[entry.status] || 'مكتبتي'}`;
     coverWrap.appendChild(statusBadge);
 
+    const upd = libraryUpdatesMap[entry.key];
+    if (upd && upd.unreadCount > 0) {
+      const updBadge = document.createElement('span');
+      updBadge.className = 'lib-update-badge';
+      updBadge.textContent = `🔥 +${numFmt.format(upd.unreadCount)} جديد`;
+      coverWrap.appendChild(updBadge);
+    }
+
     if (entry.lastChapterNum != null || entry.chapterCount > 0) {
       const chBadge = document.createElement('span');
       chBadge.className = 'md-card-ch-badge';
@@ -5844,6 +5862,331 @@ document.addEventListener('keydown', (e) => {
     openPageThumbsDrawer(isClosed);
   }
 });
+
+// ==================== PHASE 4: IN-READER SOURCE FAILOVER, OFFLINE CACHE & NEW-CHAPTER ALERTS ====================
+
+const OFFLINE_CACHE_NAME = 'mangamotion-offline-v1';
+const OFFLINE_META_KEY = 'mm_offline_chapters_v1';
+const LIB_UPDATES_KEY = 'mm_lib_updates_v1';
+
+let offlineChapterSet = new Set();
+try {
+  const savedOff = JSON.parse(localStorage.getItem(OFFLINE_META_KEY) || '[]');
+  if (Array.isArray(savedOff)) offlineChapterSet = new Set(savedOff);
+} catch {}
+
+function persistOfflineSet() {
+  try {
+    localStorage.setItem(OFFLINE_META_KEY, JSON.stringify(Array.from(offlineChapterSet).slice(-120)));
+  } catch {}
+  syncOfflineLibraryUi();
+}
+
+function isChapterSavedOffline(url) {
+  return Boolean(url && offlineChapterSet.has(url));
+}
+
+function syncOfflineLibraryUi() {
+  if (!ui.libClearOfflineBtn) return;
+  const count = offlineChapterSet.size;
+  ui.libClearOfflineBtn.classList.toggle('hidden', count === 0);
+  if (count > 0) ui.libClearOfflineBtn.textContent = `🗑️ مسح الأوفلاين (${count})`;
+}
+
+async function cacheChapterForOffline(chapterUrl, { onProgress = null } = {}) {
+  if (!('caches' in window) || !chapterUrl || chapterUrl.startsWith('local://')) return false;
+  const cache = await caches.open(OFFLINE_CACHE_NAME);
+  const extractUrl = `/api/extract?url=${encodeURIComponent(chapterUrl)}&skipNav=1`;
+  const extractFullUrl = `/api/extract?url=${encodeURIComponent(chapterUrl)}`;
+  const res = await fetch(extractUrl);
+  if (!res.ok) return false;
+  const clone1 = res.clone();
+  const clone2 = res.clone();
+  const data = await res.json();
+  await Promise.all([
+    cache.put(extractUrl, clone1).catch(() => {}),
+    cache.put(extractFullUrl, clone2).catch(() => {}),
+  ]);
+
+  const pages = Array.isArray(data?.pages) ? data.pages : [];
+  let done = 0;
+  const queue = [...pages];
+  const workers = Array.from({ length: Math.min(4, Math.max(1, queue.length)) }, async () => {
+    while (queue.length) {
+      const p = queue.shift();
+      const u = p?.proxyUrl || p?.url;
+      if (u && isSafeImageSrc(u)) {
+        try {
+          const imgRes = await fetch(u);
+          if (imgRes.ok) await cache.put(u, imgRes);
+        } catch {}
+      }
+      done += 1;
+      if (onProgress) onProgress(done, pages.length);
+    }
+  });
+  await Promise.all(workers);
+  offlineChapterSet.add(chapterUrl);
+  persistOfflineSet();
+  return true;
+}
+
+ui.readerSaveOfflineBtn?.addEventListener('click', async () => {
+  if (!('caches' in window)) {
+    showToast('متصفحك لا يدعم الحفظ أوفلاين هنا', true);
+    return;
+  }
+  if (!state.sourceUrl || state.sourceUrl.startsWith('local://')) {
+    showToast('افتح فصلاً من الإنترنت أولاً لحفظه أوفلاين', true);
+    return;
+  }
+  ui.readerSaveOfflineBtn.disabled = true;
+  ui.readerSaveOfflineBtn.textContent = 'جارٍ الحفظ…';
+  try {
+    const ok = await cacheChapterForOffline(state.sourceUrl, {
+      onProgress: (done, total) => {
+        ui.readerSaveOfflineBtn.textContent = `📥 ${done}/${total}`;
+      },
+    });
+    if (ok) {
+      ui.readerSaveOfflineBtn.textContent = '✓ محفوظ';
+      showToast('تم حفظ الفصل بالكامل للقراءة بدون إنترنت ✓');
+    } else {
+      ui.readerSaveOfflineBtn.textContent = '📥 أوفلاين';
+      showToast('تعذر حفظ الفصل أوفلاين', true);
+    }
+  } catch {
+    ui.readerSaveOfflineBtn.textContent = '📥 أوفلاين';
+    showToast('تعذر حفظ الفصل أوفلاين', true);
+  } finally {
+    ui.readerSaveOfflineBtn.disabled = false;
+  }
+});
+
+ui.mdSaveOfflineBtn?.addEventListener('click', async () => {
+  if (!('caches' in window) || !mdCatalog.currentChapters.length) return;
+  const chs = mdCatalog.currentChapters;
+  // Pick next 5 unread chapters starting from resume position (or ch 1)
+  const firstUnreadIdx = chs.findIndex((c) => !isChapterPreviouslyRead(c.url));
+  const startIdx = firstUnreadIdx >= 0 ? firstUnreadIdx : 0;
+  const batch = chs.slice(startIdx, startIdx + 5).filter((c) => c?.url && !isChapterSavedOffline(c.url));
+  if (!batch.length) {
+    showToast('الفصول الخمسة القادمة محفوظة أوفلاين بالفعل ✓');
+    return;
+  }
+  ui.mdSaveOfflineBtn.disabled = true;
+  let saved = 0;
+  try {
+    for (let i = 0; i < batch.length; i++) {
+      ui.mdSaveOfflineBtn.textContent = `📥 حفظ ${i + 1}/${batch.length}…`;
+      const ok = await cacheChapterForOffline(batch[i].url).catch(() => false);
+      if (ok) saved += 1;
+    }
+    renderMdChapters(ui.mdChapterFilter.value);
+    showToast(`تم حفظ ${saved} فصول للقراءة بدون إنترنت ✓`);
+  } finally {
+    ui.mdSaveOfflineBtn.disabled = false;
+    ui.mdSaveOfflineBtn.textContent = '📥 حفظ 5 أوفلاين';
+  }
+});
+
+ui.libClearOfflineBtn?.addEventListener('click', async () => {
+  if ('caches' in window) {
+    await caches.delete(OFFLINE_CACHE_NAME).catch(() => {});
+  }
+  offlineChapterSet.clear();
+  persistOfflineSet();
+  showToast('تم مسح الفصول المحفوظة أوفلاين ✓');
+});
+
+// In-Reader Source Failover ("تبديل المصدر بضغطة")
+function closeSwitchSourceMenu() {
+  ui.switchSourceMenu?.classList.add('hidden');
+  ui.switchSourceBtn?.setAttribute('aria-expanded', 'false');
+}
+
+ui.switchSourceBtn?.addEventListener('click', async (e) => {
+  e.stopPropagation();
+  if (!ui.switchSourceMenu) return;
+  const isOpen = !ui.switchSourceMenu.classList.contains('hidden');
+  if (isOpen) {
+    closeSwitchSourceMenu();
+    return;
+  }
+  ui.switchSourceMenu.classList.remove('hidden');
+  ui.switchSourceBtn.setAttribute('aria-expanded', 'true');
+  ui.switchSourceMenu.innerHTML = '';
+
+  const title = state.activeSeriesItem?.title || state.chapterTitle || '';
+  const chNum = extractChapterNumberFromTitle(state.chapterTitle);
+  if (!title || chNum === null) {
+    const p = document.createElement('div');
+    p.className = 'hint-text';
+    p.style.padding = '6px';
+    p.textContent = 'افتح فصلاً من القائمة للبحث عن مصادر بديلة له.';
+    ui.switchSourceMenu.appendChild(p);
+    return;
+  }
+
+  const loadingEl = document.createElement('div');
+  loadingEl.className = 'hint-text';
+  loadingEl.style.padding = '6px';
+  loadingEl.textContent = `جارٍ البحث عن الفصل ${chNum} في باقي المواقع…`;
+  ui.switchSourceMenu.appendChild(loadingEl);
+
+  try {
+    const res = await fetch('/api/extract/alternatives', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title,
+        chapterNum: chNum,
+        currentUrl: state.sourceUrl || '',
+      }),
+    });
+    const data = await res.json();
+    const alts = Array.isArray(data?.alternatives) ? data.alternatives : [];
+    ui.switchSourceMenu.innerHTML = '';
+    if (!alts.length) {
+      const p = document.createElement('div');
+      p.className = 'hint-text';
+      p.style.padding = '6px';
+      p.textContent = 'لم نجد نسخة بديلة لهذا الفصل في المصادر الأخرى.';
+      ui.switchSourceMenu.appendChild(p);
+      return;
+    }
+    const head = document.createElement('div');
+    head.style.cssText = 'font-size:11.5px; font-weight:800; color:var(--text-3); padding:2px 4px;';
+    head.textContent = `نسخ بديلة للفصل ${chNum}:`;
+    ui.switchSourceMenu.appendChild(head);
+
+    for (const alt of alts) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'switch-source-item';
+      const lbl = document.createElement('span');
+      lbl.textContent = alt.sourceLabel || SOURCE_LABELS[alt.source] || alt.source;
+      const meta = document.createElement('small');
+      meta.textContent = alt.pages > 0 ? `${alt.pages} ص` : 'فتح الآن';
+      btn.append(lbl, meta);
+      btn.addEventListener('click', () => {
+        closeSwitchSourceMenu();
+        showToast(`جارٍ التبديل إلى ${alt.sourceLabel}…`);
+        loadChapterFromUrl(alt.url, {
+          seriesChapters: state.activeSeriesChapters,
+          seriesItem: state.activeSeriesItem,
+        });
+      });
+      ui.switchSourceMenu.appendChild(btn);
+    }
+  } catch {
+    ui.switchSourceMenu.innerHTML = '';
+    const p = document.createElement('div');
+    p.className = 'hint-text';
+    p.style.padding = '6px';
+    p.textContent = 'تعذر فحص المصادر البديلة حالياً.';
+    ui.switchSourceMenu.appendChild(p);
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!ui.switchSourceMenu || ui.switchSourceMenu.classList.contains('hidden')) return;
+  if (!e.target.closest('.switch-source-wrap')) closeSwitchSourceMenu();
+});
+
+// Automatic New-Chapter Checker & Library Unread Badges
+let libraryUpdatesMap = {};
+let lastUpdatesCheckTs = 0;
+try {
+  const savedUpd = JSON.parse(localStorage.getItem(LIB_UPDATES_KEY) || 'null');
+  if (savedUpd && typeof savedUpd.map === 'object') {
+    libraryUpdatesMap = savedUpd.map;
+    lastUpdatesCheckTs = Number(savedUpd.ts) || 0;
+  }
+} catch {}
+
+function syncLibraryUpdatesBadge() {
+  if (!ui.libUpdatesBadge) return;
+  let totalNewSeries = 0;
+  for (const [key, info] of Object.entries(libraryUpdatesMap)) {
+    if (userState.data.library?.[key] && info?.unreadCount > 0) {
+      totalNewSeries += 1;
+    }
+  }
+  ui.libUpdatesBadge.textContent = String(totalNewSeries);
+  ui.libUpdatesBadge.classList.toggle('hidden', totalNewSeries === 0);
+}
+
+async function checkLibraryUpdates({ silent = false } = {}) {
+  const reading = Object.values(userState.data.library || {})
+    .filter((i) => i.status === 'reading' && i.source && (i.url || i.id))
+    .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+    .slice(0, 10);
+
+  if (!reading.length) {
+    if (!silent) showToast('أضف أعمالاً إلى رف «أقرؤها الآن» لفحص فصولها الجديدة');
+    return;
+  }
+
+  if (ui.libCheckUpdatesBtn) {
+    ui.libCheckUpdatesBtn.disabled = true;
+    ui.libCheckUpdatesBtn.textContent = 'جارٍ الفحص…';
+  }
+  try {
+    const res = await fetch('/api/library/check-updates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: reading.map((r) => ({
+          key: r.key,
+          source: r.source,
+          id: r.id,
+          url: r.url,
+          lastChapterNum: r.lastChapterNum,
+        })),
+      }),
+    });
+    if (!res.ok) throw new Error('فشل الفحص');
+    const data = await res.json();
+    const nextMap = {};
+    let newSeriesCount = 0;
+    for (const u of data.updates || []) {
+      nextMap[u.key] = u;
+      if (u.unreadCount > 0) newSeriesCount += 1;
+    }
+    libraryUpdatesMap = nextMap;
+    lastUpdatesCheckTs = Date.now();
+    try {
+      localStorage.setItem(LIB_UPDATES_KEY, JSON.stringify({ ts: lastUpdatesCheckTs, map: libraryUpdatesMap }));
+    } catch {}
+    syncLibraryUpdatesBadge();
+    if (state.activeView === 'library') renderLibraryView();
+    if (!silent) {
+      showToast(
+        newSeriesCount > 0
+          ? `🔥 لديك فصول جديدة في ${newSeriesCount} أعمال تتابعها!`
+          : 'مكتبتك محدّثة بالكامل — لا توجد فصول جديدة حالياً ✓'
+      );
+    }
+  } catch {
+    if (!silent) showToast('تعذر فحص الفصول الجديدة حالياً', true);
+  } finally {
+    if (ui.libCheckUpdatesBtn) {
+      ui.libCheckUpdatesBtn.disabled = false;
+      ui.libCheckUpdatesBtn.textContent = '🔔 فحص الفصول الجديدة';
+    }
+  }
+}
+
+ui.libCheckUpdatesBtn?.addEventListener('click', () => checkLibraryUpdates({ silent: false }));
+
+syncOfflineLibraryUi();
+syncLibraryUpdatesBadge();
+setTimeout(() => {
+  if (Date.now() - lastUpdatesCheckTs > 30 * 60 * 1000) {
+    checkLibraryUpdates({ silent: true });
+  }
+}, 4500);
 
 // Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {

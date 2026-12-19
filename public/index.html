@@ -63,7 +63,7 @@
 
     <div class="topbar-actions">
       <button type="button" id="homeNavBtn" class="btn btn-primary">قائمة المانغا</button>
-      <button type="button" id="libraryNavBtn" class="btn">مكتبتي</button>
+      <button type="button" id="libraryNavBtn" class="btn">مكتبتي <span id="libUpdatesBadge" class="nav-count-badge hidden">0</span></button>
       <button type="button" id="resumeReaderBtn" class="btn hidden">متابعة القراءة</button>
       <button type="button" id="shareChapterBtn" class="btn hidden" aria-label="مشاركة رابط الفصل">مشاركة</button>
       <label class="btn desktop-only-action" title="رفع صور فصل من جهازك">
@@ -235,6 +235,7 @@
               <option value="__remove">✕ إزالة من المكتبة</option>
             </select>
             <button type="button" id="mdFavBtn" class="btn" aria-label="إضافة للمفضلة">♡ مفضلة</button>
+            <button type="button" id="mdSaveOfflineBtn" class="btn hidden" aria-label="حفظ 5 فصول للقراءة بدون إنترنت">📥 حفظ 5 أوفلاين</button>
             <button type="button" id="mdMergeSourcesBtn" class="btn btn-showcase hidden">دمج الفصول الناقصة من المصادر</button>
             <button type="button" id="mdSwitchLangBtn" class="btn btn-showcase hidden"></button>
           </div>
@@ -319,6 +320,8 @@
 
       <div class="lib-profile-actions">
         <button type="button" id="libAuthBtn" class="btn btn-primary">تسجيل الدخول / إنشاء حساب</button>
+        <button type="button" id="libCheckUpdatesBtn" class="btn">🔔 فحص الفصول الجديدة</button>
+        <button type="button" id="libClearOfflineBtn" class="btn hidden">🗑️ مسح الأوفلاين</button>
         <button type="button" id="libExportBtn" class="btn">تصدير نسخة احتياطية</button>
         <label class="btn" title="استيراد ملف مكتبتك وتقدمك">
           استيراد نسخة
@@ -390,6 +393,11 @@
         </select>
 
         <button type="button" id="openPageThumbsBtn" class="btn" aria-label="لوحة صفحات الفصل" title="لوحة الصفحات (G)">📑 الصفحات</button>
+        <div class="switch-source-wrap">
+          <button type="button" id="switchSourceBtn" class="btn" aria-haspopup="menu" aria-expanded="false" title="تبديل مصدر الفصل الحالي بضغطة">🔄 المصدر</button>
+          <div id="switchSourceMenu" class="switch-source-menu hidden" role="menu" aria-label="مصادر بديلة للفصل"></div>
+        </div>
+        <button type="button" id="readerSaveOfflineBtn" class="btn" title="حفظ هذا الفصل للقراءة بدون إنترنت">📥 أوفلاين</button>
         <div class="reader-display-wrap">
           <button type="button" id="readerDisplayBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات الإضاءة وحماية العين" title="إضاءة وحماية العين">🔆 العرض</button>
           <div id="readerDisplayPopover" class="reader-display-popover hidden" role="dialog" aria-label="إعدادات عرض القارئ">
