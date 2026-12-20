@@ -6,6 +6,7 @@ node_modules/
 .agents/
 skills-lock.json
 data/users.json
+data/community.json
 *.log
 .DS_Store
 Thumbs.db
