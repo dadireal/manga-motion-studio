@@ -1,6 +1,7 @@
 import { detectPanelsForImage, applySmartVisionDirectorToChapter, AMBIENCE_META } from './panelDetector.js';
 import { MangaAudioEngine } from './audioEngine.js';
 import { MangaCinemaRenderer } from './cinemaRenderer.js';
+import { fixRecordedVideoDuration } from './videoMuxFix.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1912,6 +1913,7 @@ function startOrStopRecording() {
   const activeMime = state.recorder.mimeType || mimeType || 'video/webm';
   const isMp4 = /^video\/mp4/i.test(activeMime);
   const fileExt = isMp4 ? 'mp4' : 'webm';
+  let recordingStartedAt = performance.now();
 
   const cleanupRecordingState = () => {
     state.isRecording = false;
@@ -1933,10 +1935,12 @@ function startOrStopRecording() {
     cleanupRecordingState();
     showToast('تعذر إكمال تسجيل الفيديو في المتصفح', true);
   };
-  state.recorder.onstop = () => {
+  state.recorder.onstop = async () => {
+    const durationMs = Math.max(400, Math.round(performance.now() - recordingStartedAt));
     cleanupRecordingState();
     if (!state.recordedChunks.length) return;
-    const blob = new Blob(state.recordedChunks, { type: activeMime });
+    const rawBlob = new Blob(state.recordedChunks, { type: activeMime });
+    const blob = await fixRecordedVideoDuration(rawBlob, durationMs);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const safeTitle = (state.chapterTitle || 'manga-motion').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40);
@@ -1944,7 +1948,7 @@ function startOrStopRecording() {
     a.download = `${safeTitle}_${renderer.aspect.replace(':', 'x')}.${fileExt}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast(isMp4 ? 'تم حفظ الفيديو بصيغة MP4 جاهز للريلز وتيك توك 🎬' : 'تم حفظ الفيديو بنجاح (WebM) 🎬');
+    showToast(isMp4 ? 'تم حفظ الفيديو بصيغة MP4 قابل للتقديم والترجيع 🎬' : 'تم حفظ الفيديو بنجاح (WebM) 🎬');
   };
 
   try {
@@ -1956,7 +1960,9 @@ function startOrStopRecording() {
 
     startReaderSession(true);
     goToTimelineIndex(startIdx, { triggerAudio: true, capturePrev: false });
-    state.recorder.start(250);
+    recordingStartedAt = performance.now();
+    // Omit timeslice so Chrome finalizes a single clean seekable MP4/WebM container on stop()
+    state.recorder.start();
     showToast(isMp4 ? 'بدأ تسجيل فيديو MP4 جاهز للنشر مع المؤثرات الصوتية…' : 'بدأ تسجيل الفيديو مع أصوات الأحداث…');
   } catch {
     state.isAutoPlaying = false;

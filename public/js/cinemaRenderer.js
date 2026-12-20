@@ -355,10 +355,20 @@ export class MangaCinemaRenderer {
       }
     }
 
+    let finalScale = baseScale * zoomMult;
+    // In portrait 9:16 mode, never let entrance/zoom animations clip outer Arabic speech bubbles
+    if (isPortrait && tallScrollSpan <= 0 && widePanSpan <= 0) {
+      const maxSafeWidthScale = (cw * 0.96) / pw;
+      if (finalScale > maxSafeWidthScale) {
+        finalScale = maxSafeWidthScale;
+        panX = 0;
+      }
+    }
+
     return {
       x: cx + panX,
       y: cy + panY,
-      scale: baseScale * zoomMult,
+      scale: finalScale,
     };
   }
 
@@ -752,19 +762,21 @@ export class MangaCinemaRenderer {
 
   _renderRecordingWatermark(ctx, cw, ch) {
     ctx.save();
+    ctx.direction = 'ltr';
     const isPortrait = ch > cw;
-    const fontSize = Math.max(13, Math.round(Math.min(cw, ch) * (isPortrait ? 0.024 : 0.022)));
-    const label = 'مانغا موشن • MangaMotion';
+    // Align symmetrically opposite the top-right page HUD pill (exact same height & top margin)
+    const margin = isPortrait ? 14 : 16;
+    const pillH = isPortrait ? 36 : 28;
+    const fontSize = isPortrait ? 15 : 12.5;
+    const label = 'MangaMotion';
     ctx.font = `800 ${fontSize}px Cairo, system-ui, sans-serif`;
     const textW = ctx.measureText(label).width;
-    const iconSize = Math.round(fontSize * 1.12);
-    const padX = Math.round(fontSize * 0.72);
-    const padY = Math.round(fontSize * 0.44);
-    const gap = Math.round(fontSize * 0.48);
-    const pillW = padX * 2 + iconSize + gap + textW;
-    const pillH = Math.round(fontSize + padY * 2);
-    const x = Math.round(cw * 0.032);
-    const y = Math.round(ch * 0.028);
+    const iconSize = Math.round(pillH * 0.56);
+    const padX = isPortrait ? 12 : 10;
+    const gap = Math.round(fontSize * 0.52);
+    const pillW = Math.round(padX * 2 + iconSize + gap + textW);
+    const x = margin;
+    const y = margin;
     const radius = Math.round(pillH / 2);
 
     const drawRoundedBox = (rx, ry, rw, rh, rad) => {
@@ -776,10 +788,10 @@ export class MangaCinemaRenderer {
       }
     };
 
-    ctx.globalAlpha = 0.86;
-    ctx.fillStyle = 'rgba(9, 9, 11, 0.74)';
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-    ctx.lineWidth = 1.25;
+    ctx.globalAlpha = 0.88;
+    ctx.fillStyle = 'rgba(8, 12, 20, 0.74)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 1;
     drawRoundedBox(x, y, pillW, pillH, radius);
     ctx.fill();
     ctx.stroke();
@@ -798,7 +810,7 @@ export class MangaCinemaRenderer {
     ctx.closePath();
     ctx.fill();
 
-    // Crisp brand text
+    // Crisp LTR brand wordmark (zero RTL bidi flip or vertical clipping)
     ctx.fillStyle = '#f4f4f6';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
