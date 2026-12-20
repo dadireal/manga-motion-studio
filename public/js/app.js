@@ -268,6 +268,7 @@ const ui = {
   rdpWarmthVal: $('rdpWarmthVal'),
   rdpContrast: $('rdpContrast'),
   rdpContrastVal: $('rdpContrastVal'),
+  rdpHideSysBarCheck: $('rdpHideSysBarCheck'),
   readerImmersiveBtn: $('readerImmersiveBtn'),
   immersiveExitBtn: $('immersiveExitBtn'),
   quickReelBtn: $('quickReelBtn'),
@@ -445,6 +446,7 @@ const state = {
     autoPausedUntil: 0,
   },
   isFullscreen: false,
+  classicFullscreen: false,
   fsHideTimer: null,
   scroll: {
     targetPos: 0,
@@ -1332,7 +1334,7 @@ function setReadingMode(mode, { persistSeries = true, autoStart = false } = {}) 
   ui.viewModeSelect.style.display = isClassic ? 'none' : '';
   if (ui.sceneFramingSelect) ui.sceneFramingSelect.style.display = isClassic ? 'none' : '';
   ui.bubbleZoomBtn.style.display = isClassic ? 'none' : '';
-  ui.fullscreenBtn.style.display = isClassic ? 'none' : '';
+  ui.fullscreenBtn.style.display = '';
 
   if (isClassic) {
     state.isAutoPlaying = false;
@@ -1346,8 +1348,20 @@ function setReadingMode(mode, { persistSeries = true, autoStart = false } = {}) 
     }
     renderClassicReader();
     updateTransportButtons();
+    syncFullscreenBtnUi();
     return;
   }
+
+  if (
+    state.classicFullscreen ||
+    document.body.classList.contains('reader-immersive') ||
+    getNativeFullscreenElement() === document.documentElement
+  ) {
+    setReaderImmersive(false);
+  } else {
+    ++fullscreenReqSeq;
+  }
+  syncFullscreenBtnUi();
 
   ui.classicFloatingPill.classList.add('hidden');
   ui.classicAutoFab.classList.add('hidden');
@@ -2989,9 +3003,74 @@ window.addEventListener('resize', syncResponsiveCanvasAspect);
 window.addEventListener('orientationchange', syncResponsiveCanvasAspect);
 ui.readingOrderSelect.addEventListener('change', reanalyzeLoadedPages);
 
-// ===================== ENHANCED CINEMA FULLSCREEN (NATIVE + IOS FALLBACK + AUTO-HIDE HUD) =====================
+// ===================== ENHANCED READER FULLSCREEN (ANDROID STATUS-BAR HIDE + CINEMA HUD + IOS FALLBACK) =====================
 
 let fsHoveringControls = false;
+let fullscreenReqSeq = 0;
+const HIDE_SYS_BAR_KEY = 'mm_reader_hide_sysbar';
+
+function isMobileTouchDevice() {
+  return Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 900);
+}
+
+function shouldHideSysBarInImmersive() {
+  try {
+    return localStorage.getItem(HIDE_SYS_BAR_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function getNativeFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+async function requestSystemFullscreen(targetEl) {
+  if (!targetEl) return false;
+  const req = targetEl.requestFullscreen || targetEl.webkitRequestFullscreen;
+  if (!req) return false;
+  try {
+    // Hides Android status bar (clock/notifications) & bottom navigation bar
+    const p = req.call(targetEl, { navigationUI: 'hide' });
+    if (p && typeof p.then === 'function') await p;
+    return true;
+  } catch {
+    // Retry without options bag for browsers that reject navigationUI with any error type
+    try {
+      const p2 = req.call(targetEl);
+      if (p2 && typeof p2.then === 'function') await p2;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+async function exitSystemFullscreen() {
+  if (!getNativeFullscreenElement()) return;
+  try {
+    const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+    if (exitFn) {
+      const p = exitFn.call(document);
+      if (p && typeof p.then === 'function') await p;
+    }
+  } catch {}
+}
+
+function syncFullscreenBtnUi() {
+  if (!ui.fullscreenBtn) return;
+  const active = Boolean(
+    state.isFullscreen ||
+    state.classicFullscreen ||
+    (state.readingMode === 'classic' && document.body.classList.contains('reader-immersive'))
+  );
+  setBtnIco(ui.fullscreenBtn, active ? 'minimize-2' : 'maximize-2', active ? 'خروج' : 'ملء الشاشة');
+  ui.fullscreenBtn.classList.toggle('btn-primary', active);
+  ui.fullscreenBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  ui.fullscreenBtn.title = active
+    ? 'خروج من ملء الشاشة (Esc)'
+    : 'ملء الشاشة — إخفاء شريط الساعة والإشعارات (F)';
+}
 
 function scheduleFsHudAutoHide() {
   clearTimeout(state.fsHideTimer);
@@ -3016,8 +3095,7 @@ function applyFullscreenVisualState(active, isPseudo = false) {
   state.isFullscreen = active;
   ui.canvasShell.classList.toggle('is-fullscreen', active);
   ui.canvasShell.classList.toggle('is-pseudo-fullscreen', active && isPseudo);
-  ui.fullscreenBtn.textContent = active ? '✕' : '⛶';
-  ui.fullscreenBtn.title = active ? 'خروج من ملء الشاشة (Esc)' : 'ملء الشاشة السينمائي (F)';
+  syncFullscreenBtnUi();
 
   if (active) {
     document.body.style.overflow = isPseudo ? 'hidden' : '';
@@ -3031,39 +3109,83 @@ function applyFullscreenVisualState(active, isPseudo = false) {
 }
 
 async function toggleCinemaFullscreen() {
-  const nativeEl = document.fullscreenElement || document.webkitFullscreenElement;
-  if (nativeEl) {
-    await (document.exitFullscreen?.() || document.webkitExitFullscreen?.())?.catch?.(() => {});
-    applyFullscreenVisualState(false, false);
+  const seq = ++fullscreenReqSeq;
+  const nativeEl = getNativeFullscreenElement();
+  if (nativeEl === ui.canvasShell) {
+    await exitSystemFullscreen();
+    if (seq === fullscreenReqSeq) applyFullscreenVisualState(false, false);
     return;
   }
   if (state.isFullscreen && ui.canvasShell.classList.contains('is-pseudo-fullscreen')) {
     applyFullscreenVisualState(false, false);
     return;
   }
+  if (state.activeView !== 'reader' || state.readingMode === 'classic') return;
 
-  // Exit scroll-mode stickiness cleanly if entering fullscreen
-  const reqFs = ui.canvasShell.requestFullscreen || ui.canvasShell.webkitRequestFullscreen;
-  if (reqFs) {
-    try {
-      await reqFs.call(ui.canvasShell);
-      applyFullscreenVisualState(true, false);
-      return;
-    } catch {
-      // Fall back to mobile/iOS pseudo-fullscreen!
+  // Request directly inside the click user-gesture so browsers preserve activation
+  const enteredNative = await requestSystemFullscreen(ui.canvasShell);
+  if (seq !== fullscreenReqSeq || state.activeView !== 'reader' || state.readingMode === 'classic') {
+    if (enteredNative && getNativeFullscreenElement() === ui.canvasShell) {
+      await exitSystemFullscreen();
     }
+    return;
   }
+  if (enteredNative) {
+    state.classicFullscreen = false;
+    applyFullscreenVisualState(true, false);
+    return;
+  }
+  // Fall back to mobile/iOS pseudo-fullscreen!
   applyFullscreenVisualState(true, true);
 }
 
-document.addEventListener('fullscreenchange', () => {
-  const isNativeFs = Boolean(document.fullscreenElement);
-  if (!isNativeFs && !ui.canvasShell.classList.contains('is-pseudo-fullscreen')) {
-    applyFullscreenVisualState(false, false);
-  } else if (isNativeFs) {
-    applyFullscreenVisualState(true, false);
+async function toggleReaderFullscreen() {
+  if (state.readingMode === 'classic') {
+    const currentlyActive = Boolean(
+      state.classicFullscreen ||
+      getNativeFullscreenElement() === document.documentElement ||
+      document.body.classList.contains('reader-immersive')
+    );
+    if (currentlyActive) {
+      setReaderImmersive(false);
+    } else {
+      setReaderImmersive(true, { forceSystemFullscreen: true });
+    }
+    return;
   }
-});
+  await toggleCinemaFullscreen();
+}
+
+function handleNativeFullscreenChange() {
+  const fsEl = getNativeFullscreenElement();
+  if (fsEl === ui.canvasShell) {
+    state.classicFullscreen = false;
+    applyFullscreenVisualState(true, false);
+    return;
+  }
+  if (fsEl === document.documentElement) {
+    state.classicFullscreen = true;
+    if (state.activeView === 'reader') {
+      setReaderImmersive(true, { syncNative: false });
+    }
+    syncFullscreenBtnUi();
+    return;
+  }
+  // Native fullscreen was exited (e.g., Android Back/swipe or Esc)
+  if (state.classicFullscreen) {
+    state.classicFullscreen = false;
+    if (document.body.classList.contains('reader-immersive')) {
+      setReaderImmersive(false, { syncNative: false });
+    }
+  }
+  if (!ui.canvasShell.classList.contains('is-pseudo-fullscreen') && state.isFullscreen) {
+    applyFullscreenVisualState(false, false);
+  }
+  syncFullscreenBtnUi();
+}
+
+document.addEventListener('fullscreenchange', handleNativeFullscreenChange);
+document.addEventListener('webkitfullscreenchange', handleNativeFullscreenChange);
 
 ui.canvasShell.addEventListener('pointermove', (e) => {
   if (!state.isFullscreen) return;
@@ -3075,7 +3197,7 @@ ui.canvasShell.addEventListener('pointerleave', () => {
   if (state.isFullscreen) scheduleFsHudAutoHide();
 });
 
-ui.fullscreenBtn.addEventListener('click', toggleCinemaFullscreen);
+ui.fullscreenBtn.addEventListener('click', toggleReaderFullscreen);
 ui.fsExitBtn.addEventListener('click', toggleCinemaFullscreen);
 ui.fsExitTopBtn.addEventListener('click', toggleCinemaFullscreen);
 ui.fsPlayPauseBtn.addEventListener('click', () => {
@@ -4428,6 +4550,11 @@ window.addEventListener('keydown', (e) => {
   if (state.activeView !== 'reader') return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
   if (state.readingMode === 'classic') {
+    if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      toggleReaderFullscreen();
+      return;
+    }
     if (state.classic.layout === 'single') {
       if (e.code === 'ArrowLeft') { e.preventDefault(); stepClassicSinglePage(1); }
       else if (e.code === 'ArrowRight') { e.preventDefault(); stepClassicSinglePage(-1); }
@@ -6485,12 +6612,56 @@ document.getElementById('mdUnreadOnlyBtn')?.addEventListener('click', (e) => {
 
 // ==================== PHASE 3: NEXT-GEN READER (IMMERSIVE, PAGE DRAWER, EYE-CARE, REELS) ====================
 
-function setReaderImmersive(active) {
+function setReaderImmersive(active, { forceSystemFullscreen = false, syncNative = true } = {}) {
   const on = Boolean(active) && state.activeView === 'reader';
   document.body.classList.toggle('reader-immersive', on);
   ui.immersiveExitBtn?.classList.toggle('hidden', !on);
   ui.readerImmersiveBtn?.classList.toggle('btn-primary', on);
   if (on) closeReaderDisplayPopover();
+
+  if (on && syncNative) {
+    const wantsNativeFs =
+      forceSystemFullscreen ||
+      (state.readingMode === 'classic' && shouldHideSysBarInImmersive() && isMobileTouchDevice());
+    if (wantsNativeFs && getNativeFullscreenElement() !== document.documentElement) {
+      const seq = ++fullscreenReqSeq;
+      requestSystemFullscreen(document.documentElement).then((entered) => {
+        const stillValid =
+          seq === fullscreenReqSeq &&
+          state.activeView === 'reader' &&
+          state.readingMode === 'classic' &&
+          document.body.classList.contains('reader-immersive');
+        if (entered && stillValid) {
+          state.classicFullscreen = true;
+          syncFullscreenBtnUi();
+        } else if (entered && getNativeFullscreenElement() === document.documentElement) {
+          exitSystemFullscreen();
+        }
+      });
+    }
+  } else if (!on) {
+    if (syncNative) ++fullscreenReqSeq;
+    state.classicFullscreen = false;
+    if (syncNative && getNativeFullscreenElement() === document.documentElement) {
+      exitSystemFullscreen();
+    }
+  }
+  syncFullscreenBtnUi();
+}
+
+if (ui.rdpHideSysBarCheck) {
+  ui.rdpHideSysBarCheck.checked = shouldHideSysBarInImmersive();
+  ui.rdpHideSysBarCheck.addEventListener('change', () => {
+    try {
+      localStorage.setItem(HIDE_SYS_BAR_KEY, ui.rdpHideSysBarCheck.checked ? '1' : '0');
+    } catch {}
+    if (!ui.rdpHideSysBarCheck.checked && (state.classicFullscreen || getNativeFullscreenElement() === document.documentElement)) {
+      ++fullscreenReqSeq;
+      state.classicFullscreen = false;
+      exitSystemFullscreen();
+      syncFullscreenBtnUi();
+    }
+  });
 }
 
 ui.readerImmersiveBtn?.addEventListener('click', () => {

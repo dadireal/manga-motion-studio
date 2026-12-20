@@ -3932,8 +3932,38 @@ html[data-theme="light"] .home-series-header:not(.backdrop-active) .series-fact-
 body.reader-active.reader-immersive .topbar,
 body.reader-active.reader-immersive .status-strip,
 body.reader-active.reader-immersive .classic-toolbar,
+body.reader-active.reader-immersive .cinema-promo-banner,
 body.reader-active.reader-immersive .mobile-tabbar {
   display: none !important;
+}
+
+html:fullscreen,
+html:-webkit-full-screen {
+  background: var(--bg-0);
+  overflow-y: auto;
+}
+
+.rdp-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.rdp-toggle-row {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+  gap: 8px;
+  align-items: center;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.rdp-toggle-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
 }
 
 body.reader-active.reader-immersive .reader-main {
@@ -3945,6 +3975,9 @@ body.reader-active.reader-immersive .reader-main {
   top: max(12px, env(safe-area-inset-top));
   left: 14px;
   z-index: 88;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: rgba(9, 10, 15, 0.82);
   color: #f8fafc;
   border: 1px solid rgba(255, 255, 255, 0.24);

@@ -610,6 +610,11 @@
               <input id="rdpContrast" type="range" min="90" max="140" step="5" value="100" />
               <span id="rdpContrastVal" class="slider-val">100%</span>
             </div>
+            <div class="rdp-divider"></div>
+            <label class="check-row rdp-toggle-row">
+              <input id="rdpHideSysBarCheck" type="checkbox" checked />
+              <span>إخفاء شريط الساعة والإشعارات عند التركيز</span>
+            </label>
           </div>
         </div>
 
@@ -657,7 +662,7 @@
 
         <button type="button" id="readerImmersiveBtn" class="btn" aria-label="وضع التركيز وإخفاء الأشرطة" title="وضع التركيز (إخفاء الأشرطة)"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-eye" /></svg><span>تركيز</span></button>
         <button type="button" id="readerReportBtn" class="btn btn-ghost" aria-label="الإبلاغ عن مشكلة في الفصل" title="إبلاغ عن صور معطّلة أو فصل ناقص"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-flag" /></svg><span>إبلاغ</span></button>
-        <button type="button" id="fullscreenBtn" class="btn" aria-label="ملء الشاشة"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-maximize-2" /></svg></button>
+        <button type="button" id="fullscreenBtn" class="btn" aria-label="ملء الشاشة وإخفاء شريط الهاتف" aria-pressed="false" title="ملء الشاشة — إخفاء شريط الساعة والإشعارات (F)"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-maximize-2" /></svg><span>ملء الشاشة</span></button>
       </div>
       <button type="button" id="readerRailMoreBtn" class="reader-rail-more" aria-label="عرض المزيد من الأدوات والخيارات" title="اسحب أو اضغط لعرض باقي الأدوات"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg><span>خيارات</span></button>
       </div>
@@ -726,12 +731,13 @@
       </div>
 
       <div id="classicFloatingPill" class="classic-floating-pill hidden" aria-live="polite">1 / 1</div>
-      <button type="button" id="immersiveExitBtn" class="immersive-exit-btn hidden" aria-label="إظهار أشرطة القارئ"><span>إظهار الأدوات</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
       <div id="classicAutoFab" class="classic-auto-fab hidden" role="group" aria-label="التحكم بالتمرير التلقائي">
         <button type="button" id="classicFabToggleBtn" class="classic-fab-btn" aria-label="تشغيل أو إيقاف التمرير التلقائي"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>تلقائي</span></button>
         <button type="button" id="classicFabSpeedBtn" class="classic-fab-speed" aria-label="تغيير سرعة التمرير التلقائي">1.0x</button>
       </div>
     </section>
+
+    <button type="button" id="immersiveExitBtn" class="immersive-exit-btn hidden" aria-label="إظهار أشرطة القارئ والخروج من ملء الشاشة"><span>إظهار الأدوات</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
 
     <!-- Full-Width Immersive Cinema Stage (Sticky Virtual Track in Scroll Mode) -->
     <div id="scrollStageTrack" class="scroll-stage-track">
