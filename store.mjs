@@ -2067,3 +2067,123 @@ export async function listAdminAuditLog(baseDir, limit = 25) {
   const ops = await readLocalOps(baseDir);
   return (ops.audit || []).slice(0, safeLimit);
 }
+
+export async function exportAdminBackup(baseDir) {
+  const exportedAt = new Date().toISOString();
+  // Explicit allowlist: omits passwordHash/salt/tokens while preserving libraries, links & profile metadata
+  const sanitizeBackupUser = (doc) => {
+    if (!doc || typeof doc !== 'object') return null;
+    return {
+      username: doc.username || '',
+      displayName: doc.displayName || '',
+      email: doc.email || '',
+      emailVerified: Boolean(doc.emailVerified),
+      avatarUrl: doc.avatarUrl || '',
+      avatarColor: doc.avatarColor || '#e11d48',
+      provider: doc.provider || 'local',
+      googleSub: doc.googleSub || '',
+      googleLinked: Boolean(doc.googleLinked || doc.googleSub || doc.provider === 'google'),
+      googleLinkedAt: doc.googleLinkedAt || '',
+      muted: Boolean(doc.muted),
+      mutedReason: doc.mutedReason || '',
+      createdAt: doc.createdAt || '',
+      data: doc.data || defaultUserData(),
+    };
+  };
+
+  const siteConfig = await getSiteConfig(baseDir);
+  const securityNote = 'Sensitive admin backup (contains user emails and libraries — store privately). Password hashes and secrets are intentionally excluded.';
+
+  if (HAS_PG) {
+    await Promise.all([ensurePgSchema(), ensurePgCommunitySchema(), ensurePgOpsSchema()]);
+    const LIMITS = { users: 5000, ratings: 20000, comments: 10000, likes: 20000, votes: 10000, reports: 1000, audit: 500 };
+    const [usersRows, ratingsRows, commentsRows, likesRows, votesRows, reportsRows, auditRows] = await Promise.all([
+      pgQuery(`SELECT username, doc, created_at, updated_at FROM mm_users ORDER BY created_at DESC LIMIT ${LIMITS.users}`),
+      pgQuery(`SELECT series_key, username, score, updated_at FROM mm_ratings ORDER BY updated_at DESC LIMIT ${LIMITS.ratings}`),
+      pgQuery(`SELECT id, target_type, target_key, username, display_name, avatar_color, body, has_spoiler, created_at FROM mm_comments ORDER BY created_at DESC LIMIT ${LIMITS.comments}`),
+      pgQuery(`SELECT chapter_key, username, created_at FROM mm_chapter_likes ORDER BY created_at DESC LIMIT ${LIMITS.likes}`),
+      pgQuery(`SELECT week_id, username, series_key, updated_at FROM mm_weekly_votes ORDER BY updated_at DESC LIMIT ${LIMITS.votes}`),
+      pgQuery(`SELECT id, target_type, target_title, target_url, reason, note, reporter, status, created_at FROM mm_reports ORDER BY created_at DESC LIMIT ${LIMITS.reports}`),
+      pgQuery(`SELECT id, admin_user, action, target, detail, created_at FROM mm_audit_log ORDER BY created_at DESC LIMIT ${LIMITS.audit}`),
+    ]);
+
+    const users = usersRows.map((r) => ({
+      username: r.username,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      doc: sanitizeBackupUser(typeof r.doc === 'string' ? JSON.parse(r.doc) : r.doc),
+    }));
+
+    const truncated =
+      usersRows.length >= LIMITS.users ||
+      ratingsRows.length >= LIMITS.ratings ||
+      commentsRows.length >= LIMITS.comments ||
+      likesRows.length >= LIMITS.likes ||
+      votesRows.length >= LIMITS.votes ||
+      reportsRows.length >= LIMITS.reports ||
+      auditRows.length >= LIMITS.audit;
+
+    return {
+      schemaVersion: 1,
+      exportedAt,
+      storageMode: getStorageMode(),
+      securityNote,
+      truncated,
+      counts: {
+        users: users.length,
+        ratings: ratingsRows.length,
+        comments: commentsRows.length,
+        chapterLikes: likesRows.length,
+        weeklyVotes: votesRows.length,
+        reports: reportsRows.length,
+        auditLog: auditRows.length,
+      },
+      siteConfig,
+      users,
+      ratings: ratingsRows,
+      comments: commentsRows,
+      chapterLikes: likesRows,
+      weeklyVotes: votesRows,
+      reports: reportsRows,
+      auditLog: auditRows,
+    };
+  }
+
+  const [localUsers, localComm, localOps] = await Promise.all([
+    readLocalDb(baseDir),
+    readLocalCommunity(baseDir),
+    readLocalOps(baseDir),
+  ]);
+  const users = Object.entries(localUsers || {}).map(([username, doc]) => ({
+    username,
+    doc: sanitizeBackupUser(doc),
+  }));
+  const comments = Array.isArray(localComm?.comments) ? localComm.comments : [];
+  const reports = Array.isArray(localOps?.reports) ? localOps.reports : [];
+  const auditLog = Array.isArray(localOps?.audit) ? localOps.audit : [];
+
+  return {
+    schemaVersion: 1,
+    exportedAt,
+    storageMode: getStorageMode(),
+    securityNote,
+    truncated: false,
+    counts: {
+      users: users.length,
+      ratings: Object.keys(localComm?.ratings || {}).length,
+      comments: comments.length,
+      chapterLikes: Object.keys(localComm?.likes || {}).length,
+      weeklyVotes: Object.keys(localComm?.weeklyVotes || {}).length,
+      reports: reports.length,
+      auditLog: auditLog.length,
+    },
+    siteConfig,
+    users,
+    ratings: localComm?.ratings || {},
+    comments,
+    chapterLikes: localComm?.likes || {},
+    weeklyVotes: localComm?.weeklyVotes || {},
+    reports,
+    auditLog,
+  };
+}

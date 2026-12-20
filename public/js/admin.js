@@ -31,6 +31,7 @@ const AUDIT_ACTION_AR = {
   update_weekly_pick: '🏆 تحديث عمل الأسبوع',
   reset_weekly_votes: '↻ تصفير الأصوات',
   clear_cache: '🧹 تفريغ الكاش',
+  export_backup: '💾 تصدير نسخة احتياطية',
 };
 
 const state = {
@@ -964,6 +965,40 @@ $('admWeeklyResetBtn')?.addEventListener('click', async () => {
     showToast(`تم تصفير ${res.clearedCount || 0} صوت للأسبوع ${res.weekId} ✓`);
     loadOverview(true);
   } catch (e) { showToast(e.message); }
+});
+
+$('admBackupBtn')?.addEventListener('click', async () => {
+  const btn = $('admBackupBtn');
+  if (!btn) return;
+  btn.disabled = true;
+  const origText = btn.textContent;
+  btn.textContent = 'جارٍ تجهيز النسخة…';
+  try {
+    const res = await fetch('/api/admin/backup', { credentials: 'same-origin' });
+    if (!res.ok) {
+      let msg = `خطأ (${res.status})`;
+      try {
+        const j = await res.json();
+        if (j?.error) msg = j.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateTag = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `mangamotion-backup-${dateTag}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast('تم تحميل النسخة الاحتياطية بنجاح 💾');
+    loadOverview(true);
+  } catch (e) {
+    showToast(e.message || 'تعذر تحميل النسخة الاحتياطية');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
 });
 
 loadOverview(true);

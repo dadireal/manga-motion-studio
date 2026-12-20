@@ -1855,7 +1855,7 @@ async function runAiDirector(fullChapter = false) {
   }
 }
 
-// ===================== VIDEO EXPORT (WEBM) =====================
+// ===================== VIDEO EXPORT (NATIVE MP4 FOR REELS / WEBM FALLBACK) =====================
 
 function startOrStopRecording() {
   if (state.isRecording) {
@@ -1885,8 +1885,18 @@ function startOrStopRecording() {
   const tracks = [...canvasStream.getVideoTracks()];
   if (audioStream) tracks.push(...audioStream.getAudioTracks());
 
-  const mimeCandidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+  // Prefer native MP4 (H.264/AAC) for direct TikTok / Instagram Reels / iOS upload; fallback to WebM
+  const mimeCandidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ];
+  const mimeType = typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function'
+    ? (mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '')
+    : '';
 
   try {
     state.recordedChunks = [];
@@ -1899,30 +1909,60 @@ function startOrStopRecording() {
     return;
   }
 
+  const activeMime = state.recorder.mimeType || mimeType || 'video/webm';
+  const isMp4 = /^video\/mp4/i.test(activeMime);
+  const fileExt = isMp4 ? 'mp4' : 'webm';
+
+  const cleanupRecordingState = () => {
+    state.isRecording = false;
+    state.recordingStopIdx = null;
+    renderer.setRecordingWatermark?.(false);
+    ui.exportVideoBtn.classList.remove('btn-recording');
+    ui.exportVideoBtn.textContent = '🎬 تصدير فيديو';
+    updateTransportButtons();
+    for (const tr of canvasStream.getVideoTracks()) {
+      try { tr.stop(); } catch {}
+    }
+  };
+
   state.recorder.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) state.recordedChunks.push(e.data);
   };
+  state.recorder.onerror = () => {
+    state.isAutoPlaying = false;
+    cleanupRecordingState();
+    showToast('تعذر إكمال تسجيل الفيديو في المتصفح', true);
+  };
   state.recorder.onstop = () => {
-    const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
+    cleanupRecordingState();
+    if (!state.recordedChunks.length) return;
+    const blob = new Blob(state.recordedChunks, { type: activeMime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const safeTitle = (state.chapterTitle || 'manga-motion').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40);
     a.href = url;
-    a.download = `${safeTitle}_${renderer.aspect.replace(':', 'x')}.webm`;
+    a.download = `${safeTitle}_${renderer.aspect.replace(':', 'x')}.${fileExt}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast('تم حفظ الفيديو بنجاح 🎬');
+    showToast(isMp4 ? 'تم حفظ الفيديو بصيغة MP4 جاهز للريلز وتيك توك 🎬' : 'تم حفظ الفيديو بنجاح (WebM) 🎬');
   };
 
-  state.isRecording = true;
-  state.recordingStopIdx = stopIdx;
-  ui.exportVideoBtn.classList.add('btn-recording');
-  ui.exportVideoBtn.textContent = '⏹ إيقاف وحفظ';
+  try {
+    state.isRecording = true;
+    state.recordingStopIdx = stopIdx;
+    renderer.setRecordingWatermark?.(true);
+    ui.exportVideoBtn.classList.add('btn-recording');
+    ui.exportVideoBtn.textContent = '⏹ إيقاف وحفظ';
 
-  startReaderSession(true);
-  goToTimelineIndex(startIdx, { triggerAudio: true, capturePrev: false });
-  state.recorder.start(250);
-  showToast('بدأ تسجيل الفيديو مع أصوات الأحداث...');
+    startReaderSession(true);
+    goToTimelineIndex(startIdx, { triggerAudio: true, capturePrev: false });
+    state.recorder.start(250);
+    showToast(isMp4 ? 'بدأ تسجيل فيديو MP4 جاهز للنشر مع المؤثرات الصوتية…' : 'بدأ تسجيل الفيديو مع أصوات الأحداث…');
+  } catch {
+    state.isAutoPlaying = false;
+    cleanupRecordingState();
+    showToast('تعذر بدء تسجيل الفيديو في هذا المتصفح', true);
+  }
 }
 
 function stopRecording() {
@@ -1930,11 +1970,12 @@ function stopRecording() {
   state.isRecording = false;
   state.recordingStopIdx = null;
   state.isAutoPlaying = false;
+  renderer.setRecordingWatermark?.(false);
   ui.exportVideoBtn.classList.remove('btn-recording');
   ui.exportVideoBtn.textContent = '🎬 تصدير فيديو';
   updateTransportButtons();
   if (state.recorder && state.recorder.state !== 'inactive') {
-    state.recorder.stop();
+    try { state.recorder.stop(); } catch {}
   }
 }
 
@@ -6312,26 +6353,35 @@ try {
   }
 } catch {}
 
+let silentUpdatesToastShown = false;
+
 function syncLibraryUpdatesBadge() {
-  if (!ui.libUpdatesBadge) return;
   let totalNewSeries = 0;
   for (const [key, info] of Object.entries(libraryUpdatesMap)) {
     if (userState.data.library?.[key] && info?.unreadCount > 0) {
       totalNewSeries += 1;
     }
   }
-  ui.libUpdatesBadge.textContent = String(totalNewSeries);
-  ui.libUpdatesBadge.classList.toggle('hidden', totalNewSeries === 0);
+  const badgeText = totalNewSeries > 9 ? '9+' : String(totalNewSeries);
+  if (ui.libUpdatesBadge) {
+    ui.libUpdatesBadge.textContent = badgeText;
+    ui.libUpdatesBadge.classList.toggle('hidden', totalNewSeries === 0);
+  }
+  const mobBadge = document.getElementById('mobLibUpdatesBadge');
+  if (mobBadge) {
+    mobBadge.textContent = badgeText;
+    mobBadge.classList.toggle('hidden', totalNewSeries === 0);
+  }
 }
 
 async function checkLibraryUpdates({ silent = false } = {}) {
   const reading = Object.values(userState.data.library || {})
-    .filter((i) => i.status === 'reading' && i.source && (i.url || i.id))
+    .filter((i) => (i.status === 'reading' || i.favorite) && i.source && (i.url || i.id))
     .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
     .slice(0, 10);
 
   if (!reading.length) {
-    if (!silent) showToast('أضف أعمالاً إلى رف «أقرؤها الآن» لفحص فصولها الجديدة');
+    if (!silent) showToast('أضف أعمالاً إلى رف «أقرؤها الآن» أو المفضلة لفحص فصولها الجديدة');
     return;
   }
 
@@ -6374,6 +6424,9 @@ async function checkLibraryUpdates({ silent = false } = {}) {
           ? `🔥 لديك فصول جديدة في ${newSeriesCount} أعمال تتابعها!`
           : 'مكتبتك محدّثة بالكامل — لا توجد فصول جديدة حالياً ✓'
       );
+    } else if (newSeriesCount > 0 && !silentUpdatesToastShown) {
+      silentUpdatesToastShown = true;
+      showToast(`🔔 تتوفر فصول جديدة لـ ${newSeriesCount} أعمال في مكتبتك!`);
     }
   } catch {
     if (!silent) showToast('تعذر فحص الفصول الجديدة حالياً', true);

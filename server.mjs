@@ -79,6 +79,7 @@ import {
   deleteReport,
   recordAdminAudit,
   listAdminAuditLog,
+  exportAdminBackup,
 } from './store.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
@@ -2805,6 +2806,40 @@ export async function handleRequest(req, res) {
             memoryMb: Math.round((process.memoryUsage().rss || 0) / (1024 * 1024)),
           },
         });
+        return;
+      }
+
+      if (reqUrl.pathname === '/api/admin/backup' && req.method === 'GET') {
+        const secFetch = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+        if (secFetch && secFetch !== 'same-origin' && secFetch !== 'none') {
+          await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
+          return;
+        }
+        if (!checkRateLimit(`admin-backup:${adminObj.username}`, 3, 10 * 60 * 1000)) {
+          await sendJson(req, res, 429, { error: 'يمكن تصدير 3 نسخ احتياطية كحد أقصى كل 10 دقائق' });
+          return;
+        }
+        const dump = await exportAdminBackup(__dirname);
+        await recordAdminAudit(__dirname, {
+          adminUser: adminLabel,
+          action: 'export_backup',
+          target: 'database',
+          detail: `${dump.counts.users} مستخدم • ${dump.counts.comments} تعليق`,
+        }).catch(() => {});
+        const dateTag = new Date().toISOString().slice(0, 10);
+        const bodyBuf = Buffer.from(JSON.stringify(dump), 'utf8');
+        await sendPayload(
+          req,
+          res,
+          200,
+          {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'private, no-store',
+            'Content-Disposition': `attachment; filename="mangamotion-backup-${dateTag}.json"`,
+            'X-Content-Type-Options': 'nosniff',
+          },
+          bodyBuf
+        );
         return;
       }
 

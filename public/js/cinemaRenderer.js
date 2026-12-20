@@ -82,6 +82,7 @@ export class MangaCinemaRenderer {
     this.showVfx = true;
     this.showHud = true;
     this.showSfxText = true;
+    this.showRecordingWatermark = false;
     this.bubbleZoomIdx = -1; // -1 = off, 0..N = magnified Arabic bubble loupe
 
     // Pre-baked 128x128 organic paper grain tile (stepped at 12fps per paper-cut-motion skill)
@@ -737,6 +738,71 @@ export class MangaCinemaRenderer {
       });
     }
 
+    // 8. Subtle Branded Watermark (ONLY during MP4/WebM Reels video export)
+    if (this.showRecordingWatermark) {
+      this._renderRecordingWatermark(ctx, cw, ch);
+    }
+
+    ctx.restore();
+  }
+
+  setRecordingWatermark(enabled) {
+    this.showRecordingWatermark = Boolean(enabled);
+  }
+
+  _renderRecordingWatermark(ctx, cw, ch) {
+    ctx.save();
+    const isPortrait = ch > cw;
+    const fontSize = Math.max(13, Math.round(Math.min(cw, ch) * (isPortrait ? 0.024 : 0.022)));
+    const label = 'مانغا موشن • MangaMotion';
+    ctx.font = `800 ${fontSize}px Cairo, system-ui, sans-serif`;
+    const textW = ctx.measureText(label).width;
+    const iconSize = Math.round(fontSize * 1.12);
+    const padX = Math.round(fontSize * 0.72);
+    const padY = Math.round(fontSize * 0.44);
+    const gap = Math.round(fontSize * 0.48);
+    const pillW = padX * 2 + iconSize + gap + textW;
+    const pillH = Math.round(fontSize + padY * 2);
+    const x = Math.round(cw * 0.032);
+    const y = Math.round(ch * 0.028);
+    const radius = Math.round(pillH / 2);
+
+    const drawRoundedBox = (rx, ry, rw, rh, rad) => {
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(rx, ry, rw, rh, rad);
+      } else {
+        ctx.rect(rx, ry, rw, rh);
+      }
+    };
+
+    ctx.globalAlpha = 0.86;
+    ctx.fillStyle = 'rgba(9, 9, 11, 0.74)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 1.25;
+    drawRoundedBox(x, y, pillW, pillH, radius);
+    ctx.fill();
+    ctx.stroke();
+
+    // Mini crimson play-panel emblem
+    const ix = x + padX;
+    const iy = y + Math.round((pillH - iconSize) / 2);
+    ctx.fillStyle = '#e11d48';
+    drawRoundedBox(ix, iy, iconSize, iconSize, Math.max(3, Math.round(iconSize * 0.24)));
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(ix + iconSize * 0.38, iy + iconSize * 0.27);
+    ctx.lineTo(ix + iconSize * 0.38, iy + iconSize * 0.73);
+    ctx.lineTo(ix + iconSize * 0.74, iy + iconSize * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp brand text
+    ctx.fillStyle = '#f4f4f6';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, ix + iconSize + gap, y + pillH * 0.52);
     ctx.restore();
   }
 
