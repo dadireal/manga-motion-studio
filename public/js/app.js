@@ -269,6 +269,7 @@ const ui = {
   rdpContrast: $('rdpContrast'),
   rdpContrastVal: $('rdpContrastVal'),
   rdpHideSysBarCheck: $('rdpHideSysBarCheck'),
+  rdpCleanImmersiveCheck: $('rdpCleanImmersiveCheck'),
   readerImmersiveBtn: $('readerImmersiveBtn'),
   immersiveExitBtn: $('immersiveExitBtn'),
   quickReelBtn: $('quickReelBtn'),
@@ -2684,7 +2685,7 @@ ui.classicPagesContainer.addEventListener('click', (e) => {
     else setReaderImmersive(!document.body.classList.contains('reader-immersive'));
     return;
   }
-  if (relX >= 0.22 && relX <= 0.78) {
+  if (document.body.classList.contains('reader-immersive') || (relX >= 0.22 && relX <= 0.78)) {
     setReaderImmersive(!document.body.classList.contains('reader-immersive'));
   }
 });
@@ -3008,6 +3009,9 @@ ui.readingOrderSelect.addEventListener('change', reanalyzeLoadedPages);
 let fsHoveringControls = false;
 let fullscreenReqSeq = 0;
 const HIDE_SYS_BAR_KEY = 'mm_reader_hide_sysbar';
+const CLEAN_IMMERSIVE_KEY = 'mm_reader_clean_immersive';
+let immersiveExitFadeTimer = null;
+let shownCleanImmersiveHint = false;
 
 function isMobileTouchDevice() {
   return Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || window.innerWidth <= 900);
@@ -3016,6 +3020,14 @@ function isMobileTouchDevice() {
 function shouldHideSysBarInImmersive() {
   try {
     return localStorage.getItem(HIDE_SYS_BAR_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function shouldUseCleanImmersive() {
+  try {
+    return localStorage.getItem(CLEAN_IMMERSIVE_KEY) !== '0';
   } catch {
     return true;
   }
@@ -6614,10 +6626,34 @@ document.getElementById('mdUnreadOnlyBtn')?.addEventListener('click', (e) => {
 
 function setReaderImmersive(active, { forceSystemFullscreen = false, syncNative = true } = {}) {
   const on = Boolean(active) && state.activeView === 'reader';
+  const clean = on && shouldUseCleanImmersive();
+  clearTimeout(immersiveExitFadeTimer);
+  immersiveExitFadeTimer = null;
+
   document.body.classList.toggle('reader-immersive', on);
+  document.body.classList.toggle('reader-immersive-clean', clean);
   ui.immersiveExitBtn?.classList.toggle('hidden', !on);
+  ui.immersiveExitBtn?.classList.remove('is-faded');
   ui.readerImmersiveBtn?.classList.toggle('btn-primary', on);
   if (on) closeReaderDisplayPopover();
+
+  // In Clean Fullscreen + Classic mode, fade out the top exit pill after 1.8s for 100% pure art
+  if (clean && state.readingMode === 'classic') {
+    immersiveExitFadeTimer = setTimeout(() => {
+      if (document.body.classList.contains('reader-immersive-clean') && state.readingMode === 'classic') {
+        ui.immersiveExitBtn?.classList.add('is-faded');
+      }
+    }, 1800);
+    if (!shownCleanImmersiveHint) {
+      shownCleanImmersiveHint = true;
+      let alreadyHinted = false;
+      try {
+        alreadyHinted = sessionStorage.getItem('mm_clean_fs_hint') === '1';
+        sessionStorage.setItem('mm_clean_fs_hint', '1');
+      } catch {}
+      if (!alreadyHinted) showToast('اضغط منتصف الصفحة في أي وقت لإظهار الأدوات');
+    }
+  }
 
   if (on && syncNative) {
     const wantsNativeFs =
@@ -6660,6 +6696,23 @@ if (ui.rdpHideSysBarCheck) {
       state.classicFullscreen = false;
       exitSystemFullscreen();
       syncFullscreenBtnUi();
+    }
+  });
+}
+
+if (ui.rdpCleanImmersiveCheck) {
+  ui.rdpCleanImmersiveCheck.checked = shouldUseCleanImmersive();
+  ui.rdpCleanImmersiveCheck.addEventListener('change', () => {
+    const enabled = ui.rdpCleanImmersiveCheck.checked;
+    try {
+      localStorage.setItem(CLEAN_IMMERSIVE_KEY, enabled ? '1' : '0');
+    } catch {}
+    const isImmersive = document.body.classList.contains('reader-immersive');
+    document.body.classList.toggle('reader-immersive-clean', isImmersive && enabled);
+    if (!enabled) {
+      clearTimeout(immersiveExitFadeTimer);
+      immersiveExitFadeTimer = null;
+      ui.immersiveExitBtn?.classList.remove('is-faded');
     }
   });
 }

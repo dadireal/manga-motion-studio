@@ -3970,6 +3970,23 @@ body.reader-active.reader-immersive .reader-main {
   padding-top: 4px;
 }
 
+body.reader-active.reader-immersive.reader-immersive-clean .reader-main {
+  padding-top: 0;
+}
+
+/* Pure zero-clutter reading: hide floating page pill & auto-scroll pill in Clean Fullscreen */
+.classic-floating-pill,
+.classic-auto-fab {
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+body.reader-active.reader-immersive.reader-immersive-clean .classic-floating-pill,
+body.reader-active.reader-immersive.reader-immersive-clean .classic-auto-fab {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(8px);
+}
+
 .immersive-exit-btn {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
@@ -3988,6 +4005,13 @@ body.reader-active.reader-immersive .reader-main {
   backdrop-filter: blur(10px);
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: opacity 260ms ease, transform 260ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.immersive-exit-btn.is-faded {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translateY(-6px);
 }
 
 .immersive-exit-btn:hover {
