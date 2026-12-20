@@ -7,14 +7,14 @@
  */
 
 export const AMBIENCE_META = {
-  silence: { label: 'صمت تام', icon: '🤫', color: '#64748b' },
-  indoor_quiet: { label: 'هدوء داخلي', icon: '🏠', color: '#94a3b8' },
-  tv_studio: { label: 'بث تلفزيوني هادئ', icon: '📺', color: '#38bdf8' },
-  stadium_distant: { label: 'همهمة ملعب بعيدة', icon: '🏟️', color: '#22c55e' },
-  stadium_loud: { label: 'أجواء ملعب مشتعلة', icon: '🔥', color: '#f97316' },
-  snow_wind: { label: 'نسيم ثلج شتوي', icon: '❄️', color: '#7dd3fc' },
-  outdoor_breeze: { label: 'نسيم خارجي لطيف', icon: '🌤️', color: '#fbbf24' },
-  rain: { label: 'مطر خفيف', icon: '🌧️', color: '#60a5fa' },
+  silence: { label: 'صمت تام', icon: '', color: '#64748b' },
+  indoor_quiet: { label: 'هدوء داخلي', icon: '', color: '#94a3b8' },
+  tv_studio: { label: 'بث تلفزيوني هادئ', icon: '', color: '#38bdf8' },
+  stadium_distant: { label: 'همهمة ملعب بعيدة', icon: '', color: '#22c55e' },
+  stadium_loud: { label: 'أجواء ملعب مشتعلة', icon: '', color: '#f97316' },
+  snow_wind: { label: 'نسيم ثلج شتوي', icon: '', color: '#7dd3fc' },
+  outdoor_breeze: { label: 'نسيم خارجي لطيف', icon: '', color: '#fbbf24' },
+  rain: { label: 'مطر خفيف', icon: '', color: '#60a5fa' },
 };
 
 export const SFX_META = {
@@ -38,12 +38,12 @@ export const SFX_META = {
 
 export const ATMOSPHERE_META = {
   none: 'بدون مؤثر بصري',
-  snow: 'تساقط ثلج 3D ❄️',
-  sunflare: 'أشعة شمس ذهبية ☀️',
-  floodlights: 'أضواء ملعب ✨',
-  steam: 'بخار كوب ساخن ☕',
-  speedLines: 'خطوط حركة سريعة ⚡',
-  tensionFocus: 'تركيز وتعتيم درامي 👁️',
+  snow: 'تساقط ثلج 3D',
+  sunflare: 'أشعة شمس ذهبية',
+  floodlights: 'أضواء ملعب',
+  steam: 'بخار كوب ساخن',
+  speedLines: 'خطوط حركة سريعة',
+  tensionFocus: 'تركيز وتعتيم درامي',
 };
 
 export const CAMERA_META = {

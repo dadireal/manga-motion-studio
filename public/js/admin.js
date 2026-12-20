@@ -20,19 +20,41 @@ const REPORT_REASON_AR = {
 };
 
 const AUDIT_ACTION_AR = {
-  delete_user: '🗑️ حذف حساب',
-  mute_user: '🔇 تقييد مستخدم',
-  unmute_user: '🔓 فك تقييد',
-  delete_comment: '🗑️ حذف تعليق',
-  update_report: '🚩 تحديث بلاغ',
-  delete_report: '🗑️ حذف بلاغ',
-  update_announcement: '📣 تحديث الإعلان',
-  update_operations: '⚙️ إعدادات التشغيل',
-  update_weekly_pick: '🏆 تحديث عمل الأسبوع',
-  reset_weekly_votes: '↻ تصفير الأصوات',
-  clear_cache: '🧹 تفريغ الكاش',
-  export_backup: '💾 تصدير نسخة احتياطية',
+  delete_user: 'حذف حساب',
+  mute_user: 'تقييد مستخدم',
+  unmute_user: 'فك تقييد',
+  delete_comment: 'حذف تعليق',
+  update_report: 'تحديث بلاغ',
+  delete_report: 'حذف بلاغ',
+  update_announcement: 'تحديث الإعلان',
+  update_operations: 'إعدادات التشغيل',
+  update_weekly_pick: 'تحديث عمل الأسبوع',
+  reset_weekly_votes: 'تصفير الأصوات',
+  clear_cache: 'تفريغ الكاش',
+  export_backup: 'تصدير نسخة احتياطية',
 };
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function mkIco(name, cls = 'ico') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', cls);
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', `/icons.svg#i-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
+
+function setBtnContent(btn, iconName, labelText, iconCls = 'ico') {
+  if (!btn) return;
+  btn.textContent = '';
+  if (iconName) btn.appendChild(mkIco(iconName, iconCls));
+  if (labelText) {
+    const span = document.createElement('span');
+    span.textContent = labelText;
+    btn.appendChild(span);
+  }
+}
 
 const state = {
   overview: null,
@@ -216,16 +238,16 @@ function renderOverview(data) {
 
   const kpis = [
     {
-      label: '🟢 المتواجدون الآن',
+      label: 'المتواجدون الآن',
       val: p.onlineNow || 0,
       sub: `${p.readingNow || 0} يقرؤون • ${p.guestOnline || 0} زائر • ${p.signedInOnline || 0} مسجّل`,
       live: true,
     },
-    { label: '📅 زوار اليوم', val: p.todayVisitors || 0, sub: `${p.weekVisitors || 0} زائر خلال 7 أيام` },
-    { label: '👥 الحسابات المسجّلة', val: s.usersCount || 0, sub: `${s.googleUsersCount || 0} Google • ${s.mutedUsersCount || 0} مقيّد` },
-    { label: '📖 الفصول المقروءة', val: s.totalChaptersRead || 0, sub: `${s.totalLibraryEntries || 0} عمل في المكتبات` },
-    { label: '🚩 بلاغات مفتوحة', val: s.openReportsCount || 0, sub: 'تنتظر المراجعة' },
-    { label: '💬 التعليقات والتفاعل', val: s.commentsCount || 0, sub: `${s.ratingsCount || 0} تقييم • ${s.likesCount || 0} إعجاب` },
+    { icon: 'calendar', label: 'زوار اليوم', val: p.todayVisitors || 0, sub: `${p.weekVisitors || 0} زائر خلال 7 أيام` },
+    { icon: 'users', label: 'الحسابات المسجّلة', val: s.usersCount || 0, sub: `حسابات Google: ${s.googleUsersCount || 0} • مقيّد: ${s.mutedUsersCount || 0}` },
+    { icon: 'book-open', label: 'الفصول المقروءة', val: s.totalChaptersRead || 0, sub: `${s.totalLibraryEntries || 0} عمل في المكتبات` },
+    { icon: 'flag', label: 'بلاغات مفتوحة', val: s.openReportsCount || 0, sub: 'تنتظر المراجعة' },
+    { icon: 'message-square', label: 'التعليقات والتفاعل', val: s.commentsCount || 0, sub: `${s.ratingsCount || 0} تقييم • ${s.likesCount || 0} إعجاب` },
   ];
 
   const kpiGrid = $('admKpiGrid');
@@ -235,7 +257,15 @@ function renderOverview(data) {
     card.className = 'adm-kpi-card' + (k.live ? ' is-live' : '');
     const lbl = document.createElement('span');
     lbl.className = 'adm-kpi-label';
-    lbl.textContent = k.label;
+    if (k.live) {
+      const dot = document.createElement('span');
+      dot.className = 'adm-pulse-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      lbl.appendChild(dot);
+    } else if (k.icon) {
+      lbl.appendChild(mkIco(k.icon, 'ico ico-sm'));
+    }
+    lbl.appendChild(document.createTextNode(k.label));
     const val = document.createElement('strong');
     val.className = 'adm-kpi-val';
     val.textContent = Number(k.val).toLocaleString('en-US');
@@ -249,12 +279,12 @@ function renderOverview(data) {
   renderPresenceWidgets(p);
 
   const storagePill = $('admStoragePill');
-  storagePill.textContent = s.storageMode === 'postgres' ? 'Neon Postgres متصل ✓' : `تخزين: ${s.storageMode || 'local'}`;
+  storagePill.textContent = s.storageMode === 'postgres' ? 'Neon Postgres متصل' : `تخزين: ${s.storageMode || 'local'}`;
 
   const kvRows = [
     ['بيئة التشغيل', rt.env === 'vercel' ? 'Vercel Serverless' : 'Node.js محلي'],
     ['قاعدة البيانات', s.storageMode || '—'],
-    ['وضع الصيانة', data.siteConfig?.maintenance?.enabled ? '🚧 مفعّل' : '✅ متوقف (الموقع مفتوح)'],
+    ['وضع الصيانة', data.siteConfig?.maintenance?.enabled ? 'مفعّل' : 'متوقف (الموقع مفتوح)'],
     ['المصادر المعطّلة', `${(data.siteConfig?.features?.disabledSources || []).length} من 7`],
     ['كاش الصور بالذاكرة', `${rt.imgLruEntries ?? 0} صورة • ${rt.memoryMb ?? 0} MB`],
   ];
@@ -321,7 +351,7 @@ function updateAnnPreview() {
     prev.textContent = 'اكتب نص الإعلان لمعاينته هنا…';
     return;
   }
-  prev.textContent = `${enabled ? '🟢 مفعل: ' : '⚪ متوقف (مسودة): '}${txt}${linkLabel ? `  [${linkLabel}]` : ''}`;
+  prev.textContent = `${enabled ? 'مفعّل: ' : 'مسودة (متوقف): '}${txt}${linkLabel ? `  [${linkLabel}]` : ''}`;
 }
 
 function renderSourceSwitches() {
@@ -419,7 +449,7 @@ async function loadReports(reset = true) {
     if (!data.items?.length && reset) {
       const p = document.createElement('p');
       p.className = 'adm-muted';
-      p.textContent = 'لا توجد بلاغات في هذا القسم حالياً 🎉';
+      p.textContent = 'لا توجد بلاغات في هذا القسم حالياً.';
       list.appendChild(p);
       $('admReportsMoreWrap').classList.add('hidden');
       return;
@@ -462,19 +492,19 @@ async function loadReports(reset = true) {
         openLink.href = r.targetUrl;
         openLink.target = '_blank';
         openLink.rel = 'noopener noreferrer';
-        openLink.textContent = '🔗 فحص';
+        setBtnContent(openLink, 'external-link', 'فحص', 'ico ico-sm');
         actions.appendChild(openLink);
       }
       if (r.status !== 'resolved') {
         const resBtn = document.createElement('button');
         resBtn.type = 'button';
         resBtn.className = 'adm-btn adm-btn-sm adm-btn-primary';
-        resBtn.textContent = '✓ تم الحل';
+        setBtnContent(resBtn, 'check', 'تم الحل', 'ico ico-sm');
         resBtn.addEventListener('click', async () => {
           resBtn.disabled = true;
           try {
             await apiJson('/api/admin/reports', { method: 'POST', body: JSON.stringify({ id: r.id, status: 'resolved' }) });
-            showToast('تم تعليم البلاغ كمحلول ✓');
+            showToast('تم تعليم البلاغ كمحلول');
             loadReports(true);
             loadOverview(true);
           } catch (e) { showToast(e.message); resBtn.disabled = false; }
@@ -500,7 +530,7 @@ async function loadReports(reset = true) {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'adm-btn adm-btn-sm adm-btn-danger';
-      delBtn.textContent = '🗑️';
+      setBtnContent(delBtn, 'trash-2', '', 'ico ico-sm');
       delBtn.setAttribute('aria-label', 'حذف البلاغ');
       delBtn.addEventListener('click', async () => {
         if (!window.confirm('حذف هذا البلاغ نهائياً؟')) return;
@@ -560,7 +590,7 @@ async function loadComments(reset = true) {
       if (c.hasSpoiler) {
         const spPill = document.createElement('span');
         spPill.className = 'adm-pill warn';
-        spPill.textContent = '⚠️ حرق';
+        spPill.append(mkIco('triangle-alert', 'ico ico-sm'), document.createTextNode('حرق'));
         top.appendChild(spPill);
       }
       const dateEl = document.createElement('span');
@@ -583,7 +613,7 @@ async function loadComments(reset = true) {
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'adm-btn adm-btn-danger adm-btn-sm';
-      delBtn.textContent = '🗑️ حذف';
+      setBtnContent(delBtn, 'trash-2', 'حذف', 'ico ico-sm');
       delBtn.addEventListener('click', async () => {
         if (!window.confirm('هل تريد حذف هذا التعليق نهائياً؟')) return;
         delBtn.disabled = true;
@@ -652,13 +682,13 @@ async function loadUsers(reset = true) {
       if (u.isAdmin) {
         const admPill = document.createElement('span');
         admPill.className = 'adm-pill ok';
-        admPill.textContent = '🛡️ مدير';
+        admPill.append(mkIco('shield', 'ico ico-sm'), document.createTextNode('مدير'));
         top.appendChild(admPill);
       }
       if (u.muted) {
         const mPill = document.createElement('span');
         mPill.className = 'adm-pill danger';
-        mPill.textContent = '🔇 مقيّد';
+        mPill.append(mkIco('user-x', 'ico ico-sm'), document.createTextNode('مقيّد'));
         top.appendChild(mPill);
       }
 
@@ -680,7 +710,7 @@ async function loadUsers(reset = true) {
         const muteBtn = document.createElement('button');
         muteBtn.type = 'button';
         muteBtn.className = `adm-btn adm-btn-sm ${u.muted ? '' : 'adm-btn-ghost'}`;
-        muteBtn.textContent = u.muted ? '🔓 إلغاء التقييد' : '🔇 تقييد';
+        setBtnContent(muteBtn, u.muted ? 'user-check' : 'user-x', u.muted ? 'إلغاء التقييد' : 'تقييد', 'ico ico-sm');
         muteBtn.addEventListener('click', async () => {
           muteBtn.disabled = true;
           try {
@@ -700,14 +730,14 @@ async function loadUsers(reset = true) {
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'adm-btn adm-btn-sm adm-btn-danger';
-        delBtn.textContent = '🗑️ حذف';
+        setBtnContent(delBtn, 'trash-2', 'حذف', 'ico ico-sm');
         delBtn.addEventListener('click', async () => {
           if (!window.confirm(`هل تريد حذف الحساب @${u.username} وجميع تعليقاته نهائياً؟`)) return;
           delBtn.disabled = true;
           try {
             await apiJson(`/api/admin/users?username=${encodeURIComponent(u.username)}`, { method: 'DELETE' });
             card.remove();
-            showToast(`تم حذف الحساب @${u.username} ✓`);
+            showToast(`تم حذف الحساب @${u.username}`);
             loadOverview(true);
           } catch (e) {
             showToast(e.message);
@@ -767,7 +797,7 @@ async function runSourcesCheck() {
     showToast(e.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '▶ تشغيل الفحص الشامل';
+    setBtnContent(btn, 'play-fill', 'تشغيل الفحص الشامل', 'ico');
   }
 }
 
@@ -806,12 +836,16 @@ async function loadOverview(silent = false) {
     $('admGate').classList.remove('hidden');
     $('admGateActions').classList.remove('hidden');
     if (e.status === 401) {
-      $('admGateIcon').textContent = '🔐';
+      const gi = $('admGateIcon');
+      gi.textContent = '';
+      gi.appendChild(mkIco('lock', 'ico ico-xl'));
       $('admGateTitle').textContent = 'يلزم تسجيل الدخول بحساب الإدارة';
       $('admGateDesc').textContent = 'سجّل الدخول بحساب Google الإداري للوصول إلى لوحة تحكم مانغا موشن.';
       $('admGoogleSignInBtn').classList.remove('hidden');
     } else {
-      $('admGateIcon').textContent = '⛔';
+      const gi = $('admGateIcon');
+      gi.textContent = '';
+      gi.appendChild(mkIco('ban', 'ico ico-xl'));
       $('admGateTitle').textContent = 'الوصول مرفوض (403)';
       $('admGateDesc').textContent = e.message || 'هذا الحساب لا يملك صلاحية إدارة الموقع.';
       $('admGoogleSignInBtn').classList.add('hidden');
@@ -971,8 +1005,7 @@ $('admBackupBtn')?.addEventListener('click', async () => {
   const btn = $('admBackupBtn');
   if (!btn) return;
   btn.disabled = true;
-  const origText = btn.textContent;
-  btn.textContent = 'جارٍ تجهيز النسخة…';
+  setBtnContent(btn, 'download', 'جارٍ تجهيز النسخة…', 'ico');
   try {
     const res = await fetch('/api/admin/backup', { credentials: 'same-origin' });
     if (!res.ok) {
@@ -991,13 +1024,13 @@ $('admBackupBtn')?.addEventListener('click', async () => {
     a.download = `mangamotion-backup-${dateTag}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast('تم تحميل النسخة الاحتياطية بنجاح 💾');
+    showToast('تم تحميل النسخة الاحتياطية بنجاح');
     loadOverview(true);
   } catch (e) {
     showToast(e.message || 'تعذر تحميل النسخة الاحتياطية');
   } finally {
     btn.disabled = false;
-    btn.textContent = origText;
+    setBtnContent(btn, 'download', 'نسخة احتياطية (JSON)', 'ico');
   }
 });
 

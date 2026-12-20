@@ -5,6 +5,39 @@ import { fixRecordedVideoDuration } from './videoMuxFix.js';
 
 const $ = (id) => document.getElementById(id);
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function mkIco(name, cls = 'ico') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', cls);
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', `/icons.svg#i-${name}`);
+  svg.appendChild(use);
+  return svg;
+}
+
+function setBtnIco(el, iconName, text = '', iconCls = 'ico') {
+  if (!el) return;
+  el.textContent = '';
+  if (iconName) el.appendChild(mkIco(iconName, iconCls));
+  if (text) {
+    const span = document.createElement('span');
+    span.textContent = text;
+    el.appendChild(span);
+  }
+}
+
+function syncAudioMuteIcons() {
+  const icoName = audio.muted ? 'volume-x' : 'volume-2';
+  setBtnIco(ui.muteBtn, icoName, 'الصوت');
+  if (ui.fsMuteBtn) setBtnIco(ui.fsMuteBtn, icoName);
+}
+
+function syncReaderLikeIcon(liked) {
+  const useEl = ui.readerLikeBtn?.querySelector('use');
+  if (useEl) useEl.setAttribute('href', liked ? '/icons.svg#i-heart-fill' : '/icons.svg#i-heart');
+}
+
 const ui = {
   brandHomeBtn: $('brandHomeBtn'),
   urlForm: $('urlForm'),
@@ -741,13 +774,13 @@ function updateDirectorBadge() {
   const smartPanels = state.timeline.filter((p) => p.smartVision).length;
   if (directedPanels > 0) {
     ui.directorModeBadge.className = 'badge badge-synced';
-    ui.directorModeBadge.textContent = '🎬 إخراج سينمائي مطابق للأحداث';
+    setBtnIco(ui.directorModeBadge, 'film', 'إخراج سينمائي مطابق', 'ico ico-sm');
   } else if (smartPanels > 0) {
     ui.directorModeBadge.className = 'badge badge-synced';
-    ui.directorModeBadge.textContent = '⚡ إخراج بصري تلقائي (بدون API)';
+    setBtnIco(ui.directorModeBadge, 'zap', 'إخراج بصري تلقائي', 'ico ico-sm');
   } else if (state.timeline.length > 0) {
     ui.directorModeBadge.className = 'badge badge-neutral';
-    ui.directorModeBadge.textContent = '📖 جاهز للقراءة';
+    setBtnIco(ui.directorModeBadge, 'book-open', 'جاهز للقراءة', 'ico ico-sm');
   } else {
     ui.directorModeBadge.className = 'badge';
     ui.directorModeBadge.textContent = 'بانتظار التحميل';
@@ -812,7 +845,7 @@ function showChapterEndOverlay() {
   ui.endGoNextBtn.style.display = hasNext ? 'inline-flex' : 'none';
   ui.endOverlayNextName.textContent = hasNext
     ? `الفصل التالي: ${state.navigation.nextTitle || 'التالي'}`
-    : 'وصلت إلى آخر فصل متاح حالياً 🎉';
+    : 'وصلت إلى آخر فصل متاح حالياً';
 
   ui.chapterEndOverlay.classList.remove('hidden');
 
@@ -864,7 +897,7 @@ function updateTransportButtons() {
   ui.nextPageBtn.disabled = !hasItems;
   ui.exportVideoBtn.disabled = !hasItems;
 
-  ui.playPauseBtn.textContent = state.isAutoPlaying ? '⏸ إيقاف التلقائي' : '▶ تشغيل تلقائي';
+  setBtnIco(ui.playPauseBtn, state.isAutoPlaying ? 'pause' : 'play-fill', state.isAutoPlaying ? 'إيقاف التلقائي' : 'تشغيل تلقائي', 'ico ico-sm');
   ui.modeInteractiveBtn.classList.toggle('active', state.readingMode === 'interactive');
   ui.modeScrollBtn.classList.toggle('active', state.readingMode === 'scroll');
   ui.modeAutoBtn.classList.toggle('active', state.readingMode === 'auto');
@@ -872,11 +905,11 @@ function updateTransportButtons() {
 
   if (ui.fsPlayPauseBtn) {
     ui.fsPlayPauseBtn.disabled = !hasItems;
-    ui.fsPlayPauseBtn.textContent = state.isAutoPlaying ? '⏸ إيقاف' : '▶ تشغيل';
+    setBtnIco(ui.fsPlayPauseBtn, state.isAutoPlaying ? 'pause' : 'play-fill', state.isAutoPlaying ? 'إيقاف' : 'تشغيل', 'ico ico-sm');
     ui.fsPrevPanelBtn.disabled = !hasItems || state.currentIdx <= 0;
     ui.fsNextPanelBtn.disabled = !hasItems || state.currentIdx >= state.timeline.length - 1;
     ui.fsSpeedBtn.textContent = `${state.speed}x`;
-    ui.fsMuteBtn.textContent = audio.muted ? '🔇' : '🔊';
+    setBtnIco(ui.fsMuteBtn, audio.muted ? 'volume-x' : 'volume-2');
   }
 }
 
@@ -1333,8 +1366,10 @@ function renderPanelChipsForPage(pageIndex, activePanelId) {
     btn.className = `panel-chip ${panel.id === activePanelId ? 'active' : ''}`;
     const envMeta = AMBIENCE_META[panel.ambience] || AMBIENCE_META.silence;
     const label = panel.eventLabel ? panel.eventLabel.slice(0, 26) : `مشهد ${i + 1}`;
-    const sfxTag = panel.sfx && panel.sfx !== 'none' ? ' 🔊' : '';
-    btn.textContent = `${envMeta.icon} ${i + 1}. ${label}${sfxTag}`;
+    btn.textContent = `${i + 1}. ${label}`;
+    if (panel.sfx && panel.sfx !== 'none') {
+      btn.appendChild(mkIco('volume-2', 'ico ico-xs'));
+    }
     btn.addEventListener('click', () => {
       const globalIdx = state.timeline.findIndex((p) => p.id === panel.id);
       if (globalIdx >= 0) {
@@ -1731,7 +1766,7 @@ async function saveCurrentChapterScript(silent = false) {
       }),
     });
     if (!res.ok) throw new Error('فشل حفظ الإخراج');
-    if (!silent) showToast('تم حفظ إخراج الفصل بنجاح! سيتم تحميله تلقائياً في المرة القادمة 💾');
+    if (!silent) showToast('تم حفظ إخراج الفصل بنجاح — سيتم تحميله تلقائياً في المرة القادمة');
   } catch (err) {
     if (!silent) showToast(err.message, true);
   }
@@ -1846,8 +1881,8 @@ async function runAiDirector(fullChapter = false) {
       rebuildTimeline(getCurrentPanel()?.id);
       syncUiToCurrentPanel();
       await saveCurrentChapterScript(true);
-      ui.aiStatusText.textContent = `✅ تم إخراج الصفحة وحفظها! ${page.pageSummary || ''}`;
-      showToast('تم ربط أصوات وأجواء الصفحة بالأحداث الفعلية ✨');
+      ui.aiStatusText.textContent = `تم إخراج الصفحة وحفظها. ${page.pageSummary || ''}`;
+      showToast('تم ربط أصوات وأجواء الصفحة بالأحداث الفعلية');
     } else {
       const targets = getVisiblePages();
       if (!targets.length) throw new Error('لا توجد صفحات لتحليلها');
@@ -1872,11 +1907,11 @@ async function runAiDirector(fullChapter = false) {
       }
 
       await saveCurrentChapterScript(true);
-      ui.aiStatusText.textContent = `✅ اكتمل إخراج الفصل بالكامل (${targets.length} صفحة) وتم حفظه تلقائياً!`;
-      showToast('اكتمل إخراج الفصل بالكامل وربط الأصوات بالأحداث! ✨');
+      ui.aiStatusText.textContent = `اكتمل إخراج الفصل بالكامل (${targets.length} صفحة) وتم حفظه تلقائياً.`;
+      showToast('اكتمل إخراج الفصل بالكامل وربط الأصوات بالأحداث');
     }
   } catch (err) {
-    ui.aiStatusText.textContent = `❌ ${err.message}`;
+    ui.aiStatusText.textContent = err.message;
     showToast(err.message, true);
   } finally {
     ui.aiDirectPageBtn.disabled = false;
@@ -1948,7 +1983,7 @@ function startOrStopRecording() {
     state.recordingStopIdx = null;
     renderer.setRecordingWatermark?.(false);
     ui.exportVideoBtn.classList.remove('btn-recording');
-    ui.exportVideoBtn.textContent = '🎬 تصدير فيديو';
+    setBtnIco(ui.exportVideoBtn, 'film', 'تصدير فيديو');
     updateTransportButtons();
     for (const tr of canvasStream.getVideoTracks()) {
       try { tr.stop(); } catch {}
@@ -1976,7 +2011,7 @@ function startOrStopRecording() {
     a.download = `${safeTitle}_${renderer.aspect.replace(':', 'x')}.${fileExt}`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    showToast(isMp4 ? 'تم حفظ الفيديو بصيغة MP4 قابل للتقديم والترجيع 🎬' : 'تم حفظ الفيديو بنجاح (WebM) 🎬');
+    showToast(isMp4 ? 'تم حفظ الفيديو بصيغة MP4 قابل للتقديم والترجيع' : 'تم حفظ الفيديو بنجاح (WebM)');
   };
 
   try {
@@ -1984,7 +2019,7 @@ function startOrStopRecording() {
     state.recordingStopIdx = stopIdx;
     renderer.setRecordingWatermark?.(true);
     ui.exportVideoBtn.classList.add('btn-recording');
-    ui.exportVideoBtn.textContent = '⏹ إيقاف وحفظ';
+    setBtnIco(ui.exportVideoBtn, 'square', 'إيقاف وحفظ');
 
     startReaderSession(true);
     goToTimelineIndex(startIdx, { triggerAudio: true, capturePrev: false });
@@ -2006,7 +2041,7 @@ function stopRecording() {
   state.isAutoPlaying = false;
   renderer.setRecordingWatermark?.(false);
   ui.exportVideoBtn.classList.remove('btn-recording');
-  ui.exportVideoBtn.textContent = '🎬 تصدير فيديو';
+  setBtnIco(ui.exportVideoBtn, 'film', 'تصدير فيديو');
   updateTransportButtons();
   if (state.recorder && state.recorder.state !== 'inactive') {
     try { state.recorder.stop(); } catch {}
@@ -2042,7 +2077,7 @@ function syncClassicAutoScrollUi() {
   const on = Boolean(state.classic.autoScroll);
   const speedObj = CLASSIC_AUTO_SPEEDS.find((s) => s.px === state.classic.autoSpeed) || CLASSIC_AUTO_SPEEDS[1];
   if (ui.classicAutoScrollBtn) {
-    ui.classicAutoScrollBtn.textContent = on ? '⏸ إيقاف التمرير' : '▶ تمرير تلقائي';
+    setBtnIco(ui.classicAutoScrollBtn, on ? 'pause' : 'play-fill', on ? 'إيقاف التمرير' : 'تمرير تلقائي', 'ico ico-sm');
     ui.classicAutoScrollBtn.classList.toggle('btn-primary', on);
   }
   if (ui.classicAutoSpeedSelect) {
@@ -2052,7 +2087,7 @@ function syncClassicAutoScrollUi() {
     ui.classicAutoFab.classList.toggle('is-running', on);
   }
   if (ui.classicFabToggleBtn) {
-    ui.classicFabToggleBtn.textContent = on ? '⏸ إيقاف' : '▶ تلقائي';
+    setBtnIco(ui.classicFabToggleBtn, on ? 'pause' : 'play-fill', on ? 'إيقاف' : 'تلقائي', 'ico ico-sm');
   }
   if (ui.classicFabSpeedBtn) {
     ui.classicFabSpeedBtn.textContent = speedObj.label;
@@ -2316,7 +2351,7 @@ ui.modeScrollBtn.addEventListener('click', () => {
   if (!state.sessionStarted && state.timeline.length > 0) {
     startReaderSession(false);
   }
-  showToast('وضع التمرير السينمائي: مرّر للأسفل بسلاسة للتحكم بحركة المشاهد 📜');
+  showToast('وضع التمرير السينمائي: مرّر للأسفل بسلاسة للتحكم بحركة المشاهد');
 });
 
 ui.modeAutoBtn.addEventListener('click', () => {
@@ -2446,8 +2481,7 @@ ui.audioMoodSelect.addEventListener('change', (e) => {
   audio.ensureContext();
   if (mood !== 'paper_only' && audio.muted) {
     audio.setMuted(false);
-    ui.muteBtn.textContent = '🔊';
-    if (ui.fsMuteBtn) ui.fsMuteBtn.textContent = '🔊';
+    syncAudioMuteIcons();
   }
   audio.setMoodOverride(mood);
   if (mood !== 'paper_only' && !audio.isActive) {
@@ -2879,9 +2913,7 @@ ui.fsMuteBtn.addEventListener('click', () => {
 // Audio mixer bindings
 ui.muteBtn.addEventListener('click', () => {
   audio.setMuted(!audio.muted);
-  const icon = audio.muted ? '🔇' : '🔊';
-  ui.muteBtn.textContent = icon;
-  if (ui.fsMuteBtn) ui.fsMuteBtn.textContent = icon;
+  syncAudioMuteIcons();
 });
 
 ui.sfxVol.addEventListener('input', (e) => {
@@ -3233,7 +3265,7 @@ function renderMdChapters(filterText = '') {
   if (!list.length) {
     ui.mdChaptersMoreWrap.classList.add('hidden');
     ui.mdChaptersList.innerHTML = mdCatalog.unreadOnly
-      ? '<div class="md-empty-state">أنهيت قراءة جميع الفصول في هذا النطاق! 🎉</div>'
+      ? '<div class="md-empty-state">أنهيت قراءة جميع الفصول في هذا النطاق.</div>'
       : '<div class="md-empty-state">لا توجد فصول مطابقة لهذا البحث.</div>';
     return;
   }
@@ -3286,7 +3318,14 @@ function renderMdChapters(filterText = '') {
       : wasRead
         ? 'ch-state-pill is-read'
         : 'ch-state-pill is-unread';
-    stateBtn.textContent = isCurrent ? '▶ آخر قراءة' : wasRead ? '✓ مقروء' : '👁️ غير مقروء';
+    if (isCurrent) {
+      setBtnIco(stateBtn, 'play-fill', 'آخر قراءة', 'ico ico-xs');
+    } else if (wasRead) {
+      setBtnIco(stateBtn, 'check', 'مقروء', 'ico ico-xs');
+    } else {
+      setBtnIco(stateBtn, 'eye', '', 'ico ico-sm');
+    }
+    stateBtn.setAttribute('aria-label', isCurrent ? 'آخر قراءة — اضغط لتعليمه كغير مقروء' : wasRead ? 'مقروء — اضغط لتعليمه كغير مقروء' : 'غير مقروء — اضغط لتعليمه كمقروء');
     stateBtn.title = wasRead ? 'اضغط لتعليمه كغير مقروء' : 'اضغط لتعليمه كمقروء';
     stateBtn.setAttribute('aria-pressed', wasRead ? 'true' : 'false');
     stateBtn.addEventListener('click', (e) => {
@@ -3348,8 +3387,7 @@ async function openCatalogChapters(item, overrideLang = null) {
   if (ratingSubEl) ratingSubEl.textContent = item.rating ? 'التقييم' : 'بدون تقييم';
   const progValEl = document.getElementById('seriesMetricProgressVal');
   if (progValEl) progValEl.textContent = item.chapterCount ? `0 / ${numFmt.format(item.chapterCount)}` : '—';
-  const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status]].filter(Boolean);
-  ui.mdSelectedMeta.textContent = metaParts.join(' • ');
+  ui.mdSelectedMeta.textContent = item.sourceLabel || SOURCE_LABELS[itemSource] || '';
 
   if (item.coverUrl) {
     ui.mdSelectedCover.src = item.coverUrl;
@@ -3509,7 +3547,10 @@ function createCatalogCard(item) {
 
   const displayTitle = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
   const sourceBadge = item.sourceLabel || SOURCE_LABELS[item.source] || MD_STATUS_AR[item.status] || '';
-  const metaParts = [item.year, ...(item.tags || []).slice(0, 2)].filter(Boolean);
+  const rawYear = String(item.year || '');
+  const isStarRating = rawYear.includes('⭐');
+  const cleanYear = rawYear.replace(/⭐/g, '').trim();
+  const metaParts = [cleanYear, ...(item.tags || []).slice(0, 2)].filter(Boolean);
   const meta = metaParts.join(' • ');
 
   const coverWrap = document.createElement('div');
@@ -3553,13 +3594,13 @@ function createCatalogCard(item) {
     const readPill = document.createElement('span');
     readPill.className = hasRead ? 'md-card-read-pill is-read' : 'md-card-read-pill';
     if (hasRead && lastReadNum != null) {
-      readPill.textContent = `${libEntry?.favorite ? '♥ ' : '✓ '}ف ${lastReadNum}`;
+      setBtnIco(readPill, libEntry?.favorite ? 'heart-fill' : 'check', `ف ${lastReadNum}`, 'ico ico-xs');
     } else if (hasRead) {
-      readPill.textContent = '✓ قُرئ';
+      setBtnIco(readPill, 'check', 'قُرئ', 'ico ico-xs');
     } else if (libEntry?.status && SHELF_LABELS[libEntry.status]) {
-      readPill.textContent = `${libEntry.favorite ? '♥ ' : ''}${SHELF_LABELS[libEntry.status]}`;
+      setBtnIco(readPill, libEntry.favorite ? 'heart-fill' : 'bookmark', SHELF_LABELS[libEntry.status], 'ico ico-xs');
     } else {
-      readPill.textContent = '♥ مفضلة';
+      setBtnIco(readPill, 'heart-fill', 'مفضلة', 'ico ico-xs');
     }
     coverWrap.appendChild(readPill);
 
@@ -3596,7 +3637,14 @@ function createCatalogCard(item) {
 
   const metaEl = document.createElement('div');
   metaEl.className = 'md-card-meta';
-  metaEl.textContent = meta || sourceBadge || 'عربي';
+  if (isStarRating && cleanYear) {
+    metaEl.append(mkIco('star-fill', 'ico ico-xs ico-star'));
+    const txt = document.createElement('span');
+    txt.textContent = meta || cleanYear;
+    metaEl.appendChild(txt);
+  } else {
+    metaEl.textContent = meta || sourceBadge || 'عربي';
+  }
 
   body.append(titleEl, metaEl);
   card.append(coverWrap, body);
@@ -4583,7 +4631,7 @@ function syncSeriesLibraryControls(item) {
 
   ui.mdLibStatusSelect.value = entry?.status || '';
   const isFav = Boolean(entry?.favorite);
-  ui.mdFavBtn.textContent = isFav ? '♥' : '♡';
+  setBtnIco(ui.mdFavBtn, isFav ? 'heart-fill' : 'heart', '', 'ico ico-lg');
   ui.mdFavBtn.setAttribute('aria-label', isFav ? 'إزالة من المفضلة' : 'إضافة للمفضلة');
   ui.mdFavBtn.classList.toggle('btn-fav-active', isFav);
 
@@ -4591,7 +4639,7 @@ function syncSeriesLibraryControls(item) {
   const listSubEl = document.getElementById('seriesMetricListSub');
   if (listValEl && listSubEl) {
     if (entry?.status && SHELF_LABELS[entry.status]) {
-      listValEl.textContent = 'قائمتي ✓';
+      listValEl.textContent = 'قائمتي';
       listSubEl.textContent = SHELF_LABELS[entry.status];
     } else {
       listValEl.textContent = 'قائمتي';
@@ -4602,7 +4650,7 @@ function syncSeriesLibraryControls(item) {
   const resumeCh = findResumeChapterForSeries(item);
   if (resumeCh?.url) {
     const shortResumeTitle = String(resumeCh.title || 'آخر فصل').split(/\s[—–-]\s/)[0].trim().slice(0, 22);
-    ui.mdResumeSeriesBtn.textContent = `▶ متابعة: ${shortResumeTitle}`;
+    setBtnIco(ui.mdResumeSeriesBtn, 'play-fill', `متابعة: ${shortResumeTitle}`, 'ico ico-sm');
     ui.mdResumeSeriesBtn.dataset.resumeUrl = resumeCh.url;
     ui.mdResumeSeriesBtn.classList.remove('hidden');
   } else {
@@ -4696,7 +4744,7 @@ function renderLibraryView() {
         ph.style.placeItems = 'center';
         ph.style.fontWeight = '900';
         ph.style.color = 'var(--text-3)';
-        ph.textContent = '📖';
+        ph.appendChild(mkIco('book-open', 'ico'));
         card.appendChild(ph);
       }
 
@@ -4816,7 +4864,7 @@ function renderLibraryView() {
       const checkBtn = document.createElement('button');
       checkBtn.type = 'button';
       checkBtn.className = 'btn btn-primary';
-      checkBtn.textContent = '🔔 فحص التحديثات الآن';
+      setBtnIco(checkBtn, 'bell', 'فحص التحديثات الآن');
       checkBtn.addEventListener('click', () => checkLibraryUpdates({ silent: false }));
       empty.append(p, checkBtn);
       ui.libGrid.appendChild(empty);
@@ -4861,14 +4909,18 @@ function renderLibraryView() {
 
     const statusBadge = document.createElement('span');
     statusBadge.className = entry.status === 'completed' ? 'md-card-badge merged' : 'md-card-badge';
-    statusBadge.textContent = `${entry.favorite ? '♥ ' : ''}${SHELF_LABELS[entry.status] || 'مكتبتي'}`;
+    if (entry.favorite) {
+      setBtnIco(statusBadge, 'heart-fill', SHELF_LABELS[entry.status] || 'مكتبتي', 'ico ico-xs');
+    } else {
+      statusBadge.textContent = SHELF_LABELS[entry.status] || 'مكتبتي';
+    }
     coverWrap.appendChild(statusBadge);
 
     const upd = libraryUpdatesMap[entry.key];
     if (upd && upd.unreadCount > 0) {
       const updBadge = document.createElement('span');
       updBadge.className = 'lib-update-badge';
-      updBadge.textContent = `🔥 +${numFmt.format(upd.unreadCount)} جديد`;
+      updBadge.textContent = `+${numFmt.format(upd.unreadCount)} جديد`;
       coverWrap.appendChild(updBadge);
     }
 
@@ -5178,7 +5230,7 @@ ui.mdFavBtn.addEventListener('click', () => {
     favorite: nextFav,
   });
   syncSeriesLibraryControls(item);
-  showToast(nextFav ? 'تمت الإضافة إلى المفضلة ♥' : 'تمت الإزالة من المفضلة');
+  showToast(nextFav ? 'تمت الإضافة إلى المفضلة' : 'تمت الإزالة من المفضلة');
 });
 
 ui.mdResumeSeriesBtn.addEventListener('click', () => {
@@ -5233,10 +5285,10 @@ ui.libImportInput.addEventListener('change', async (e) => {
 // ==================== PHASE 1: THEME SWITCHER, HERO SPOTLIGHT CAROUSEL & SMART PICKER ====================
 
 const THEME_META = {
-  dark: { icon: '🌙', label: 'داكن', color: '#09090c' },
-  amoled: { icon: '🖤', label: 'AMOLED', color: '#000000' },
-  sepia: { icon: '📜', label: 'ورقي', color: '#1a140f' },
-  light: { icon: '☀️', label: 'نهاري', color: '#faf9f7' },
+  dark: { icon: 'moon', label: 'داكن', color: '#09090c' },
+  amoled: { icon: 'contrast', label: 'AMOLED', color: '#000000' },
+  sepia: { icon: 'book-open', label: 'ورقي', color: '#1a140f' },
+  light: { icon: 'sun', label: 'نهاري', color: '#faf9f7' },
 };
 
 function applyTheme(rawTheme, { sync = true } = {}) {
@@ -5254,7 +5306,7 @@ function applyTheme(rawTheme, { sync = true } = {}) {
   } catch {}
   const themeMetaEl = document.querySelector('meta[name="theme-color"]');
   if (themeMetaEl) themeMetaEl.setAttribute('content', meta.color);
-  if (ui.themeToggleIcon) ui.themeToggleIcon.textContent = meta.icon;
+  if (ui.themeToggleIcon) setBtnIco(ui.themeToggleIcon, meta.icon);
   if (ui.themeToggleLabel) ui.themeToggleLabel.textContent = meta.label;
   ui.themeMenu?.querySelectorAll('.theme-option').forEach((opt) => {
     const active = opt.dataset.themeVal === theme;
@@ -5417,7 +5469,7 @@ function renderHeroSlide(index) {
     span.textContent = text;
     return span;
   };
-  ui.heroBadges.appendChild(mkPill('✨ مختار للقراءة', 'accent'));
+  ui.heroBadges.appendChild(mkPill('مختار للقراءة', 'accent'));
   if (item.sourceLabel || SOURCE_LABELS[item.source]) {
     ui.heroBadges.appendChild(mkPill(item.sourceLabel || SOURCE_LABELS[item.source]));
   }
@@ -5428,7 +5480,8 @@ function renderHeroSlide(index) {
     ui.heroBadges.appendChild(mkPill(MD_STATUS_AR[item.status]));
   }
   if (item.year) {
-    ui.heroBadges.appendChild(mkPill(item.year, item.year.includes('⭐') ? 'rating' : ''));
+    const cleanYear = String(item.year).replace(/⭐/g, '').trim();
+    if (cleanYear) ui.heroBadges.appendChild(mkPill(cleanYear, String(item.year).includes('⭐') ? 'rating' : ''));
   }
   if (item.chapterCount > 0) {
     const chLabel = item.minChapter != null && item.maxChapter
@@ -5535,7 +5588,7 @@ ui.heroReadBtn?.addEventListener('click', async () => {
   } finally {
     heroState.opening = false;
     ui.heroReadBtn.disabled = false;
-    ui.heroReadBtn.textContent = '▶ ابدأ القراءة الآن';
+    setBtnIco(ui.heroReadBtn, 'play-fill', 'ابدأ القراءة الآن', 'ico ico-sm');
   }
 });
 
@@ -5618,7 +5671,7 @@ async function fetchPickerRecommendations({ reroll = false } = {}) {
         item.format === 'manhwa' ? 'مانهوا' : 'مانغا',
         item.status && MD_STATUS_AR[item.status] ? MD_STATUS_AR[item.status] : '',
         item.chapterCount > 0 ? `${numFmt.format(item.chapterCount)} فصل` : '',
-        item.year || '',
+        String(item.year || '').replace(/⭐/g, '').trim(),
         ...(item.tags || []).slice(0, 2),
       ].filter(Boolean);
       sub.textContent = bits.join(' • ');
@@ -5879,7 +5932,7 @@ function renderSeriesInfo(info, item) {
     }
   }
 
-  // Calm compact facts in header (Status, Author, Origin — full details live neatly in the Info tab grid!)
+  // Calm compact facts in header (Manga Slayer style — quiet typography, zero emoji clutter)
   if (ui.mdSeriesFacts) {
     ui.mdSeriesFacts.innerHTML = '';
     const addFact = (text, extraCls = '') => {
@@ -5890,13 +5943,13 @@ function renderSeriesInfo(info, item) {
       ui.mdSeriesFacts.appendChild(el);
     };
     if (info.status && MD_STATUS_AR[info.status]) {
-      addFact(MD_STATUS_AR[info.status]);
+      addFact(MD_STATUS_AR[info.status], 'is-status');
     }
-    if (info.releaseSchedule) {
-      addFact(`🗓️ ${info.releaseSchedule}`, 'schedule');
-    }
-    if (info.author) addFact(`✍️ ${info.author}`);
+    if (info.author) addFact(info.author, 'is-author');
     if (info.origin) addFact(info.origin);
+    if (info.releaseSchedule) {
+      addFact(info.releaseSchedule, 'schedule');
+    }
     ui.mdSeriesFacts.classList.toggle('hidden', ui.mdSeriesFacts.children.length === 0);
   }
 
@@ -6225,7 +6278,7 @@ function renderPageThumbsGrid() {
   const pages = getVisiblePages();
   ui.pageThumbsGrid.innerHTML = '';
   if (ui.pageThumbsTitle) {
-    ui.pageThumbsTitle.textContent = pages.length ? `📑 صفحات الفصل (${pages.length})` : '📑 صفحات الفصل';
+    setBtnIco(ui.pageThumbsTitle, 'layout-grid', pages.length ? `صفحات الفصل (${pages.length})` : 'صفحات الفصل');
   }
   if (!pages.length) {
     const empty = document.createElement('div');
@@ -6445,7 +6498,7 @@ function syncOfflineLibraryUi() {
   if (!ui.libClearOfflineBtn) return;
   const count = offlineChapterSet.size;
   ui.libClearOfflineBtn.classList.toggle('hidden', count === 0);
-  if (count > 0) ui.libClearOfflineBtn.textContent = `🗑️ مسح الأوفلاين (${count})`;
+  if (count > 0) setBtnIco(ui.libClearOfflineBtn, 'trash-2', `مسح الأوفلاين (${count})`);
 }
 
 async function cacheChapterForOffline(chapterUrl, { onProgress = null } = {}) {
@@ -6500,18 +6553,18 @@ ui.readerSaveOfflineBtn?.addEventListener('click', async () => {
   try {
     const ok = await cacheChapterForOffline(state.sourceUrl, {
       onProgress: (done, total) => {
-        ui.readerSaveOfflineBtn.textContent = `📥 ${done}/${total}`;
+        setBtnIco(ui.readerSaveOfflineBtn, 'download', `${done}/${total}`);
       },
     });
     if (ok) {
-      ui.readerSaveOfflineBtn.textContent = '✓ محفوظ';
-      showToast('تم حفظ الفصل بالكامل للقراءة بدون إنترنت ✓');
+      setBtnIco(ui.readerSaveOfflineBtn, 'check', 'محفوظ');
+      showToast('تم حفظ الفصل بالكامل للقراءة بدون إنترنت');
     } else {
-      ui.readerSaveOfflineBtn.textContent = '📥 أوفلاين';
+      setBtnIco(ui.readerSaveOfflineBtn, 'download', 'أوفلاين');
       showToast('تعذر حفظ الفصل أوفلاين', true);
     }
   } catch {
-    ui.readerSaveOfflineBtn.textContent = '📥 أوفلاين';
+    setBtnIco(ui.readerSaveOfflineBtn, 'download', 'أوفلاين');
     showToast('تعذر حفظ الفصل أوفلاين', true);
   } finally {
     ui.readerSaveOfflineBtn.disabled = false;
@@ -6526,22 +6579,22 @@ ui.mdSaveOfflineBtn?.addEventListener('click', async () => {
   const startIdx = firstUnreadIdx >= 0 ? firstUnreadIdx : 0;
   const batch = chs.slice(startIdx, startIdx + 5).filter((c) => c?.url && !isChapterSavedOffline(c.url));
   if (!batch.length) {
-    showToast('الفصول الخمسة القادمة محفوظة أوفلاين بالفعل ✓');
+    showToast('الفصول الخمسة القادمة محفوظة أوفلاين بالفعل');
     return;
   }
   ui.mdSaveOfflineBtn.disabled = true;
   let saved = 0;
   try {
     for (let i = 0; i < batch.length; i++) {
-      ui.mdSaveOfflineBtn.textContent = `📥 حفظ ${i + 1}/${batch.length}…`;
+      setBtnIco(ui.mdSaveOfflineBtn, 'download', `حفظ ${i + 1}/${batch.length}…`, 'ico ico-sm');
       const ok = await cacheChapterForOffline(batch[i].url).catch(() => false);
       if (ok) saved += 1;
     }
     renderMdChapters(ui.mdChapterFilter.value);
-    showToast(`تم حفظ ${saved} فصول للقراءة بدون إنترنت ✓`);
+    showToast(`تم حفظ ${saved} فصول للقراءة بدون إنترنت`);
   } finally {
     ui.mdSaveOfflineBtn.disabled = false;
-    ui.mdSaveOfflineBtn.textContent = '📥 حفظ 5 أوفلاين';
+    setBtnIco(ui.mdSaveOfflineBtn, 'download', 'حفظ 5 أوفلاين', 'ico ico-sm');
   }
 });
 
@@ -6733,19 +6786,19 @@ async function checkLibraryUpdates({ silent = false } = {}) {
     if (!silent) {
       showToast(
         newSeriesCount > 0
-          ? `🔥 لديك فصول جديدة في ${newSeriesCount} أعمال تتابعها!`
-          : 'مكتبتك محدّثة بالكامل — لا توجد فصول جديدة حالياً ✓'
+          ? `لديك فصول جديدة في ${newSeriesCount} أعمال تتابعها`
+          : 'مكتبتك محدّثة بالكامل — لا توجد فصول جديدة حالياً'
       );
     } else if (newSeriesCount > 0 && !silentUpdatesToastShown) {
       silentUpdatesToastShown = true;
-      showToast(`🔔 تتوفر فصول جديدة لـ ${newSeriesCount} أعمال في مكتبتك!`);
+      showToast(`تتوفر فصول جديدة لـ ${newSeriesCount} أعمال في مكتبتك`);
     }
   } catch {
     if (!silent) showToast('تعذر فحص الفصول الجديدة حالياً', true);
   } finally {
     if (ui.libCheckUpdatesBtn) {
       ui.libCheckUpdatesBtn.disabled = false;
-      ui.libCheckUpdatesBtn.textContent = '🔔 فحص الفصول الجديدة';
+      setBtnIco(ui.libCheckUpdatesBtn, 'bell', 'فحص الفصول الجديدة');
     }
   }
 }
@@ -6765,7 +6818,7 @@ setTimeout(() => {
 function syncReaderOfflineBtn(url) {
   if (!ui.readerSaveOfflineBtn) return;
   const saved = isChapterSavedOffline(url);
-  ui.readerSaveOfflineBtn.textContent = saved ? '✓ محفوظ' : '📥 أوفلاين';
+  setBtnIco(ui.readerSaveOfflineBtn, saved ? 'check' : 'download', saved ? 'محفوظ' : 'أوفلاين');
 }
 
 function computeReaderStats() {
@@ -6859,7 +6912,7 @@ function renderCommentsInto(container, comments, onDelete) {
       const revBtn = document.createElement('button');
       revBtn.type = 'button';
       revBtn.className = 'spoiler-reveal-btn';
-      revBtn.textContent = '⚠️ تحذير حرق — اضغط للإظهار';
+      setBtnIco(revBtn, 'triangle-alert', 'تحذير حرق — اضغط للإظهار', 'ico ico-sm');
       const reveal = () => {
         bodyEl.classList.remove('spoiler-hidden');
         revBtn.remove();
@@ -7018,6 +7071,7 @@ async function loadChapterCommunityState(chapterUrl) {
   if (ui.readerLikeCount) ui.readerLikeCount.textContent = '0';
   if (ui.readerCommentsCount) ui.readerCommentsCount.textContent = '0';
   ui.readerLikeBtn?.classList.remove('liked');
+  syncReaderLikeIcon(false);
   if (!key || key.startsWith('local://')) return;
 
   try {
@@ -7031,12 +7085,15 @@ async function loadChapterCommunityState(chapterUrl) {
       communityState.chapterLiked = Boolean(lData.liked);
       if (ui.readerLikeCount) ui.readerLikeCount.textContent = numFmt.format(lData.count || 0);
       ui.readerLikeBtn?.classList.toggle('liked', communityState.chapterLiked);
+      syncReaderLikeIcon(communityState.chapterLiked);
     }
     if (cRes.ok) {
       const cData = await cRes.json();
       communityState.chapterComments = cData.comments || [];
       if (ui.readerCommentsCount) ui.readerCommentsCount.textContent = numFmt.format(cData.total || 0);
-      if (ui.chapterCommentsDrawerTitle) ui.chapterCommentsDrawerTitle.textContent = `💬 تعليقات الفصل (${numFmt.format(cData.total || 0)})`;
+      if (ui.chapterCommentsDrawerTitle) {
+        setBtnIco(ui.chapterCommentsDrawerTitle, 'message-square', `تعليقات الفصل (${numFmt.format(cData.total || 0)})`);
+      }
       renderCommentsInto(ui.chapterCommentsList, communityState.chapterComments, deleteChapterComment);
     }
   } catch {}
@@ -7073,6 +7130,7 @@ ui.readerLikeBtn?.addEventListener('click', async () => {
     communityState.chapterLiked = Boolean(data.liked);
     if (ui.readerLikeCount) ui.readerLikeCount.textContent = numFmt.format(data.count || 0);
     ui.readerLikeBtn.classList.toggle('liked', communityState.chapterLiked);
+    syncReaderLikeIcon(communityState.chapterLiked);
   } catch (err) {
     showToast(err.message || 'تعذر تسجيل الإعجاب', true);
   }
@@ -7204,7 +7262,7 @@ async function submitWeeklyVote(seriesKey) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'تعذر تسجيل التصويت');
     renderWeeklyPick(data);
-    showToast('تم تسجيل صوتك لعمل الأسبوع 🏆');
+    showToast('تم تسجيل صوتك لعمل الأسبوع');
   } catch (err) {
     showToast(err.message || 'تعذر التصويت', true);
   }
@@ -7280,7 +7338,8 @@ function openInstallGuideModal() {
     const alertBox = document.createElement('div');
     alertBox.className = 'install-guide-alert';
     const strong = document.createElement('strong');
-    strong.textContent = `⚠️ أنت تفتح الموقع داخل ${inApp.appName}`;
+    strong.className = 'inline-ico-head';
+    strong.append(mkIco('triangle-alert', 'ico ico-sm'), document.createTextNode(` أنت تفتح الموقع داخل ${inApp.appName}`));
     const desc = document.createElement('p');
     desc.textContent = `متصفح ${inApp.appName} الداخلي لا يُظهر خيار «تثبيت التطبيق». افتح الموقع في ${targetBrowser} أولاً ثم ثبّته بضغطة واحدة.`;
     alertBox.append(strong, desc);
@@ -7291,7 +7350,7 @@ function openInstallGuideModal() {
     ? isIos
       ? [
           '1. اضغط على القائمة (⋯ أو أيقونة البوصلة) واختر «فتح في Safari» (Open in Safari).',
-          '2. بعد الفتح في Safari، اضغط زر المشاركة (⬆️) ثم اختر «إضافة إلى الشاشة الرئيسية».',
+          '2. بعد الفتح في Safari، اضغط زر المشاركة (Share) ثم اختر «إضافة إلى الشاشة الرئيسية».',
           '3. اضغط «إضافة» وسيظهر مانغا موشن كتطبيق مستقل على شاشتك.',
         ]
       : [
@@ -7301,7 +7360,7 @@ function openInstallGuideModal() {
         ]
     : isIos
       ? [
-          '1. اضغط على زر المشاركة (Share ⬆️) في الشريط السفلي لمتصفح Safari.',
+          '1. اضغط على زر المشاركة (Share) في الشريط السفلي لمتصفح Safari.',
           '2. مرّر للأسفل واختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).',
           '3. اضغط «إضافة» وسيظهر مانغا موشن كتطبيق مستقل على شاشتك.',
         ]
@@ -7312,7 +7371,7 @@ function openInstallGuideModal() {
             '3. أكّد التثبيت ليظهر التطبيق فوراً على هاتفك بدون شريط المتصفح.',
           ]
         : [
-            '1. في متصفح Chrome أو Edge على الكمبيوتر، اضغط أيقونة التثبيت (⊕ / 🖥↓) الموجودة في طرف شريط العنوان بالأعلى.',
+            '1. في متصفح Chrome أو Edge على الكمبيوتر، اضغط أيقونة التثبيت الموجودة في طرف شريط العنوان بالأعلى.',
             '2. أو افتح قائمة المتصفح (⋮) ← «حفظ ومشاركة» ← «تثبيت مانغا موشن».',
             '3. سيُفتح التطبيق في نافذة مستقلة مع أيقونة على سطح المكتب.',
           ];
@@ -7329,10 +7388,10 @@ function openInstallGuideModal() {
     const tip = document.createElement('div');
     tip.className = 'install-guide-tip';
     tip.textContent = isIos
-      ? '💡 تنبيه: في حال لم تجد خيار «إضافة إلى الشاشة الرئيسية»، تأكد أنك فاتح الموقع في متصفح Safari وليس داخل Instagram أو WhatsApp.'
+      ? 'تنبيه: في حال لم تجد خيار «إضافة إلى الشاشة الرئيسية»، تأكد أنك فاتح الموقع في متصفح Safari وليس داخل Instagram أو WhatsApp.'
       : isAndroid
-        ? '💡 تنبيه: في حال لم تجد خيار «تثبيت التطبيق» في القائمة (⋮)، تأكد أنك فاتح الموقع في Google Chrome وليس داخل Instagram أو Facebook — اضغط (⋮) واختر «فتح في Chrome».'
-        : '💡 تنبيه: ميزة التثبيت كتطبيق مدعومة في Google Chrome و Microsoft Edge و Brave.';
+        ? 'تنبيه: في حال لم تجد خيار «تثبيت التطبيق» في القائمة (⋮)، تأكد أنك فاتح الموقع في Google Chrome وليس داخل Instagram أو Facebook — اضغط (⋮) واختر «فتح في Chrome».'
+        : 'تنبيه: ميزة التثبيت كتطبيق مدعومة في Google Chrome و Microsoft Edge و Brave.';
     ui.installGuideBody.appendChild(tip);
   }
 
@@ -7346,14 +7405,14 @@ function openInstallGuideModal() {
       openChromeLink.className = 'btn btn-primary';
       const targetUrl = `${location.host}${location.pathname}${location.search}`;
       openChromeLink.href = `intent://${targetUrl}#Intent;scheme=https;package=com.android.chrome;end`;
-      openChromeLink.textContent = '🌐 فتح في Chrome مباشرةً';
+      setBtnIco(openChromeLink, 'globe', 'فتح في Chrome مباشرةً');
       actions.appendChild(openChromeLink);
     }
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'btn btn-ghost';
-    copyBtn.textContent = `📋 نسخ الرابط لفتحه في ${targetBrowser}`;
+    setBtnIco(copyBtn, 'copy', `نسخ الرابط لفتحه في ${targetBrowser}`);
     copyBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(location.href);

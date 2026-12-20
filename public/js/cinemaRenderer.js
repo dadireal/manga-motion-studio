@@ -1698,7 +1698,9 @@ export class MangaCinemaRenderer {
     const envMeta = AMBIENCE_META[panel.ambience] || AMBIENCE_META.silence;
     const labelParts = [];
     if (panel.eventLabel) labelParts.push(panel.eventLabel);
-    if (panel.ambience && panel.ambience !== 'silence') labelParts.push(`${envMeta.icon} ${envMeta.label}`);
+    if (panel.ambience && panel.ambience !== 'silence') {
+      labelParts.push(envMeta.icon ? `${envMeta.icon} ${envMeta.label}` : envMeta.label);
+    }
 
     if (labelParts.length) {
       const rawInfo = labelParts.join('  •  ');

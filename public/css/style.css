@@ -4896,7 +4896,7 @@ html[data-theme="light"] .mobile-tabbar {
 }
 
 .hero-inner {
-  grid-template-columns: 146px 1fr;
+  grid-template-columns: 146px minmax(0, 1fr);
   gap: 20px;
   padding: 18px 22px 14px;
 }
@@ -5087,7 +5087,7 @@ body.series-detail-open .home-chapters-view {
   }
 
   .hero-inner {
-    grid-template-columns: 112px 1fr;
+    grid-template-columns: 112px minmax(0, 1fr);
     gap: 14px;
     padding: 14px 14px 12px;
   }
@@ -5374,7 +5374,7 @@ body.series-detail-open .home-chapters-view {
   }
 
   .hero-inner {
-    grid-template-columns: 88px 1fr;
+    grid-template-columns: 88px minmax(0, 1fr);
     gap: 12px;
     padding: 12px 13px 10px;
     align-items: center;
@@ -6561,36 +6561,34 @@ html[data-theme="sepia"] .md-card-read-pill.is-read {
   background: var(--accent);
 }
 
-/* 2. Clean Native Top App Bar for Series Detail (Replaces Chaotic Floating Buttons) */
+/* 2. Clean Native Top App Bar for Series Detail (Borderless Manga-Slayer Icon Actions) */
 .series-appbar {
   position: sticky;
-  top: 66px;
+  top: 60px;
   z-index: 35;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 52px;
-  padding: 6px 12px;
+  gap: 8px;
+  min-height: 50px;
+  padding: 4px 6px;
   background: var(--topbar-bg);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border-bottom: 1px solid var(--border);
   backdrop-filter: saturate(180%) blur(18px);
   -webkit-backdrop-filter: saturate(180%) blur(18px);
-  box-shadow: var(--shadow-sm);
 }
 
 .series-appbar-start {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
 .series-appbar-title {
-  font-size: 15.5px;
-  font-weight: 900;
+  font-size: 16px;
+  font-weight: 800;
   color: var(--text-1);
   white-space: nowrap;
   overflow: hidden;
@@ -6601,41 +6599,38 @@ html[data-theme="sepia"] .md-card-read-pill.is-read {
 .series-appbar-end {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
 .series-icon-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  border: 1px solid var(--border);
-  background: var(--bg-2);
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
   color: var(--text-1);
-  font-size: 17px;
-  font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 120ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: transform 120ms var(--ease-out), background-color 140ms ease, color 140ms ease;
 }
 
 .series-icon-btn:active {
-  transform: scale(0.95);
+  transform: scale(0.92);
+  background: var(--bg-2);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .series-icon-btn:hover {
-    background: var(--bg-3);
-    border-color: var(--border-strong);
+    background: var(--bg-2);
   }
 }
 
 .series-icon-btn.btn-fav-active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: transparent;
   color: var(--accent);
 }
 
@@ -6648,35 +6643,35 @@ html[data-theme="sepia"] .md-card-read-pill.is-read {
   padding: 10px 12px;
   background: var(--bg-1);
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
 }
 
-/* 3. Compact Side-by-Side Series Hero + 4-Column Manga-Slayer Metric Strip */
+/* 3. Compact Side-by-Side Series Hero + Open Borderless 4-Column Manga-Slayer Metric Strip */
 body.series-detail-open .home-series-header.has-backdrop {
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
   text-align: right !important;
   gap: 14px;
-  padding: 18px !important;
-  border-radius: 18px;
+  padding: 18px 18px 16px !important;
+  border-radius: 16px;
 }
 
 .series-hero-split {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
+  grid-template-columns: 136px minmax(0, 1fr);
   gap: 18px;
   align-items: center;
 }
 
 body.series-detail-open .home-series-header.has-backdrop .home-series-cover {
-  width: 140px;
-  height: 206px;
-  border-radius: 12px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.22);
+  width: 136px;
+  height: 200px;
+  border-radius: 10px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.16);
 }
 
 body.series-detail-open .home-series-info {
@@ -6684,33 +6679,49 @@ body.series-detail-open .home-series-info {
   min-width: 0;
   align-items: flex-start !important;
   text-align: right !important;
-  gap: 7px;
+  gap: 6px;
 }
 
 body.series-detail-open .home-series-title {
   font-size: clamp(18px, 2.2vw, 24px);
+  font-weight: 800;
   line-height: 1.28;
   margin: 0;
 }
 
 body.series-detail-open .series-facts-row {
   justify-content: flex-start !important;
-  gap: 6px;
+  gap: 5px 12px;
   margin-top: 2px;
 }
 
-/* 4-Column Manga-Slayer Quick Action & Metric Bar */
+body.series-detail-open .series-fact-pill {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(244, 244, 246, 0.78) !important;
+}
+
+body.series-detail-open .series-fact-pill.is-status {
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+/* 4-Column Manga-Slayer Open Borderless Metric & Action Bar */
 .series-slayer-strip {
   position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  padding: 10px 6px;
-  background: rgba(10, 11, 17, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  backdrop-filter: blur(10px);
+  gap: 4px;
+  padding: 12px 2px 2px;
+  background: transparent;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0;
 }
 
 .slayer-metric-tile {
@@ -6719,7 +6730,7 @@ body.series-detail-open .series-facts-row {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   padding: 6px 4px;
   border-radius: 10px;
   border: none;
@@ -6732,32 +6743,35 @@ body.series-detail-open .series-facts-row {
 }
 
 .slayer-metric-tile:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 @media (hover: hover) and (pointer: fine) {
   button.slayer-metric-tile:hover,
   label.slayer-metric-tile:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.07);
   }
 }
 
 .slayer-metric-icon {
-  font-size: 18px;
-  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f4f4f6;
 }
 
 .slayer-metric-icon.is-star {
-  color: #fbbf24;
+  color: #f59e0b;
 }
 
 .slayer-metric-icon.is-accent {
-  color: var(--accent-hover);
+  color: #f4f4f6;
 }
 
 .slayer-metric-tile strong {
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 800;
   color: #ffffff;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -6767,9 +6781,9 @@ body.series-detail-open .series-facts-row {
 }
 
 .slayer-metric-tile small {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(228, 228, 231, 0.72);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6982,30 +6996,42 @@ body.series-detail-open .series-facts-row {
 
 .ch-state-pill {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-family: inherit;
   font-size: 11px;
-  font-weight: 800;
-  padding: 5px 10px;
-  min-height: 30px;
-  border-radius: 999px;
+  font-weight: 700;
+  padding: 5px 9px;
+  min-height: 32px;
+  min-width: 34px;
+  border-radius: 8px;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 120ms var(--ease-out), background-color 140ms ease, border-color 140ms ease;
+  transition: transform 120ms var(--ease-out), background-color 140ms ease, color 140ms ease;
 }
 
 .ch-state-pill:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .ch-state-pill.is-unread {
-  background: var(--bg-2);
-  border: 1px solid var(--border-strong);
-  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-3);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ch-state-pill.is-unread:hover {
+    background: var(--bg-2);
+    color: var(--text-1);
+  }
 }
 
 .ch-state-pill.is-read {
-  background: var(--ok-bg);
-  border: 1px solid var(--ok-border);
+  background: transparent;
+  border: 1px solid transparent;
   color: var(--ok-text);
 }
 
@@ -7013,6 +7039,7 @@ body.series-detail-open .series-facts-row {
   background: var(--accent);
   border: 1px solid var(--accent);
   color: #ffffff;
+  border-radius: 999px;
 }
 
 .series-mark-upto-form {
@@ -7143,5 +7170,260 @@ body.series-detail-open .series-facts-row {
   .chapter-jump-input {
     width: 84px;
     flex: 1;
+  }
+}
+
+/* ==================== NATIVE APP CRAFT LAYER (ZERO-AI ICONOGRAPHY & QUIET SURFACES) ==================== */
+
+/* 1. Unified Lucide SVG Icon System */
+.ico {
+  width: 16px;
+  height: 16px;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+}
+
+.ico-xs {
+  width: 12px;
+  height: 12px;
+}
+
+.ico-sm {
+  width: 14px;
+  height: 14px;
+}
+
+.ico-lg {
+  width: 20px;
+  height: 20px;
+}
+
+.ico-metric {
+  width: 24px;
+  height: 24px;
+}
+
+.ico-xl {
+  width: 34px;
+  height: 34px;
+}
+
+.ico-star {
+  color: #f59e0b;
+}
+
+.md-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.md-card-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.series-overview-card .series-latest-pill {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .series-overview-card .series-latest-pill:hover {
+    background: var(--bg-3);
+    border-color: var(--border-strong);
+  }
+}
+
+.inline-ico-head,
+.theme-ico-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.theme-ico-slot {
+  gap: 0;
+}
+
+.end-card-ico,
+.maint-ico-badge {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 6px;
+  border-radius: 16px;
+  background: var(--bg-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+}
+
+/* 2. Calm, Borderless Utility Actions in Topbar (De-boxed Native App Feel) */
+.topbar-actions #themeToggleBtn,
+.topbar-actions #adminPanelNavBtn,
+.topbar-actions #topbarImportBtn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .topbar-actions #themeToggleBtn:hover,
+  .topbar-actions #adminPanelNavBtn:hover,
+  .topbar-actions #topbarImportBtn:hover {
+    background: var(--bg-2);
+    border-color: var(--border);
+    color: var(--text-1);
+  }
+}
+
+.topbar-actions #adminPanelNavBtn {
+  color: var(--text-1);
+}
+
+.topbar-actions #topbarInstallBtn {
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+/* Quiet secondary header actions on Home (no rainbow borders) */
+.home-hero-actions .btn-picker {
+  background: var(--bg-2);
+  border-color: var(--border);
+  color: var(--text-1);
+}
+
+html[data-theme="light"] .home-hero-actions .btn-picker {
+  background: #ffffff;
+  border-color: var(--border-strong);
+}
+
+/* 3. Manga-Slayer Calm Typographic Details Grid (Zero Box Clutter) */
+.series-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.series-detail-stat {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.series-detail-stat span {
+  font-size: 12px;
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.series-detail-stat strong {
+  font-size: 14px;
+  color: var(--text-1);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.series-overview-card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.series-overview-card .series-genre-pill {
+  background: var(--bg-2);
+  border: none;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+/* 4. Borderless Crisp Star Picker & Liked Heart */
+.star-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  width: 38px;
+  height: 38px;
+  color: var(--text-3);
+}
+
+.star-btn:hover,
+.star-btn.filled {
+  background: transparent;
+  border: none;
+  color: #f59e0b;
+}
+
+#readerLikeBtn.liked {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 5. Cleaner, Quieter Catalog Cover Badges (Let the Art Breathe) */
+.md-card-read-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  border-radius: 6px;
+}
+
+.md-card-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  font-size: 10px;
+}
+
+/* 6. Edge-to-edge Flush Mobile Series AppBar (True Native App Feel) */
+@media (max-width: 768px) {
+  body.series-detail-open .series-appbar {
+    top: 0;
+    margin: calc(-1 * max(8px, env(safe-area-inset-top))) -12px 0;
+    padding: max(8px, env(safe-area-inset-top)) 8px 6px;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    box-shadow: none;
+  }
+
+  .series-detail-grid {
+    gap: 14px 16px;
+  }
+}
+
+/* 7. Ensure bare 1fr grids stay viewport-safe in RTL */
+.picker-row-2 {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+@media (max-width: 640px) {
+  .picker-row-2 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

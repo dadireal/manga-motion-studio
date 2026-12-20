@@ -37,10 +37,17 @@
     <div class="adm-top-actions">
       <span id="admLiveTopPill" class="adm-live-pill hidden" title="الزوار النشطون خلال آخر دقيقتين">
         <span class="adm-pulse-dot" aria-hidden="true"></span>
-        <strong id="admLiveTopCount">0</strong> متصل الآن
+        <strong id="admLiveTopCount">0</strong>
+        <span class="adm-live-label">متصل الآن</span>
       </span>
-      <a href="/" class="adm-btn adm-btn-ghost">← الموقع</a>
-      <button type="button" id="admRefreshBtn" class="adm-btn hidden">↻ تحديث</button>
+      <a href="/" class="adm-btn adm-btn-ghost adm-top-back" aria-label="العودة إلى الموقع">
+        <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-arrow-left" /></svg>
+        <span>الموقع</span>
+      </a>
+      <button type="button" id="admRefreshBtn" class="adm-btn adm-btn-ghost adm-top-refresh hidden" aria-label="تحديث البيانات" title="تحديث">
+        <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-refresh-cw" /></svg>
+        <span class="adm-btn-label">تحديث</span>
+      </button>
       <div id="admProfileChip" class="adm-profile-chip hidden">
         <span id="admAvatar" class="adm-avatar" aria-hidden="true"></span>
         <span id="admAdminName"></span>
@@ -51,7 +58,7 @@
   <!-- Access Gate -->
   <section id="admGate" class="adm-gate">
     <div class="adm-gate-card">
-      <div id="admGateIcon" class="adm-gate-icon">🛡️</div>
+      <div id="admGateIcon" class="adm-gate-icon"><svg class="ico ico-xl" aria-hidden="true"><use href="/icons.svg#i-shield" /></svg></div>
       <h1 id="admGateTitle">جارٍ التحقق من صلاحيات الإدارة…</h1>
       <p id="admGateDesc" class="adm-muted">يرجى الانتظار لحظة.</p>
       <div id="admGateActions" class="adm-gate-actions hidden">
@@ -64,12 +71,27 @@
   <!-- Main Admin Shell -->
   <div id="admShell" class="adm-shell hidden">
     <nav class="adm-nav" role="tablist" aria-label="أقسام لوحة الإدارة">
-      <button type="button" role="tab" aria-selected="true" class="adm-nav-btn active" data-tab="overview">📊 نظرة عامة</button>
-      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="reports">🚩 البلاغات <span id="admTabReportsCount" class="adm-badge adm-badge-alert">0</span></button>
-      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="comments">💬 التعليقات <span id="admTabCommentsCount" class="adm-badge">0</span></button>
-      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="users">👥 المستخدمون <span id="admTabUsersCount" class="adm-badge">0</span></button>
-      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="content">⚙️ العمليات والمحتوى</button>
-      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="sources">🩺 صحة المصادر</button>
+      <button type="button" role="tab" aria-selected="true" class="adm-nav-btn active" data-tab="overview">
+        <span class="adm-nav-label"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-layout-dashboard" /></svg> نظرة عامة</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="reports">
+        <span class="adm-nav-label"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-flag" /></svg> البلاغات</span>
+        <span id="admTabReportsCount" class="adm-badge adm-badge-alert">0</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="comments">
+        <span class="adm-nav-label"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-message-square" /></svg> التعليقات</span>
+        <span id="admTabCommentsCount" class="adm-badge">0</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="users">
+        <span class="adm-nav-label"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-users" /></svg> المستخدمون</span>
+        <span id="admTabUsersCount" class="adm-badge">0</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="content">
+        <span class="adm-nav-label"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-settings" /></svg> العمليات والمحتوى</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="adm-nav-btn" data-tab="sources">
+        <span class="adm-nav-label"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-activity" /></svg> صحة المصادر</span>
+      </button>
     </nav>
 
     <main class="adm-main">
@@ -81,8 +103,14 @@
             <p class="adm-muted">تحديث تلقائي لعدد الزوار المباشرين كل 20 ثانية مع إحصائيات Neon Postgres.</p>
           </div>
           <div class="adm-head-actions">
-            <button type="button" id="admClearCacheBtn" class="adm-btn">🧹 تفريغ الكاش</button>
-            <button type="button" id="admQuickCheckSourcesBtn" class="adm-btn adm-btn-primary">🩺 فحص المصادر الآن</button>
+            <button type="button" id="admClearCacheBtn" class="adm-btn">
+              <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-eraser" /></svg>
+              <span>تفريغ الكاش</span>
+            </button>
+            <button type="button" id="admQuickCheckSourcesBtn" class="adm-btn adm-btn-primary">
+              <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-activity" /></svg>
+              <span>فحص المصادر</span>
+            </button>
           </div>
         </div>
 
@@ -92,7 +120,7 @@
           <!-- 7-Day Visitors Trend Chart -->
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3>📈 زوار آخر 7 أيام</h3>
+              <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-trending-up" /></svg> زوار آخر 7 أيام</h3>
               <span id="admTrendSummary" class="adm-muted">—</span>
             </div>
             <div id="admTrendChart" class="adm-trend-chart"></div>
@@ -101,7 +129,7 @@
           <!-- Live Currently Reading Feed -->
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3>🔥 ماذا يقرأ الزوار الآن؟</h3>
+              <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg> ماذا يقرأ الزوار الآن؟</h3>
               <span class="adm-live-mini"><span class="adm-pulse-dot" aria-hidden="true"></span> مباشر</span>
             </div>
             <div id="admLiveReadingsList" class="adm-kv-list"></div>
@@ -111,7 +139,7 @@
         <div class="adm-grid-2">
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3>⚙️ حالة الخادم والتخزين</h3>
+              <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-database" /></svg> حالة الخادم والتخزين</h3>
               <span id="admStoragePill" class="adm-status-pill">—</span>
             </div>
             <div id="admRuntimeList" class="adm-kv-list"></div>
@@ -119,7 +147,7 @@
 
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3>🏆 نتائج عمل الأسبوع الحالي</h3>
+              <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-trophy" /></svg> نتائج عمل الأسبوع الحالي</h3>
               <span id="admWeekBadge" class="adm-muted" dir="ltr"></span>
             </div>
             <div id="admWeeklySummaryList" class="adm-weekly-bars"></div>
@@ -128,7 +156,7 @@
 
         <div class="adm-card">
           <div class="adm-card-head">
-            <h3>📜 سجل نشاط الإدارة (Audit Log)</h3>
+            <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-scroll-text" /></svg> سجل نشاط الإدارة</h3>
             <span class="adm-muted">آخر 20 إجراءً إدارياً</span>
           </div>
           <div id="admAuditList" class="adm-audit-list"></div>
@@ -139,15 +167,15 @@
       <section id="tabReports" class="adm-panel hidden" role="tabpanel">
         <div class="adm-section-head">
           <div>
-            <h2>🚩 بلاغات القرّاء عن الأعطال والمحتوى</h2>
+            <h2>بلاغات القرّاء عن الأعطال والمحتوى</h2>
             <p class="adm-muted">بلاغات الصور المعطّلة، الفصول الناقصة، أو مشاكل الترجمة الواردة من الموقع.</p>
           </div>
         </div>
 
         <div class="adm-filter-pills" id="admReportsFilterPills" role="group" aria-label="تصفية البلاغات">
-          <button type="button" class="adm-chip active" data-report-status="open">🔴 مفتوحة</button>
-          <button type="button" class="adm-chip" data-report-status="resolved">✅ تم الحل</button>
-          <button type="button" class="adm-chip" data-report-status="dismissed">⚪ متجاهلة</button>
+          <button type="button" class="adm-chip active" data-report-status="open"><span class="adm-status-dot is-danger" aria-hidden="true"></span> مفتوحة</button>
+          <button type="button" class="adm-chip" data-report-status="resolved"><span class="adm-status-dot is-ok" aria-hidden="true"></span> تم الحل</button>
+          <button type="button" class="adm-chip" data-report-status="dismissed"><span class="adm-status-dot is-muted" aria-hidden="true"></span> متجاهلة</button>
           <button type="button" class="adm-chip" data-report-status="all">الكل</button>
         </div>
 
@@ -161,7 +189,7 @@
       <section id="tabComments" class="adm-panel hidden" role="tabpanel">
         <div class="adm-section-head">
           <div>
-            <h2>💬 الإشراف على التعليقات</h2>
+            <h2>الإشراف على التعليقات</h2>
             <p class="adm-muted">بحث كامل في قاعدة البيانات وحذف فوري لأي تعليق مخالف.</p>
           </div>
         </div>
@@ -170,7 +198,7 @@
           <input id="admCommentsSearch" type="search" enterkeyhint="search" class="adm-input" placeholder="ابحث بنص التعليق أو اسم المستخدم…" />
           <label class="adm-check">
             <input id="admCommentsSpoilerOnly" type="checkbox" />
-            <span>تعليقات الحرق فقط ⚠️</span>
+            <span>تعليقات الحرق فقط</span>
           </label>
           <button type="submit" class="adm-btn adm-btn-primary">بحث</button>
         </form>
@@ -185,7 +213,7 @@
       <section id="tabUsers" class="adm-panel hidden" role="tabpanel">
         <div class="adm-section-head">
           <div>
-            <h2>👥 إدارة المستخدمين</h2>
+            <h2>إدارة المستخدمين</h2>
             <p class="adm-muted">عرض كل الحسابات، تصفية حسب النوع، تقييد التفاعل، أو حذف حسابات التجربة.</p>
           </div>
         </div>
@@ -211,7 +239,7 @@
       <section id="tabContent" class="adm-panel hidden" role="tabpanel">
         <div class="adm-section-head">
           <div>
-            <h2>⚙️ العمليات، وضع الصيانة، والمحتوى</h2>
+            <h2>العمليات، وضع الصيانة، والمحتوى</h2>
             <p class="adm-muted">تحكّم فوري بوضع الصيانة، عداد الزوار، المصادر، الإعلان العام، وعمل الأسبوع.</p>
           </div>
         </div>
@@ -219,15 +247,18 @@
         <!-- Site Operations & Kill Switches -->
         <div class="adm-card">
           <div class="adm-card-head">
-            <h3>🎛️ إعدادات التشغيل السريع (Maintenance & Flags)</h3>
-            <button type="button" id="admBackupBtn" class="adm-btn" title="تحميل نسخة احتياطية كاملة لقاعدة البيانات بصيغة JSON">💾 نسخة احتياطية (JSON)</button>
+            <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg> إعدادات التشغيل السريع</h3>
+            <button type="button" id="admBackupBtn" class="adm-btn" title="تحميل نسخة احتياطية كاملة لقاعدة البيانات بصيغة JSON">
+              <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-download" /></svg>
+              <span>نسخة احتياطية (JSON)</span>
+            </button>
           </div>
           <form id="admOpsForm" class="adm-form">
             <div class="adm-ops-toggles">
               <label class="adm-toggle-box">
                 <input id="admMaintEnabled" type="checkbox" />
                 <div>
-                  <strong>🚧 تفعيل وضع الصيانة للزوار</strong>
+                  <strong class="adm-inline-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-wrench" /></svg> تفعيل وضع الصيانة للزوار</strong>
                   <small class="adm-muted">يعرض رسالة صيانة للزوار بينما تتصفح أنت الموقع بشكل طبيعي كمدير.</small>
                 </div>
               </label>
@@ -235,8 +266,8 @@
               <label class="adm-toggle-box">
                 <input id="admShowLiveVisitors" type="checkbox" />
                 <div>
-                  <strong>🟢 إظهار عداد «المتصلون الآن» في الرئيسية للزوار</strong>
-                  <small class="adm-muted">يعرض شارة خضراء لطيفة بعدد المتواجدين الآن (أو اتركه مغلقاً ليظهر لك فقط).</small>
+                  <strong class="adm-inline-title"><span class="adm-status-dot is-ok" aria-hidden="true"></span> إظهار عداد «المتصلون الآن» للزوار</strong>
+                  <small class="adm-muted">يعرض شارة خضراء بعدد المتواجدين الآن (أو اتركه مغلقاً ليظهر لك فقط).</small>
                 </div>
               </label>
             </div>
@@ -247,7 +278,7 @@
             </label>
 
             <div class="adm-field">
-              <span>🔌 التحكم بالمصادر (أزل التحديد لإخفاء مصدر معطّل مؤقتاً عن الزوار)</span>
+              <span class="adm-inline-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-plug" /></svg> التحكم بالمصادر (أزل التحديد لإخفاء مصدر معطّل مؤقتاً)</span>
               <div id="admSourceSwitches" class="adm-source-switches"></div>
             </div>
 
@@ -261,7 +292,7 @@
           <!-- Announcement Form -->
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3>📣 شريط الإعلان العام</h3>
+              <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-megaphone" /></svg> شريط الإعلان العام</h3>
               <label class="adm-switch">
                 <input id="admAnnEnabled" type="checkbox" />
                 <span>تفعيل الشريط</span>
@@ -304,8 +335,11 @@
           <!-- Weekly Pick Manager -->
           <div class="adm-card">
             <div class="adm-card-head">
-              <h3>🏆 مرشحو «عمل الأسبوع»</h3>
-              <button type="button" id="admWeeklyResetBtn" class="adm-btn adm-btn-danger">↻ تصفير الأصوات</button>
+              <h3 class="adm-card-title"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-trophy" /></svg> مرشحو «عمل الأسبوع»</h3>
+              <button type="button" id="admWeeklyResetBtn" class="adm-btn adm-btn-danger">
+                <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-rotate-ccw" /></svg>
+                <span>تصفير الأصوات</span>
+              </button>
             </div>
             <p class="adm-muted" style="font-size:12.5px; margin-bottom:10px;">
               اختر من 2 إلى 6 أعمال لتظهر في تصويت القرّاء (أو اتركه بدون تحديد للافتراضي).
@@ -326,10 +360,13 @@
       <section id="tabSources" class="adm-panel hidden" role="tabpanel">
         <div class="adm-section-head">
           <div>
-            <h2>🩺 مراقب صحة المصادر الـ 7</h2>
+            <h2>مراقب صحة المصادر الـ 7</h2>
             <p class="adm-muted">فحص حي مباشر لاستجابة كل موقع مانغا وزمن التحميل بالملي ثانية.</p>
           </div>
-          <button type="button" id="admRunSourcesCheckBtn" class="adm-btn adm-btn-primary">▶ تشغيل الفحص الشامل</button>
+          <button type="button" id="admRunSourcesCheckBtn" class="adm-btn adm-btn-primary">
+            <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg>
+            <span>تشغيل الفحص الشامل</span>
+          </button>
         </div>
         <div id="admSourcesMeta" class="adm-muted" style="font-size:12.5px;">اضغط «تشغيل الفحص الشامل» لاختبار المصادر الآن.</div>
         <div id="admSourcesGrid" class="adm-sources-grid"></div>

@@ -87,15 +87,15 @@
     </div>
 
     <div class="topbar-actions">
-      <button type="button" id="topbarImportBtn" class="btn btn-ghost desktop-only-action" aria-label="فتح رابط فصل أو رفع صور محلية" title="فتح رابط فصل مباشر أو صور من جهازك">🔗 رابط / صور</button>
-      <button type="button" id="shareChapterBtn" class="btn btn-ghost hidden" aria-label="مشاركة رابط الفصل">مشاركة</button>
+      <button type="button" id="topbarImportBtn" class="btn btn-ghost desktop-only-action" aria-label="فتح رابط فصل أو رفع صور محلية" title="فتح رابط فصل مباشر أو صور من جهازك"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-link-2" /></svg><span>رابط / صور</span></button>
+      <button type="button" id="shareChapterBtn" class="btn btn-ghost hidden" aria-label="مشاركة رابط الفصل"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-share-2" /></svg><span>مشاركة</span></button>
       <input id="localFilesInput" type="file" accept="image/*" multiple hidden />
-      <button type="button" id="openDrawerBtn" class="btn btn-ghost hidden">الإخراج والصوت</button>
-      <button type="button" id="topbarInstallBtn" class="btn btn-install hidden" aria-label="تثبيت مانغا موشن كتطبيق على جهازك" title="تثبيت كتطبيق للهاتف أو الكمبيوتر">📲 تثبيت</button>
-      <a id="adminPanelNavBtn" href="/admin" class="btn btn-admin-shortcut hidden" aria-label="لوحة الإدارة" title="لوحة إدارة مانغا موشن"><span aria-hidden="true">🛡️</span><span class="admin-shortcut-label"> الإدارة</span></a>
+      <button type="button" id="openDrawerBtn" class="btn btn-ghost hidden"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>الإخراج والصوت</span></button>
+      <button type="button" id="topbarInstallBtn" class="btn btn-install hidden" aria-label="تثبيت مانغا موشن كتطبيق على جهازك" title="تثبيت كتطبيق للهاتف أو الكمبيوتر"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-download" /></svg><span>تثبيت</span></button>
+      <a id="adminPanelNavBtn" href="/admin" class="btn btn-admin-shortcut hidden" aria-label="لوحة الإدارة" title="لوحة إدارة مانغا موشن"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-shield" /></svg><span class="admin-shortcut-label">الإدارة</span></a>
       <div class="theme-switcher-wrap">
         <button type="button" id="themeToggleBtn" class="btn theme-pill-btn" aria-haspopup="menu" aria-expanded="false" aria-label="تغيير مظهر الموقع" title="تغيير المظهر (داكن / AMOLED / ورقي / نهاري)">
-          <span id="themeToggleIcon" aria-hidden="true">🌙</span>
+          <span id="themeToggleIcon" class="theme-ico-slot" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-moon" /></svg></span>
           <span id="themeToggleLabel" class="theme-pill-label">داكن</span>
         </button>
       </div>
@@ -130,10 +130,10 @@
       </div>
       <div class="home-hero-actions">
         <button type="button" id="homeContinueBtn" class="btn btn-primary hidden"></button>
-        <button type="button" id="homeInstallBtn" class="btn btn-install hidden" style="display:none !important;">📲 تثبيت كتطبيق</button>
-        <button type="button" id="openPickerBtn" class="btn btn-picker">🎲 اختر لي</button>
-        <button type="button" id="homeLatestBtn" class="btn">🔥 الأحدث</button>
-        <button type="button" id="homeDemoBtn" class="btn btn-ghost">▶ عرض تجريبي</button>
+        <button type="button" id="homeInstallBtn" class="btn btn-install hidden" style="display:none !important;"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-smartphone" /></svg><span>تثبيت كتطبيق</span></button>
+        <button type="button" id="openPickerBtn" class="btn btn-picker"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-shuffle" /></svg><span>اختر لي</span></button>
+        <button type="button" id="homeLatestBtn" class="btn"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-flame" /></svg><span>الأحدث</span></button>
+        <button type="button" id="homeDemoBtn" class="btn btn-ghost"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>عرض تجريبي</span></button>
       </div>
     </div>
 
@@ -152,15 +152,15 @@
           <p id="heroDesc" class="hero-desc"></p>
           <div id="heroGenres" class="hero-genres"></div>
           <div class="hero-cta-row">
-            <button type="button" id="heroReadBtn" class="btn btn-primary hero-cta-primary">▶ ابدأ القراءة الآن</button>
+            <button type="button" id="heroReadBtn" class="btn btn-primary hero-cta-primary"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>ابدأ القراءة الآن</span></button>
             <button type="button" id="heroDetailsBtn" class="btn hero-cta-secondary">كل الفصول</button>
           </div>
         </div>
       </div>
       <div class="hero-nav-bar">
         <div class="hero-arrows">
-          <button type="button" id="heroPrevBtn" class="hero-arrow-btn" aria-label="العمل السابق">❯</button>
-          <button type="button" id="heroNextBtn" class="hero-arrow-btn" aria-label="العمل التالي">❮</button>
+          <button type="button" id="heroPrevBtn" class="hero-arrow-btn" aria-label="العمل السابق"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg></button>
+          <button type="button" id="heroNextBtn" class="hero-arrow-btn" aria-label="العمل التالي"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
         </div>
         <div id="heroDots" class="hero-dots" role="tablist" aria-label="شرائح الأعمال المختارة"></div>
         <span id="heroCounter" class="hero-counter" dir="ltr">1 / 8</span>
@@ -203,7 +203,7 @@
             <option value="latest">آخر تحديث</option>
             <option value="newest">الأحدث</option>
           </select>
-          <button type="button" id="mdFiltersToggleBtn" class="btn md-filters-toggle" aria-expanded="false" aria-controls="mdFiltersPanel">⚙️ تصفية <span id="mdFilterCountBadge" class="filter-count-badge hidden">0</span></button>
+          <button type="button" id="mdFiltersToggleBtn" class="btn md-filters-toggle" aria-expanded="false" aria-controls="mdFiltersPanel"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>تصفية</span> <span id="mdFilterCountBadge" class="filter-count-badge hidden">0</span></button>
           <button type="submit" id="mdSearchBtn" class="btn btn-primary">بحث</button>
         </form>
       </div>
@@ -253,7 +253,7 @@
     <section id="weeklyPickSection" class="weekly-pick-bar hidden" aria-label="تصويت عمل الأسبوع">
       <div class="weekly-pick-head">
         <div>
-          <strong>🏆 عمل الأسبوع — تصويت القرّاء</strong>
+          <strong class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-trophy" /></svg> عمل الأسبوع — تصويت القرّاء</strong>
           <span id="weeklyPickMeta" class="weekly-pick-meta">صوّت لعملك المفضل هذا الأسبوع</span>
         </div>
         <button type="button" id="weeklyPickToggleBtn" class="btn btn-ghost" style="min-height:30px; padding:4px 10px; font-size:12px;">إخفاء</button>
@@ -265,13 +265,13 @@
       <!-- Clean Manga-Slayer-Inspired Top App Bar -->
       <div class="series-appbar">
         <div class="series-appbar-start">
-          <button type="button" id="mdBackToGridBtn" class="series-icon-btn" aria-label="رجوع لقائمة المانغا" title="رجوع للقائمة">→</button>
+          <button type="button" id="mdBackToGridBtn" class="series-icon-btn" aria-label="رجوع لقائمة المانغا" title="رجوع للقائمة"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-arrow-right" /></svg></button>
           <span id="seriesAppbarTitle" class="series-appbar-title">تفاصيل العمل</span>
         </div>
         <div class="series-appbar-end">
-          <button type="button" id="seriesAppbarCommentsBtn" class="series-icon-btn" aria-label="التعليقات والتقييمات" title="التعليقات والتقييمات">💬</button>
-          <button type="button" id="mdFavBtn" class="series-icon-btn" aria-label="إضافة للمفضلة" title="المفضلة">♡</button>
-          <button type="button" id="seriesMoreActionsBtn" class="series-icon-btn" aria-haspopup="true" aria-expanded="false" aria-label="خيارات إضافية" title="خيارات العمل (أوفلاين، دمج، إبلاغ)">⋮</button>
+          <button type="button" id="seriesAppbarCommentsBtn" class="series-icon-btn" aria-label="التعليقات والتقييمات" title="التعليقات والتقييمات"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-message-square" /></svg></button>
+          <button type="button" id="mdFavBtn" class="series-icon-btn" aria-label="إضافة للمفضلة" title="المفضلة"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-heart" /></svg></button>
+          <button type="button" id="seriesMoreActionsBtn" class="series-icon-btn" aria-haspopup="true" aria-expanded="false" aria-label="خيارات إضافية" title="خيارات العمل (أوفلاين، دمج، إبلاغ)"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-ellipsis-vertical" /></svg></button>
         </div>
       </div>
 
@@ -279,12 +279,12 @@
       <div id="seriesMoreTray" class="series-more-tray hidden" role="group" aria-label="خيارات العمل الإضافية">
         <form id="seriesMarkUpToForm" class="series-mark-upto-form" autocomplete="off">
           <input id="seriesMarkUpToInput" type="number" step="any" min="0" class="url-input" aria-label="تحديد كل الفصول حتى هذا الرقم كمقروءة" placeholder="واصل فصل رقم…" />
-          <button type="submit" class="btn btn-compact btn-primary">✓ تحديد كمقروء</button>
+          <button type="submit" class="btn btn-compact btn-primary"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-check" /></svg><span>تحديد كمقروء</span></button>
         </form>
-        <button type="button" id="mdSaveOfflineBtn" class="btn btn-compact hidden" aria-label="حفظ 5 فصول للقراءة بدون إنترنت">📥 حفظ 5 أوفلاين</button>
+        <button type="button" id="mdSaveOfflineBtn" class="btn btn-compact hidden" aria-label="حفظ 5 فصول للقراءة بدون إنترنت"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-download" /></svg><span>حفظ 5 أوفلاين</span></button>
         <button type="button" id="mdMergeSourcesBtn" class="btn btn-compact btn-showcase hidden">دمج الفصول الناقصة من المصادر</button>
         <button type="button" id="mdSwitchLangBtn" class="btn btn-compact btn-showcase hidden"></button>
-        <button type="button" id="mdReportSeriesBtn" class="btn btn-compact btn-ghost" aria-label="الإبلاغ عن مشكلة في هذا العمل" title="إبلاغ عن مشكلة">🚩 إبلاغ عن مشكلة</button>
+        <button type="button" id="mdReportSeriesBtn" class="btn btn-compact btn-ghost" aria-label="الإبلاغ عن مشكلة في هذا العمل" title="إبلاغ عن مشكلة"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-flag" /></svg><span>إبلاغ عن مشكلة</span></button>
       </div>
 
       <!-- Compact Side-by-Side Series Hero Card -->
@@ -304,22 +304,22 @@
         <!-- 4-Column Quick Metric & Action Strip (Inspired by Manga Slayer) -->
         <div class="series-slayer-strip">
           <button type="button" id="seriesMetricRatingBtn" class="slayer-metric-tile" title="تقييم العمل">
-            <span class="slayer-metric-icon is-star" aria-hidden="true">★</span>
+            <span class="slayer-metric-icon is-star" aria-hidden="true"><svg class="ico ico-metric" aria-hidden="true"><use href="/icons.svg#i-star-fill" /></svg></span>
             <strong id="seriesMetricRatingVal">—</strong>
             <small id="seriesMetricRatingSub">التقييم</small>
           </button>
           <div class="slayer-metric-tile" title="تقدمك في القراءة">
-            <span class="slayer-metric-icon" aria-hidden="true">📖</span>
+            <span class="slayer-metric-icon" aria-hidden="true"><svg class="ico ico-metric" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg></span>
             <strong id="seriesMetricProgressVal" dir="ltr">0 / 0</strong>
             <small id="seriesMetricProgressSub">مقروء</small>
           </div>
           <button type="button" id="seriesMetricRateBtn" class="slayer-metric-tile" title="أضف تقييمك">
-            <span class="slayer-metric-icon" aria-hidden="true">☆</span>
+            <span class="slayer-metric-icon" aria-hidden="true"><svg class="ico ico-metric" aria-hidden="true"><use href="/icons.svg#i-star" /></svg></span>
             <strong>قيّم</strong>
             <small>إضافة تقييم</small>
           </button>
           <label class="slayer-metric-tile slayer-mylist-tile" title="حالة المانغا في مكتبتي">
-            <span class="slayer-metric-icon is-accent" aria-hidden="true">▶</span>
+            <span class="slayer-metric-icon is-accent" aria-hidden="true"><svg class="ico ico-metric" aria-hidden="true"><use href="/icons.svg#i-circle-play" /></svg></span>
             <strong id="seriesMetricListVal">قائمتي</strong>
             <small id="seriesMetricListSub">أضف للمكتبة</small>
             <select id="mdLibStatusSelect" class="slayer-hidden-select" aria-label="حالة المانغا في مكتبتي">
@@ -328,7 +328,7 @@
               <option value="plan">للقراءة لاحقاً</option>
               <option value="completed">مكتملة</option>
               <option value="on_hold">متوقفة مؤقتاً</option>
-              <option value="__remove">✕ إزالة من المكتبة</option>
+              <option value="__remove">إزالة من المكتبة</option>
             </select>
           </label>
         </div>
@@ -390,27 +390,27 @@
         <div class="community-card">
           <div class="community-rating-row">
             <div>
-              <h3 style="font-size:15px; font-weight:900;">⭐ تقييم القرّاء</h3>
+              <h3 class="inline-ico-head" style="font-size:15px; font-weight:900;"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-star" /></svg> تقييم القرّاء</h3>
               <p id="seriesRatingSummary" class="hint-text">لا توجد تقييمات بعد — كن أول من يقيّم!</p>
             </div>
             <div id="seriesStarPicker" class="star-picker" role="group" aria-label="قيّم هذا العمل من 1 إلى 5 نجوم">
-              <button type="button" class="star-btn" data-star="1" aria-label="1 نجمة">★</button>
-              <button type="button" class="star-btn" data-star="2" aria-label="2 نجوم">★</button>
-              <button type="button" class="star-btn" data-star="3" aria-label="3 نجوم">★</button>
-              <button type="button" class="star-btn" data-star="4" aria-label="4 نجوم">★</button>
-              <button type="button" class="star-btn" data-star="5" aria-label="5 نجوم">★</button>
+              <button type="button" class="star-btn" data-star="1" aria-label="1 نجمة"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-star-fill" /></svg></button>
+              <button type="button" class="star-btn" data-star="2" aria-label="2 نجوم"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-star-fill" /></svg></button>
+              <button type="button" class="star-btn" data-star="3" aria-label="3 نجوم"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-star-fill" /></svg></button>
+              <button type="button" class="star-btn" data-star="4" aria-label="4 نجوم"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-star-fill" /></svg></button>
+              <button type="button" class="star-btn" data-star="5" aria-label="5 نجوم"><svg class="ico ico-lg" aria-hidden="true"><use href="/icons.svg#i-star-fill" /></svg></button>
             </div>
           </div>
         </div>
 
         <div class="community-card">
-          <h3 style="font-size:15px; font-weight:900;">💬 التعليقات والمراجعات</h3>
+          <h3 class="inline-ico-head" style="font-size:15px; font-weight:900;"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-message-square" /></svg> التعليقات والمراجعات</h3>
           <form id="seriesCommentForm" class="comment-form">
             <textarea id="seriesCommentInput" rows="3" maxlength="600" enterkeyhint="send" placeholder="شارك رأيك حول العمل (بدون حرق أو فعّل خيار الحرق بالأسفل)…"></textarea>
             <div class="comment-form-bar">
               <label class="check-row">
                 <input id="seriesCommentSpoiler" type="checkbox" />
-                <span>⚠️ يحتوي على حرق (Spoiler)</span>
+                <span>يحتوي على حرق (Spoiler)</span>
               </label>
               <button type="submit" id="seriesCommentSubmitBtn" class="btn btn-primary">إرسال التعليق</button>
             </div>
@@ -454,11 +454,11 @@
         </div>
         <div class="lib-stat-tile">
           <strong id="statStreakDays">0</strong>
-          <span>🔥 سلسلة الأيام</span>
+          <span>سلسلة الأيام</span>
         </div>
         <div class="lib-stat-tile">
           <strong id="statReadingHours">0</strong>
-          <span>⏱️ ساعات قراءة</span>
+          <span>ساعات قراءة</span>
         </div>
       </div>
 
@@ -474,9 +474,9 @@
           <span>ربط بحساب Google</span>
         </button>
         <button type="button" id="libUnlinkGoogleBtn" class="btn btn-ghost hidden" title="فك ربط Google مع الإبقاء على حسابك المحلي ومكتبتك">فك ربط Google</button>
-        <a id="libAdminPanelBtn" href="/admin" class="btn btn-primary hidden" style="text-decoration:none;">🛡️ لوحة الإدارة</a>
-        <button type="button" id="libCheckUpdatesBtn" class="btn">🔔 فحص الفصول الجديدة</button>
-        <button type="button" id="libClearOfflineBtn" class="btn hidden">🗑️ مسح الأوفلاين</button>
+        <a id="libAdminPanelBtn" href="/admin" class="btn btn-primary hidden" style="text-decoration:none;"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-shield" /></svg><span>لوحة الإدارة</span></a>
+        <button type="button" id="libCheckUpdatesBtn" class="btn"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-bell" /></svg><span>فحص الفصول الجديدة</span></button>
+        <button type="button" id="libClearOfflineBtn" class="btn hidden"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-trash-2" /></svg><span>مسح الأوفلاين</span></button>
         <button type="button" id="libExportBtn" class="btn">تصدير نسخة احتياطية</button>
         <label class="btn" title="استيراد ملف مكتبتك وتقدمك">
           استيراد نسخة
@@ -501,7 +501,7 @@
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="plan">للقراءة لاحقاً</button>
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="completed">مكتملة</button>
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="on_hold">متوقفة</button>
-        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="favorite">المفضلة ♥</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="favorite">المفضلة</button>
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="history">سجل القراءة</button>
       </div>
     </div>
@@ -513,11 +513,11 @@
     <!-- Clean Context & Chapter Navigation Strip -->
     <div class="status-strip">
       <div class="status-left">
-        <button type="button" id="readerBackHomeBtn" class="btn btn-compact" title="العودة لقائمة المانغا">→ القائمة</button>
+        <button type="button" id="readerBackHomeBtn" class="btn btn-compact btn-ghost" title="العودة لقائمة المانغا"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-arrow-right" /></svg><span>القائمة</span></button>
         <span id="chapterTitle" class="chapter-title">مانغا موشن</span>
         <span id="directorModeBadge" class="badge badge-neutral">جارٍ التحضير...</span>
         <button type="button" id="toggleCreditsBtn" class="badge badge-btn" style="display:none;"></button>
-        <button type="button" id="readerOpenStudioBtn" class="btn btn-compact reader-studio-inline-btn" aria-label="استوديو الإخراج والصوت" title="استوديو الإخراج والصوت">🎛️</button>
+        <button type="button" id="readerOpenStudioBtn" class="btn btn-compact btn-ghost reader-studio-inline-btn" aria-label="استوديو الإخراج والصوت" title="استوديو الإخراج والصوت"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg></button>
       </div>
 
       <div class="mode-switch reader-mode-bar" title="اختر وضع القراءة المفضل">
@@ -530,31 +530,31 @@
       <div class="reader-rail-wrap">
       <div class="status-right" id="readerToolsRail">
         <div id="chapterNavGroup" class="chapter-nav-group" style="display:none;">
-          <button type="button" id="prevChapterBtn" class="btn btn-ghost" style="padding:5px 9px;" disabled>▶ السابق</button>
+          <button type="button" id="prevChapterBtn" class="btn btn-ghost" style="padding:5px 9px;" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg><span>السابق</span></button>
           <select id="chapterPickerSelect" class="chapter-picker" title="اختر أي فصل من المانغا"></select>
-          <button type="button" id="nextChapterBtn" class="btn btn-primary" style="padding:5px 10px;" disabled>التالي ◀</button>
+          <button type="button" id="nextChapterBtn" class="btn btn-primary" style="padding:5px 10px;" disabled><span>التالي</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
         </div>
 
-        <button type="button" id="openPageThumbsBtn" class="btn" aria-label="لوحة صفحات الفصل" title="لوحة الصفحات (G)">📑 الصفحات</button>
+        <button type="button" id="openPageThumbsBtn" class="btn" aria-label="لوحة صفحات الفصل" title="لوحة الصفحات (G)"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-layout-grid" /></svg><span>الصفحات</span></button>
         <div class="switch-source-wrap">
-          <button type="button" id="switchSourceBtn" class="btn" aria-haspopup="menu" aria-expanded="false" title="تبديل مصدر الفصل الحالي بضغطة">🔄 المصدر</button>
+          <button type="button" id="switchSourceBtn" class="btn" aria-haspopup="menu" aria-expanded="false" title="تبديل مصدر الفصل الحالي بضغطة"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-refresh-cw" /></svg><span>المصدر</span></button>
           <div id="switchSourceMenu" class="switch-source-menu hidden" role="menu" aria-label="مصادر بديلة للفصل"></div>
         </div>
-        <button type="button" id="readerSaveOfflineBtn" class="btn" title="حفظ هذا الفصل للقراءة بدون إنترنت">📥 أوفلاين</button>
-        <button type="button" id="readerLikeBtn" class="btn" aria-label="أعجبني هذا الفصل" title="أعجبني">♡ <span id="readerLikeCount">0</span></button>
-        <button type="button" id="readerCommentsBtn" class="btn" aria-label="تعليقات الفصل" title="تعليقات الفصل">💬 <span id="readerCommentsCount">0</span></button>
+        <button type="button" id="readerSaveOfflineBtn" class="btn" title="حفظ هذا الفصل للقراءة بدون إنترنت"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-download" /></svg><span>أوفلاين</span></button>
+        <button type="button" id="readerLikeBtn" class="btn" aria-label="أعجبني هذا الفصل" title="أعجبني"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-heart" /></svg> <span id="readerLikeCount">0</span></button>
+        <button type="button" id="readerCommentsBtn" class="btn" aria-label="تعليقات الفصل" title="تعليقات الفصل"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-message-square" /></svg> <span id="readerCommentsCount">0</span></button>
         <div class="reader-display-wrap">
-          <button type="button" id="readerDisplayBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات الإضاءة وحماية العين" title="إضاءة وحماية العين">🔆 العرض</button>
+          <button type="button" id="readerDisplayBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات الإضاءة وحماية العين" title="إضاءة وحماية العين"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sun" /></svg><span>العرض</span></button>
           <div id="readerDisplayPopover" class="reader-display-popover hidden" role="dialog" aria-label="إعدادات عرض القارئ">
             <div class="rdp-head">
-              <strong>🔆 إضاءة وحماية العين</strong>
+              <strong class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sun" /></svg> إضاءة وحماية العين</strong>
               <button type="button" id="rdpResetBtn" class="btn btn-ghost" style="min-height:28px; padding:2px 8px; font-size:11px;">إعادة ضبط</button>
             </div>
             <div class="rdp-presets">
               <button type="button" class="rdp-preset-btn" data-rdp-preset="default">افتراضي</button>
-              <button type="button" class="rdp-preset-btn" data-rdp-preset="night">🌙 ليلي</button>
-              <button type="button" class="rdp-preset-btn" data-rdp-preset="warm">📜 دافئ</button>
-              <button type="button" class="rdp-preset-btn" data-rdp-preset="crisp">✒️ توضيح</button>
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="night"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-moon" /></svg><span>ليلي</span></button>
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="warm"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg><span>دافئ</span></button>
+              <button type="button" class="rdp-preset-btn" data-rdp-preset="crisp"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-contrast" /></svg><span>توضيح</span></button>
             </div>
             <div class="slider-row">
               <span>السطوع</span>
@@ -575,11 +575,11 @@
         </div>
 
         <div class="reader-tools-wrap">
-          <button type="button" id="readerCinemaToolsBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات المشهد والصوت" title="إعدادات المشهد والصوت والريلز">⚙️ المشهد</button>
+          <button type="button" id="readerCinemaToolsBtn" class="btn" aria-haspopup="dialog" aria-expanded="false" aria-label="إعدادات المشهد والصوت" title="إعدادات المشهد والصوت والريلز"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>المشهد</span></button>
           <div id="readerCinemaToolsPopover" class="reader-tools-popover hidden" role="dialog" aria-label="إعدادات العرض السينمائي">
             <div class="rdp-head">
-              <strong>⚙️ إعدادات المشهد والصوت</strong>
-              <button type="button" id="closeCinemaToolsBtn" class="btn btn-ghost" style="min-height:26px; padding:2px 8px; font-size:11px;" aria-label="إغلاق">✕</button>
+              <strong class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg> إعدادات المشهد والصوت</strong>
+              <button type="button" id="closeCinemaToolsBtn" class="btn btn-ghost" style="min-height:26px; padding:2px 8px; font-size:11px;" aria-label="إغلاق"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
             </div>
             <label class="rtp-field">
               <span>نمط العرض</span>
@@ -600,27 +600,27 @@
             <label class="rtp-field">
               <span>جو الصوت</span>
               <select id="audioMoodSelect" class="mini-select" aria-label="جو الصوت أثناء القراءة" title="اختر جو القراءة">
-                <option value="paper_only" selected>📄 ورق فقط (هادئ)</option>
-                <option value="rain">🌧️ مطر هادئ</option>
-                <option value="fireplace">🔥 نار مدفأة</option>
-                <option value="night_calm">🌙 ليل هادئ</option>
-                <option value="outdoor_breeze">🍃 نسيم لطيف</option>
-                <option value="story">🎬 مؤثرات القصة (AI/مخرج)</option>
+                <option value="paper_only" selected>ورق فقط (هادئ)</option>
+                <option value="rain">مطر هادئ</option>
+                <option value="fireplace">نار مدفأة</option>
+                <option value="night_calm">ليل هادئ</option>
+                <option value="outdoor_breeze">نسيم لطيف</option>
+                <option value="story">مؤثرات القصة (المخرج)</option>
               </select>
             </label>
             <div class="rtp-actions">
-              <button type="button" id="bubbleZoomBtn" class="btn" aria-label="تكبير فقاعة الحوار">🔍 تكبير الحوار</button>
-              <button type="button" id="quickReelBtn" class="btn btn-reel" aria-label="تصدير ريلز 9:16" title="حوّل المشهد إلى ريلز 9:16">🎬 تصدير ريلز</button>
-              <button type="button" id="muteBtn" class="btn" aria-label="تشغيل أو كتم الصوت">🔇 الصوت</button>
+              <button type="button" id="bubbleZoomBtn" class="btn" aria-label="تكبير فقاعة الحوار"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-zoom-in" /></svg><span>تكبير الحوار</span></button>
+              <button type="button" id="quickReelBtn" class="btn btn-reel" aria-label="تصدير ريلز 9:16" title="حوّل المشهد إلى ريلز 9:16"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-film" /></svg><span>تصدير ريلز</span></button>
+              <button type="button" id="muteBtn" class="btn" aria-label="تشغيل أو كتم الصوت"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-volume-x" /></svg><span>الصوت</span></button>
             </div>
           </div>
         </div>
 
-        <button type="button" id="readerImmersiveBtn" class="btn" aria-label="وضع التركيز وإخفاء الأشرطة" title="وضع التركيز (إخفاء الأشرطة)">👁️ تركيز</button>
-        <button type="button" id="readerReportBtn" class="btn btn-ghost" aria-label="الإبلاغ عن مشكلة في الفصل" title="إبلاغ عن صور معطّلة أو فصل ناقص">🚩 إبلاغ</button>
-        <button type="button" id="fullscreenBtn" class="btn" aria-label="ملء الشاشة">⛶</button>
+        <button type="button" id="readerImmersiveBtn" class="btn" aria-label="وضع التركيز وإخفاء الأشرطة" title="وضع التركيز (إخفاء الأشرطة)"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-eye" /></svg><span>تركيز</span></button>
+        <button type="button" id="readerReportBtn" class="btn btn-ghost" aria-label="الإبلاغ عن مشكلة في الفصل" title="إبلاغ عن صور معطّلة أو فصل ناقص"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-flag" /></svg><span>إبلاغ</span></button>
+        <button type="button" id="fullscreenBtn" class="btn" aria-label="ملء الشاشة"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-maximize-2" /></svg></button>
       </div>
-      <button type="button" id="readerRailMoreBtn" class="reader-rail-more" aria-label="عرض المزيد من الأدوات والخيارات" title="اسحب أو اضغط لعرض باقي الأدوات">‹ خيارات</button>
+      <button type="button" id="readerRailMoreBtn" class="reader-rail-more" aria-label="عرض المزيد من الأدوات والخيارات" title="اسحب أو اضغط لعرض باقي الأدوات"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg><span>خيارات</span></button>
       </div>
     </div>
 
@@ -639,7 +639,7 @@
           <option value="height">ملائم للارتفاع</option>
         </select>
 
-        <button type="button" id="classicAutoScrollBtn" class="btn btn-compact" aria-label="تشغيل التمرير التلقائي">▶ تمرير تلقائي</button>
+        <button type="button" id="classicAutoScrollBtn" class="btn btn-compact" aria-label="تشغيل التمرير التلقائي"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>تمرير تلقائي</span></button>
 
         <select id="classicAutoSpeedSelect" class="mini-select" aria-label="سرعة التمرير التلقائي">
           <option value="26">بطيء جداً (0.6x)</option>
@@ -659,21 +659,21 @@
       <div id="classicPagesContainer" class="classic-pages layout-strip fit-comfortable"></div>
 
       <div id="classicSingleNav" class="classic-single-nav hidden">
-        <button type="button" id="classicPrevPageBtn" class="btn">▶ الصفحة السابقة</button>
+        <button type="button" id="classicPrevPageBtn" class="btn"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg><span>الصفحة السابقة</span></button>
         <input id="classicPageSlider" class="timeline-slider" type="range" min="0" max="0" value="0" aria-label="شريط الصفحات" />
-        <button type="button" id="classicNextPageBtn" class="btn btn-primary">الصفحة التالية ◀</button>
+        <button type="button" id="classicNextPageBtn" class="btn btn-primary"><span>الصفحة التالية</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
       </div>
 
       <div id="classicEndBar" class="classic-end-bar">
-        <button type="button" id="classicPrevChBtn" class="btn" disabled>▶ الفصل السابق</button>
-        <button type="button" id="classicTopBtn" class="btn">↑ أعلى الفصل</button>
-        <button type="button" id="classicNextChBtn" class="btn btn-primary" disabled>الفصل التالي ◀</button>
+        <button type="button" id="classicPrevChBtn" class="btn" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg><span>الفصل السابق</span></button>
+        <button type="button" id="classicTopBtn" class="btn"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-up" /></svg><span>أعلى الفصل</span></button>
+        <button type="button" id="classicNextChBtn" class="btn btn-primary" disabled><span>الفصل التالي</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
       </div>
 
       <div id="classicFloatingPill" class="classic-floating-pill hidden" aria-live="polite">1 / 1</div>
-      <button type="button" id="immersiveExitBtn" class="immersive-exit-btn hidden" aria-label="إظهار أشرطة القارئ">إظهار الأدوات ✕</button>
+      <button type="button" id="immersiveExitBtn" class="immersive-exit-btn hidden" aria-label="إظهار أشرطة القارئ"><span>إظهار الأدوات</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
       <div id="classicAutoFab" class="classic-auto-fab hidden" role="group" aria-label="التحكم بالتمرير التلقائي">
-        <button type="button" id="classicFabToggleBtn" class="classic-fab-btn" aria-label="تشغيل أو إيقاف التمرير التلقائي">▶ تلقائي</button>
+        <button type="button" id="classicFabToggleBtn" class="classic-fab-btn" aria-label="تشغيل أو إيقاف التمرير التلقائي"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>تلقائي</span></button>
         <button type="button" id="classicFabSpeedBtn" class="classic-fab-speed" aria-label="تغيير سرعة التمرير التلقائي">1.0x</button>
       </div>
     </section>
@@ -684,14 +684,14 @@
         <canvas id="cinemaCanvas" width="1280" height="720"></canvas>
 
         <div id="navNextZone" class="nav-zone nav-zone-left" title="المشهد التالي (← أو عجلة الفأرة)">
-          <span class="nav-arrow-pill">◀ التالي</span>
+          <span class="nav-arrow-pill"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg> التالي</span>
         </div>
         <div id="navPrevZone" class="nav-zone nav-zone-right" title="المشهد السابق (→)">
-          <span class="nav-arrow-pill">السابق ▶</span>
+          <span class="nav-arrow-pill">السابق <svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg></span>
         </div>
 
         <div id="scrollModeHint" class="scroll-mode-hint hidden">
-          📜 مرّر للأسفل للتحكم السينمائي بالمشاهد
+          <svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-scroll-text" /></svg> مرّر للأسفل للتحكم السينمائي بالمشاهد
         </div>
 
         <div id="loadingBadge" class="loading-badge hidden">
@@ -700,12 +700,12 @@
         </div>
 
         <div id="startOverlay" class="stage-overlay-start">
-          <button type="button" id="bigStartBtn" class="big-start-btn">▶ ابدأ التشغيل التلقائي</button>
+          <button type="button" id="bigStartBtn" class="big-start-btn"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>ابدأ التشغيل التلقائي</span></button>
           <div class="overlay-alt-modes" role="group" aria-label="أوضاع قراءة بديلة">
-            <button type="button" class="overlay-mode-pill" data-overlay-mode="interactive">👆 يدوي بوتيرتك</button>
-            <button type="button" class="overlay-mode-pill" data-overlay-mode="scroll">📜 تمرير سينمائي</button>
-            <button type="button" class="overlay-mode-pill" data-overlay-mode="classic">📖 قراءة عادية</button>
-            <button type="button" class="overlay-mode-pill" data-overlay-action="tools">⚙️ خيارات المشهد</button>
+            <button type="button" class="overlay-mode-pill" data-overlay-mode="interactive"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-hand" /></svg><span>يدوي بوتيرتك</span></button>
+            <button type="button" class="overlay-mode-pill" data-overlay-mode="scroll"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-scroll-text" /></svg><span>تمرير سينمائي</span></button>
+            <button type="button" class="overlay-mode-pill" data-overlay-mode="classic"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg><span>قراءة عادية</span></button>
+            <button type="button" class="overlay-mode-pill" data-overlay-action="tools"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>خيارات المشهد</span></button>
           </div>
           <div id="overlaySubtitle" class="overlay-subtitle-text">
             اختر طريقة القراءة التي تناسبك — يمكنك التبديل في أي وقت من الشريط العلوي.
@@ -716,15 +716,15 @@
         <div id="fsHud" class="fs-hud" aria-label="أدوات التحكم بوضع ملء الشاشة">
           <div class="fs-top-bar">
             <div class="fs-top-right">
-              <button type="button" id="fsExitTopBtn" class="fs-pill-btn" aria-label="خروج من ملء الشاشة">✕ خروج</button>
+              <button type="button" id="fsExitTopBtn" class="fs-pill-btn" aria-label="خروج من ملء الشاشة"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg><span>خروج</span></button>
               <div class="fs-title-stack">
                 <strong id="fsChapterTitle">مانغا موشن</strong>
                 <span id="fsProgressMeta">صفحة 0/0 • مشهد 0/0</span>
               </div>
             </div>
             <div class="fs-top-left">
-              <button type="button" id="fsPrevChapterBtn" class="fs-pill-btn" disabled>▶ الفصل السابق</button>
-              <button type="button" id="fsNextChapterBtn" class="fs-pill-btn fs-pill-primary" disabled>الفصل التالي ◀</button>
+              <button type="button" id="fsPrevChapterBtn" class="fs-pill-btn" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg><span>الفصل السابق</span></button>
+              <button type="button" id="fsNextChapterBtn" class="fs-pill-btn fs-pill-primary" disabled><span>الفصل التالي</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
             </div>
           </div>
 
@@ -737,18 +737,18 @@
             <div class="fs-controls-row">
               <div class="fs-btn-group">
                 <button type="button" id="fsPrevPanelBtn" class="fs-icon-btn" aria-label="المشهد السابق">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                  <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg>
                 </button>
-                <button type="button" id="fsPlayPauseBtn" class="fs-pill-btn fs-pill-primary" aria-label="تشغيل أو إيقاف تلقائي">⏸ إيقاف</button>
+                <button type="button" id="fsPlayPauseBtn" class="fs-pill-btn fs-pill-primary" aria-label="تشغيل أو إيقاف تلقائي"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-pause" /></svg><span>إيقاف</span></button>
                 <button type="button" id="fsNextPanelBtn" class="fs-icon-btn" aria-label="المشهد التالي">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M16 5v14L5 12z"/></svg>
+                  <svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg>
                 </button>
               </div>
               <div class="fs-btn-group">
                 <button type="button" id="fsSpeedBtn" class="fs-pill-btn" aria-label="تغيير السرعة">1.0x</button>
-                <button type="button" id="fsBubbleZoomBtn" class="fs-pill-btn" aria-label="تكبير فقاعة الحوار">🔍</button>
-                <button type="button" id="fsMuteBtn" class="fs-icon-btn" aria-label="تشغيل أو كتم الصوت">🔇</button>
-                <button type="button" id="fsExitBtn" class="fs-icon-btn" aria-label="خروج من ملء الشاشة">✕</button>
+                <button type="button" id="fsBubbleZoomBtn" class="fs-pill-btn" aria-label="تكبير فقاعة الحوار"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-zoom-in" /></svg></button>
+                <button type="button" id="fsMuteBtn" class="fs-icon-btn" aria-label="تشغيل أو كتم الصوت"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-volume-x" /></svg></button>
+                <button type="button" id="fsExitBtn" class="fs-icon-btn" aria-label="خروج من ملء الشاشة"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
               </div>
             </div>
           </div>
@@ -756,7 +756,7 @@
 
         <div id="chapterEndOverlay" class="chapter-end-overlay hidden">
           <div class="chapter-end-card">
-            <div style="font-size:28px;">🎬</div>
+            <div class="end-card-ico" aria-hidden="true"><svg class="ico ico-xl" aria-hidden="true"><use href="/icons.svg#i-circle-check" /></svg></div>
             <h3 id="endOverlayTitle">انتهى الفصل</h3>
             <div id="endOverlayNextName" class="chapter-end-next-name"></div>
             <div id="endCountdownWrap" class="countdown-track" style="display:none;">
@@ -764,9 +764,9 @@
             </div>
             <div id="endCountdownText" style="font-size:12.5px; color:var(--text-2);"></div>
             <div class="chapter-end-actions">
-              <button type="button" id="endGoNextBtn" class="btn btn-primary" style="display:none;">▶ انتقل الآن للفصل التالي</button>
+              <button type="button" id="endGoNextBtn" class="btn btn-primary" style="display:none;"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>انتقل الآن للفصل التالي</span></button>
               <button type="button" id="endCancelAutoBtn" class="btn" style="display:none;">إيقاف العدّ التنازلي</button>
-              <button type="button" id="endReplayBtn" class="btn">↻ إعادة الفصل</button>
+              <button type="button" id="endReplayBtn" class="btn"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-rotate-ccw" /></svg><span>إعادة الفصل</span></button>
               <button type="button" id="endCloseBtn" class="btn btn-ghost">إغلاق</button>
             </div>
             <label class="check-row" style="margin-top:4px;">
@@ -788,11 +788,11 @@
 
       <div class="transport-actions">
         <div class="btn-group">
-          <button type="button" id="prevPageBtn" class="btn" disabled>⏮ صفحة سابقة</button>
-          <button type="button" id="prevPanelBtn" class="btn" disabled>⏴ مشهد سابق</button>
-          <button type="button" id="playPauseBtn" class="btn btn-primary" disabled>▶ تشغيل تلقائي</button>
-          <button type="button" id="nextPanelBtn" class="btn" disabled>مشهد تالٍ ⏵</button>
-          <button type="button" id="nextPageBtn" class="btn" disabled>صفحة تالية ⏭</button>
+          <button type="button" id="prevPageBtn" class="btn" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-skip-forward" /></svg><span>صفحة سابقة</span></button>
+          <button type="button" id="prevPanelBtn" class="btn" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg><span>مشهد سابق</span></button>
+          <button type="button" id="playPauseBtn" class="btn btn-primary" disabled><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>تشغيل تلقائي</span></button>
+          <button type="button" id="nextPanelBtn" class="btn" disabled><span>مشهد تالٍ</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
+          <button type="button" id="nextPageBtn" class="btn" disabled><span>صفحة تالية</span><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-skip-back" /></svg></button>
         </div>
 
         <div class="btn-group">
@@ -803,7 +803,7 @@
             <option value="1.25">1.25x (أسرع)</option>
             <option value="1.5">1.5x (سريع)</option>
           </select>
-          <button type="button" id="exportVideoBtn" class="btn" disabled>🎬 تصدير فيديو</button>
+          <button type="button" id="exportVideoBtn" class="btn" disabled><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-film" /></svg><span>تصدير فيديو</span></button>
         </div>
       </div>
     </div>
@@ -823,8 +823,8 @@
   <div id="chapterCommentsBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="chapterCommentsDrawer" class="page-thumbs-drawer closed" aria-label="تعليقات الفصل">
     <div class="drawer-header">
-      <h2 id="chapterCommentsDrawerTitle">💬 تعليقات الفصل</h2>
-      <button type="button" id="closeChapterCommentsBtn" class="btn btn-ghost" aria-label="إغلاق تعليقات الفصل">✕</button>
+      <h2 id="chapterCommentsDrawerTitle" class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-message-square" /></svg><span>تعليقات الفصل</span></h2>
+      <button type="button" id="closeChapterCommentsBtn" class="btn btn-ghost" aria-label="إغلاق تعليقات الفصل"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
     </div>
     <div class="chapter-comments-body">
       <form id="chapterCommentForm" class="comment-form">
@@ -832,7 +832,7 @@
         <div class="comment-form-bar">
           <label class="check-row">
             <input id="chapterCommentSpoiler" type="checkbox" />
-            <span>⚠️ حرق</span>
+            <span>حرق</span>
           </label>
           <button type="submit" id="chapterCommentSubmitBtn" class="btn btn-primary" style="min-height:34px; padding:5px 12px;">إرسال</button>
         </div>
@@ -845,8 +845,8 @@
   <div id="pageThumbsBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="pageThumbsDrawer" class="page-thumbs-drawer closed" aria-label="لوحة صفحات الفصل">
     <div class="drawer-header">
-      <h2 id="pageThumbsTitle">📑 صفحات الفصل</h2>
-      <button type="button" id="closePageThumbsBtn" class="btn btn-ghost" aria-label="إغلاق لوحة الصفحات">✕</button>
+      <h2 id="pageThumbsTitle" class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-layout-grid" /></svg><span>صفحات الفصل</span></h2>
+      <button type="button" id="closePageThumbsBtn" class="btn btn-ghost" aria-label="إغلاق لوحة الصفحات"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
     </div>
     <div id="pageThumbsGrid" class="page-thumbs-grid"></div>
   </aside>
@@ -855,15 +855,15 @@
   <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
   <aside id="studioDrawer" class="studio-drawer closed">
     <div class="drawer-header">
-      <h2>🎛️ استوديو الإخراج والصوت</h2>
-      <button type="button" id="closeDrawerBtn" class="btn btn-ghost" aria-label="إغلاق استوديو الإخراج">✕</button>
+      <h2 class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>استوديو الإخراج والصوت</span></h2>
+      <button type="button" id="closeDrawerBtn" class="btn btn-ghost" aria-label="إغلاق استوديو الإخراج"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
     </div>
 
     <div class="drawer-body">
       <!-- Audio Console (Foley-First, Music OFF by default) -->
       <div class="section-box">
         <h3>
-          <span>🎧 الصوت الواقعي (بدون تشتيت)</span>
+          <span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-headphones" /></svg> الصوت الواقعي (بدون تشتيت)</span>
           <button type="button" id="testSfxBtn" class="btn" style="padding:4px 9px; font-size:11px;">اختبار المؤثر</button>
         </h3>
 
@@ -910,7 +910,7 @@
       <!-- Current Panel Event Editor -->
       <div class="section-box">
         <h3>
-          <span>🎬 تعديل أحداث المشهد الحالي</span>
+          <span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-film" /></svg> تعديل أحداث المشهد الحالي</span>
           <span id="activePanelBadge" style="font-size:11.5px; color:var(--accent);">#-</span>
         </h3>
 
@@ -923,14 +923,14 @@
           <div class="field">
             <label for="panelAmbienceSelect">أجواء المكان</label>
             <select id="panelAmbienceSelect">
-              <option value="silence">🤫 صمت تام</option>
-              <option value="indoor_quiet">🏠 هدوء داخلي</option>
-              <option value="tv_studio">📺 بث تلفزيوني هادئ</option>
-              <option value="stadium_distant">🏟️ همهمة ملعب بعيدة</option>
-              <option value="stadium_loud">🔥 أجواء ملعب مشتعلة</option>
-              <option value="snow_wind">❄️ نسيم ثلج شتوي</option>
-              <option value="outdoor_breeze">🌤️ نسيم خارجي لطيف</option>
-              <option value="rain">🌧️ مطر خفيف</option>
+              <option value="silence">صمت تام</option>
+              <option value="indoor_quiet">هدوء داخلي</option>
+              <option value="tv_studio">بث تلفزيوني هادئ</option>
+              <option value="stadium_distant">همهمة ملعب بعيدة</option>
+              <option value="stadium_loud">أجواء ملعب مشتعلة</option>
+              <option value="snow_wind">نسيم ثلج شتوي</option>
+              <option value="outdoor_breeze">نسيم خارجي لطيف</option>
+              <option value="rain">مطر خفيف</option>
             </select>
           </div>
 
@@ -962,12 +962,12 @@
             <label for="panelAtmoSelect">مؤثر الجو البصري</label>
             <select id="panelAtmoSelect">
               <option value="none">بدون مؤثر بصري</option>
-              <option value="snow">❄️ تساقط ثلج 3D</option>
-              <option value="sunflare">☀️ أشعة شمس ذهبية</option>
-              <option value="floodlights">✨ أضواء ملعب متحركة</option>
-              <option value="steam">☕ بخار كوب ساخن</option>
-              <option value="speedLines">⚡ خطوط حركة سريعة</option>
-              <option value="tensionFocus">👁️ تركيز وتعتيم درامي</option>
+              <option value="snow">تساقط ثلج 3D</option>
+              <option value="sunflare">أشعة شمس ذهبية</option>
+              <option value="floodlights">أضواء ملعب متحركة</option>
+              <option value="steam">بخار كوب ساخن</option>
+              <option value="speedLines">خطوط حركة سريعة</option>
+              <option value="tensionFocus">تركيز وتعتيم درامي</option>
             </select>
           </div>
 
@@ -1013,12 +1013,12 @@
           <textarea id="panelCaptionInput" rows="2" placeholder="اختياري..."></textarea>
         </div>
 
-        <button type="button" id="saveScriptBtn" class="btn btn-primary">💾 حفظ إخراج هذا الفصل للرجوع إليه لاحقاً</button>
+        <button type="button" id="saveScriptBtn" class="btn btn-primary"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-save" /></svg><span>حفظ إخراج هذا الفصل للرجوع إليه لاحقاً</span></button>
       </div>
 
       <!-- Display & Video Export -->
       <div class="section-box">
-        <h3><span>🎥 إعدادات العرض والتصدير</span></h3>
+        <h3><span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-video" /></svg> إعدادات العرض والتصدير</span></h3>
 
         <div class="inline-2">
           <div class="field">
@@ -1039,14 +1039,14 @@
         </div>
 
         <div class="field">
-          <label for="exportScopeSelect">نطاق تصدير الفيديو (WebM)</label>
+          <label for="exportScopeSelect">نطاق تصدير الفيديو</label>
           <select id="exportScopeSelect">
             <option value="page">الصفحة الحالية فقط</option>
             <option value="remaining">من هنا حتى نهاية الفصل</option>
           </select>
         </div>
 
-        <button type="button" id="openAiModalBtn" class="btn btn-ai" style="margin-top:4px;">✨ إعدادات متقدمة: المخرج الذكي AI (اختياري)</button>
+        <button type="button" id="openAiModalBtn" class="btn btn-ai" style="margin-top:4px;"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sparkles" /></svg><span>إعدادات متقدمة: المخرج الذكي AI (اختياري)</span></button>
       </div>
     </div>
   </aside>
@@ -1055,8 +1055,8 @@
   <div id="aiModal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
-        <h3>✨ المخرج الذكي المتسلسل (ربط الصوت بأحداث أي فصل)</h3>
-        <button type="button" id="closeAiModalBtn" class="btn btn-ghost" aria-label="إغلاق نافذة المخرج الذكي">✕</button>
+        <h3 class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sparkles" /></svg> المخرج الذكي المتسلسل (ربط الصوت بأحداث أي فصل)</h3>
+        <button type="button" id="closeAiModalBtn" class="btn btn-ghost" aria-label="إغلاق نافذة المخرج الذكي"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
       </div>
       <p class="hint-text">
         عند لصق أي فصل مانغا جديد، لا نضع أبداً أصواتاً عشوائية. فعّل <b>المخرج الذكي AI</b> ليقرأ صفحات الفصل بالترتيب ويفهم القصة والطقس والأماكن (ثلج، ملعب، طرق باب، هدوء، هتاف...) ثم يحفظ الإخراج تلقائياً على جهازك!
@@ -1088,7 +1088,7 @@
 
       <div class="inline-2">
         <button type="button" id="aiDirectPageBtn" class="btn">تحليل الصفحة الحالية</button>
-        <button type="button" id="aiDirectFullChapterBtn" class="btn btn-ai">✨ تحليل الفصل بالكامل وحفظه</button>
+        <button type="button" id="aiDirectFullChapterBtn" class="btn btn-ai"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sparkles" /></svg><span>تحليل الفصل بالكامل وحفظه</span></button>
       </div>
 
       <div id="aiProgressWrap" class="progress-bar-wrap" style="display:none;">
@@ -1102,8 +1102,8 @@
   <div id="installAppModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="تثبيت تطبيق مانغا موشن">
     <div class="modal" style="max-width:460px;">
       <div class="modal-header">
-        <h3>📲 تثبيت مانغا موشن كتطبيق</h3>
-        <button type="button" id="closeInstallModalBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
+        <h3 class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-smartphone" /></svg> تثبيت مانغا موشن كتطبيق</h3>
+        <button type="button" id="closeInstallModalBtn" class="btn btn-ghost" aria-label="إغلاق"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
       </div>
       <p class="hint-text">ثبّت الموقع كتطبيق خفيف على هاتفك أو كمبيوترك للفتح الفوري بملء الشاشة وبدون شريط المتصفح، مع دعم القراءة بدون إنترنت.</p>
       <div id="installGuideBody" class="install-guide-steps"></div>
@@ -1118,21 +1118,21 @@
     <div class="modal picker-modal">
       <div class="modal-header">
         <div>
-          <h3>🎲 اختر لي عملاً أقرؤه الآن</h3>
+          <h3 class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-shuffle" /></svg> اختر لي عملاً أقرؤه الآن</h3>
           <p class="hint-text" style="margin-top:2px;">نختار لك فقط من الأعمال العربية المفحوصة والكاملة من الفصل 1.</p>
         </div>
-        <button type="button" id="closePickerModalBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
+        <button type="button" id="closePickerModalBtn" class="btn btn-ghost" aria-label="إغلاق"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
       </div>
 
       <div class="picker-section">
         <span class="picker-label">1. ما مزاجك اليوم؟</span>
         <div id="pickerMoodGroup" class="picker-mood-grid" role="group" aria-label="مزاج القراءة">
-          <button type="button" class="picker-chip active" data-genres="">✨ فاجئني</button>
-          <button type="button" class="picker-chip" data-genres="action,martial">⚔️ أكشن وحماس</button>
-          <button type="button" class="picker-chip" data-genres="fantasy,adventure">🐉 فانتازيا وسحر</button>
-          <button type="button" class="picker-chip" data-genres="romance,drama,slice">💫 رومانسي ودراما</button>
-          <button type="button" class="picker-chip" data-genres="mystery,psychological,horror">🕵️ غموض ونفسي</button>
-          <button type="button" class="picker-chip" data-genres="sports,comedy">⚽ رياضة وكوميديا</button>
+          <button type="button" class="picker-chip active" data-genres=""><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-sparkles" /></svg><span>فاجئني</span></button>
+          <button type="button" class="picker-chip" data-genres="action,martial"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-swords" /></svg><span>أكشن وحماس</span></button>
+          <button type="button" class="picker-chip" data-genres="fantasy,adventure"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-wand-sparkles" /></svg><span>فانتازيا وسحر</span></button>
+          <button type="button" class="picker-chip" data-genres="romance,drama,slice"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-heart" /></svg><span>رومانسي ودراما</span></button>
+          <button type="button" class="picker-chip" data-genres="mystery,psychological,horror"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-ghost" /></svg><span>غموض ونفسي</span></button>
+          <button type="button" class="picker-chip" data-genres="sports,comedy"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-flame" /></svg><span>رياضة وكوميديا</span></button>
         </div>
       </div>
 
@@ -1160,7 +1160,7 @@
       <div id="pickerResults" class="picker-results"></div>
 
       <div class="picker-footer">
-        <button type="button" id="pickerRerollBtn" class="btn btn-primary">🎲 جرّب اختيارات أخرى</button>
+        <button type="button" id="pickerRerollBtn" class="btn btn-primary"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-shuffle" /></svg><span>جرّب اختيارات أخرى</span></button>
         <button type="button" id="pickerDoneBtn" class="btn btn-ghost">إغلاق</button>
       </div>
     </div>
@@ -1275,7 +1275,7 @@
         <button type="submit" class="btn btn-primary" style="min-height:46px;">فتح الرابط بالقارئ</button>
       </form>
       <div class="sheet-divider"><span>أو</span></div>
-      <button type="button" id="mobileLocalFilesBtn" class="btn" style="min-height:46px; width:100%;">📁 اختيار صور فصل من جهازك</button>
+      <button type="button" id="mobileLocalFilesBtn" class="btn" style="min-height:46px; width:100%;"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-folder-open" /></svg><span>اختيار صور فصل من جهازك</span></button>
     </div>
   </div>
 
@@ -1284,13 +1284,13 @@
   <div id="themeMenu" class="theme-menu hidden" role="menu" aria-label="اختر مظهر التطبيق">
     <div class="theme-menu-head">
       <strong>اختر مظهر التطبيق</strong>
-      <button type="button" id="closeThemeMenuBtn" class="btn btn-ghost" style="min-height:30px; padding:2px 9px; font-size:12px;" aria-label="إغلاق">✕</button>
+      <button type="button" id="closeThemeMenuBtn" class="btn btn-ghost" style="min-height:30px; padding:2px 9px; font-size:12px;" aria-label="إغلاق"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
     </div>
     <div class="theme-menu-list">
-      <button type="button" role="menuitemradio" aria-checked="true" class="theme-option active" data-theme-val="dark"><span>🌙 سينمائي داكن</span><small>الافتراضي</small></button>
-      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="amoled"><span>🖤 AMOLED أسود</span><small>لشاشات OLED</small></button>
-      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="sepia"><span>📜 ورقي دافئ</span><small>مريح للعين</small></button>
-      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="light"><span>☀️ نهاري فاتح</span><small>للقراءة نهاراً</small></button>
+      <button type="button" role="menuitemradio" aria-checked="true" class="theme-option active" data-theme-val="dark"><span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-moon" /></svg> سينمائي داكن</span><small>الافتراضي</small></button>
+      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="amoled"><span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-contrast" /></svg> AMOLED أسود</span><small>لشاشات OLED</small></button>
+      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="sepia"><span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg> ورقي دافئ</span><small>مريح للعين</small></button>
+      <button type="button" role="menuitemradio" aria-checked="false" class="theme-option" data-theme-val="light"><span class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sun" /></svg> نهاري فاتح</span><small>للقراءة نهاراً</small></button>
     </div>
   </div>
 
@@ -1298,8 +1298,8 @@
   <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="الإبلاغ عن مشكلة">
     <div class="modal" style="max-width:440px;">
       <div class="modal-header">
-        <h3>🚩 الإبلاغ عن مشكلة</h3>
-        <button type="button" id="closeReportModalBtn" class="btn btn-ghost" aria-label="إغلاق">✕</button>
+        <h3 class="inline-ico-head"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-flag" /></svg> الإبلاغ عن مشكلة</h3>
+        <button type="button" id="closeReportModalBtn" class="btn btn-ghost" aria-label="إغلاق"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
       </div>
       <p id="reportTargetLabel" class="hint-text" style="font-weight:800; color:var(--text-1);"></p>
       <form id="reportForm" class="sheet-form" autocomplete="off">
@@ -1326,7 +1326,7 @@
   <!-- Maintenance Mode Screen (Shown to non-admins only when toggled from /admin) -->
   <div id="maintenanceOverlay" class="maintenance-overlay hidden" role="dialog" aria-modal="true" aria-label="وضع الصيانة">
     <div class="maintenance-card">
-      <div style="font-size:44px;">🚧</div>
+      <div class="maint-ico-badge" aria-hidden="true"><svg class="ico ico-xl" aria-hidden="true"><use href="/icons.svg#i-wrench" /></svg></div>
       <h2>الموقع قيد تحديث سريع</h2>
       <p id="maintenanceMsgText" class="hint-text" style="font-size:14px; line-height:1.7;"></p>
       <a href="/admin" class="btn btn-ghost" style="text-decoration:none; margin-top:6px;">دخول الإدارة</a>
