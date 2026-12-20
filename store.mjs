@@ -273,7 +273,7 @@ export function defaultUserData() {
     readChapters: {}, // chapterUrl -> ts
     prefs: {
       audioMood: 'paper_only',
-      readingMode: 'auto',
+      readingMode: 'classic',
       classicLayout: 'strip',
       theme: 'dark',
     },

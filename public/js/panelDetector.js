@@ -508,8 +508,8 @@ export function detectPanelsForImage(img, options = {}) {
   }
   const darkPageRatio = darkPagePixels / Math.max(1, w * h);
   const brightPageRatio = brightPagePixels / Math.max(1, w * h);
-  // Full-bleed dark illustration / portrait splash (e.g. white lineart on black background): NEVER slice through the face/art!
-  const isDarkFullBleedArt = isDarkGutterPage && (darkPageRatio > 0.56 || brightPageRatio < 0.24);
+  // Full-bleed dark illustration / portrait splash (single-page manga only — NEVER bypass vertical webtoon strip slicing!)
+  const isDarkFullBleedArt = !isWebtoonStrip && isDarkGutterPage && (darkPageRatio > 0.56 || brightPageRatio < 0.24);
 
   const grad = new Uint8Array(w * h);
   let strongArtEdges = 0;
@@ -527,10 +527,10 @@ export function detectPanelsForImage(img, options = {}) {
   const flatUiRatio = flatUiPixels / Math.max(1, w * h);
   const strongArtEdgeRatio = strongArtEdges / Math.max(1, w * h);
 
-  // Detect ONLY truly flat recruitment/credit cards — NEVER skip real colored manga covers or splash pages!
+  // Detect ONLY truly flat recruitment/credit cards — NEVER skip real colored manga covers, splash pages, or tall webtoon strips!
   const isCreditPage = Boolean(
     scriptPage?.isCreditPage ||
-    serverLikelyCredit ||
+    (!isWebtoonStrip && serverLikelyCredit) ||
     (!isWebtoonStrip && pageIndex <= 2 && colorRatio > 0.20 && flatUiRatio > 0.58 && strongArtEdgeRatio < 0.045)
   );
 
@@ -882,10 +882,11 @@ export function detectPanelsForImage(img, options = {}) {
             continue;
           }
           if (isWebtoonStrip) {
-            // Only merge with immediate vertical neighbor (prev or next)
+            // Only merge with immediate vertical neighbor (prev or next) and never chain-merge into an overly tall strip
             if (Math.abs(j - i) !== 1) continue;
             const pxPerW = Math.max(16, (natW / Math.max(1, natH)) * h);
-            if (gapY > pxPerW * 0.45) continue;
+            const maxMergedH = pxPerW * (isSceneMode ? 1.65 : 1.25);
+            if (gapY > pxPerW * 0.45 || (merged.y1 - merged.y0) > maxMergedH) continue;
             const score = gapY;
             if (score < bestScore) {
               bestScore = score;
@@ -940,6 +941,7 @@ export function detectPanelsForImage(img, options = {}) {
     const sampleStepX = Math.max(1, Math.floor(w / 56));
     const marginX = Math.max(2, Math.floor(w * 0.04));
     const isSolidRow = new Uint8Array(h);
+    const rowEnergy = new Float32Array(h);
 
     for (let y = 0; y < h; y++) {
       const rowOff = y * w * 4;
@@ -963,11 +965,12 @@ export function detectPanelsForImage(img, options = {}) {
         dev += Math.abs(data[idx] - mR) + Math.abs(data[idx + 1] - mG) + Math.abs(data[idx + 2] - mB);
       }
       const meanDev = dev / Math.max(1, cnt * 3);
-      isSolidRow[y] = meanDev < 7.0 ? 1 : 0;
+      rowEnergy[y] = meanDev;
+      isSolidRow[y] = meanDev < 9.5 ? 1 : 0;
     }
 
-    // Require a TRUE inter-panel gap (7.5% width in scene mode) so floating speech bubbles NEVER detach from characters!
-    const minGutterRows = Math.max(3, Math.round(pxPerRealWidth * (isSceneMode ? 0.075 : 0.042)));
+    // Require a TRUE inter-panel gap (6.5% width in scene mode) so floating speech bubbles stay intact
+    const minGutterRows = Math.max(3, Math.round(pxPerRealWidth * (isSceneMode ? 0.065 : 0.038)));
     const bands = [];
     let inBand = false;
     let bStart = 0;
@@ -988,7 +991,8 @@ export function detectPanelsForImage(img, options = {}) {
       bands.push([bStart, h]);
     }
 
-    const minSegH = Math.max(10, Math.round(pxPerRealWidth * (isSceneMode ? 0.38 : 0.24)));
+    // Preserve standalone floating Arabic speech bubbles / caption boxes on black/white webtoon voids
+    const minSegH = Math.max(8, Math.round(pxPerRealWidth * (isSceneMode ? 0.18 : 0.14)));
     const rawSegs = [];
     let cur = 0;
     for (const [g0, g1] of bands) {
@@ -998,13 +1002,14 @@ export function detectPanelsForImage(img, options = {}) {
     if (h - cur >= minSegH) rawSegs.push([cur, h]);
     if (!rawSegs.length) rawSegs.push([0, h]);
 
-    // First convert to boxes & merge orphan floating speech bubbles into their character's panel!
+    // Merge close floating speech bubbles into their speaker's panel (capped at maxMergedH so panels never chain-merge!)
     const mergedRaw = mergeOrphanAndSmallFragments(rawSegs.map(([sy0, sy1]) => ({ x0: 0, y0: sy0, x1: w, y1: sy1 })));
 
-    // Keep full-body tall poses WHOLE up to 2.15x width (Cinema Camera glides smoothly top->bottom showing head, dialogue & outfit!)
-    const maxBeatH = Math.max(minSegH + 6, Math.round(pxPerRealWidth * (isSceneMode ? 2.15 : 1.45)));
-    const idealBeatH = Math.max(minSegH + 4, Math.round(pxPerRealWidth * (isSceneMode ? 1.65 : 1.15)));
-    const overlap = Math.round(pxPerRealWidth * 0.16);
+    // Keep beats crisp and readable on BOTH desktop 16:9 interactive mode and mobile 9:16!
+    const maxBeatH = Math.max(minSegH + 6, Math.round(pxPerRealWidth * (isSceneMode ? 1.65 : 1.22)));
+    const idealBeatH = Math.max(minSegH + 4, Math.round(pxPerRealWidth * (isSceneMode ? 1.28 : 0.96)));
+    const overlap = Math.round(pxPerRealWidth * 0.14);
+    const searchWin = Math.max(4, Math.round(pxPerRealWidth * 0.16));
     const out = [];
     for (const seg of mergedRaw) {
       const segH = seg.y1 - seg.y0;
@@ -1012,10 +1017,28 @@ export function detectPanelsForImage(img, options = {}) {
         out.push(seg);
       } else {
         const count = Math.max(2, Math.ceil(segH / idealBeatH));
-        const span = (segH + overlap * (count - 1)) / count;
-        for (let k = 0; k < count; k++) {
-          const by0 = Math.max(seg.y0, Math.round(seg.y0 + k * (span - overlap)));
-          const by1 = Math.min(seg.y1, k === count - 1 ? seg.y1 : Math.round(by0 + span));
+        const step = segH / count;
+        const cuts = [seg.y0];
+        for (let k = 1; k < count; k++) {
+          const targetY = Math.round(seg.y0 + k * step);
+          const lo = Math.max(cuts[cuts.length - 1] + minSegH, targetY - searchWin);
+          const hi = Math.min(seg.y1 - minSegH, targetY + searchWin);
+          if (lo > hi) break;
+          let bestY = Math.min(hi, Math.max(lo, targetY));
+          let bestE = Infinity;
+          for (let y = lo; y <= hi; y++) {
+            const e = rowEnergy[y] + Math.abs(y - targetY) * 0.15;
+            if (e < bestE) {
+              bestE = e;
+              bestY = y;
+            }
+          }
+          cuts.push(bestY);
+        }
+        cuts.push(seg.y1);
+        for (let k = 0; k < cuts.length - 1; k++) {
+          const by0 = Math.max(seg.y0, cuts[k] - (k > 0 ? Math.round(overlap * 0.5) : 0));
+          const by1 = Math.min(seg.y1, cuts[k + 1] + (k < cuts.length - 2 ? Math.round(overlap * 0.5) : 0));
           if (by1 - by0 >= Math.max(8, Math.round(minSegH * 0.65))) {
             out.push({ x0: 0, y0: by0, x1: w, y1: by1 });
           }
@@ -1025,15 +1048,15 @@ export function detectPanelsForImage(img, options = {}) {
     return out;
   };
 
-  if (isCreditPage || isDarkFullBleedArt || (framing === 'page' && !isWebtoonStrip)) {
-    leaves.push({ x0: 0, y0: 0, x1: w, y1: h });
-  } else if (isWebtoonStrip) {
+  if (isWebtoonStrip) {
     leaves.push(...sliceWebtoonStrip());
+  } else if (isCreditPage || isDarkFullBleedArt || framing === 'page') {
+    leaves.push({ x0: 0, y0: 0, x1: w, y1: h });
   } else {
     splitRegion(0, 0, w, h, 0);
   }
 
-  const minWebtoonBoxH = Math.max(6, Math.round((natW / Math.max(1, natH)) * h * 0.18));
+  const minWebtoonBoxH = Math.max(6, Math.round((natW / Math.max(1, natH)) * h * 0.12));
   let finalBoxes = isWebtoonStrip
     ? leaves.filter((b) => (b.y1 - b.y0) >= minWebtoonBoxH)
     : expandBoxesForStraddlingBubbles(

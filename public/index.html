@@ -521,10 +521,10 @@
       </div>
 
       <div class="mode-switch reader-mode-bar" title="اختر وضع القراءة المفضل">
-        <button type="button" id="modeAutoBtn" class="active">تشغيل تلقائي</button>
-        <button type="button" id="modeInteractiveBtn">يدوي بوتيرتك</button>
+        <button type="button" id="modeClassicBtn" class="active">قراءة عادية</button>
+        <button type="button" id="modeAutoBtn">تشغيل سينمائي</button>
+        <button type="button" id="modeInteractiveBtn">يدوي بالمشاهد</button>
         <button type="button" id="modeScrollBtn">تمرير سينمائي</button>
-        <button type="button" id="modeClassicBtn">قراءة عادية</button>
       </div>
 
       <div class="reader-rail-wrap">
@@ -624,8 +624,8 @@
       </div>
     </div>
 
-    <!-- Classic / Normal Manga & Manhwa Reader (MangaDex + Mihon Style) -->
-    <section id="classicReaderStage" class="classic-reader hidden" aria-label="وضع القراءة العادي للمانغا">
+    <!-- Classic / Normal Manga & Manhwa Reader (Primary Default Mode) -->
+    <section id="classicReaderStage" class="classic-reader" aria-label="وضع القراءة العادي للمانغا">
       <div class="classic-toolbar">
         <div class="classic-layout-switch" role="group" aria-label="طريقة عرض الصفحات">
           <button type="button" id="classicLayoutStripBtn" class="active">عمودي متصل</button>
@@ -655,6 +655,22 @@
 
         <span id="classicPageBadge" class="badge badge-neutral" style="margin-right:auto; font-variant-numeric:tabular-nums;">صفحة 0 / 0</span>
       </div>
+
+      <!-- Tasteful Dismissible Cinema Mode Discovery Banner -->
+      <aside id="classicCinemaPromo" class="cinema-promo-banner" aria-label="تجربة الوضع السينمائي">
+        <div class="cinema-promo-main">
+          <span class="cinema-promo-icon" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-film" /></svg></span>
+          <div class="cinema-promo-copy">
+            <strong>جرّب وضع القراءة السينمائي</strong>
+            <span>انتقال تلقائي بين المشاهد مع صوت هادئ وتصدير ريلز مباشر.</span>
+          </div>
+        </div>
+        <div class="cinema-promo-actions">
+          <button type="button" id="promoTryAutoBtn" class="btn btn-primary btn-compact"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>تشغيل سينمائي</span></button>
+          <button type="button" id="promoTryInteractiveBtn" class="btn btn-compact"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-hand" /></svg><span>يدوي بالمشاهد</span></button>
+          <button type="button" id="promoDismissBtn" class="cinema-promo-close" aria-label="إخفاء الاقتراح" title="إخفاء"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-x" /></svg></button>
+        </div>
+      </aside>
 
       <div id="classicPagesContainer" class="classic-pages layout-strip fit-comfortable"></div>
 

@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'mangamotion-shell-v31';
+const SHELL_CACHE = 'mangamotion-shell-v32';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
 const OFFLINE_CACHE = 'mangamotion-offline-v1';
 

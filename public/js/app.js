@@ -418,7 +418,7 @@ const state = {
   timeline: [],
   currentIdx: 0,
   bubbleZoomIdx: -1,
-  readingMode: 'auto', // 'auto' (default) | 'interactive' | 'scroll' | 'classic'
+  readingMode: 'classic', // 'classic' (primary default) | 'auto' | 'interactive' | 'scroll'
   userPickedAspect: false,
   classic: {
     layout: localStorage.getItem('mm_classic_layout') || 'strip', // 'strip' | 'single'
@@ -1105,7 +1105,7 @@ function stepClassicSinglePage(delta) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function setReadingMode(mode, { persistSeries = true } = {}) {
+function setReadingMode(mode, { persistSeries = true, autoStart = false } = {}) {
   const prevMode = state.readingMode;
   const nextMode =
     mode === 'auto' ? 'auto' : mode === 'scroll' ? 'scroll' : mode === 'classic' ? 'classic' : 'interactive';
@@ -1162,8 +1162,12 @@ function setReadingMode(mode, { persistSeries = true } = {}) {
   ui.classicAutoFab.classList.add('hidden');
   setClassicAutoScroll(false);
   // If user loaded a chapter in Classic mode (which skipped heavy panel analysis), start analyzing now on switch!
-  if (!state.chapterAnalysisDone && state.pages.length > 0 && !state.pages.some((p) => p.analyzed)) {
-    analyzePagesProgressively(state.loadToken, false);
+  const needsAnalysis = !state.chapterAnalysisDone && state.pages.length > 0 && state.pages.some((p) => !p.analyzed);
+  if (needsAnalysis) {
+    if (autoStart) ui.startOverlay?.classList.add('hidden');
+    analyzePagesProgressively(state.loadToken, Boolean(autoStart));
+  } else if (autoStart && state.timeline.length > 0) {
+    startReaderSession(nextMode === 'auto');
   }
   if (prevMode === 'classic') {
     // Sync cinema mode back to exact page the reader reached in Classic mode!
@@ -1566,6 +1570,7 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
   state.pages = [];
   state.timeline = [];
   state.currentIdx = 0;
+  state.chapterAnalysisDone = false;
   renderer.prevImg = null;
   renderer.prevCam = null;
   renderer.lastPageIndex = -1;
@@ -1575,6 +1580,9 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
   ui.pageCounter.textContent = 'صفحة 0/0';
   ui.pagesStrip.innerHTML = '';
   ui.panelsChips.innerHTML = '';
+  if (ui.classicPagesContainer && state.readingMode === 'classic') {
+    ui.classicPagesContainer.innerHTML = '<div class="classic-loading-state"><span class="spinner"></span><span>جارٍ تحميل صفحات الفصل…</span></div>';
+  }
   setLoading(true, 'جارٍ استخراج صفحات الفصل...');
 
   try {
@@ -1666,6 +1674,9 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
     }
   } catch (err) {
     setLoading(false);
+    if (ui.classicPagesContainer && state.readingMode === 'classic' && !state.pages.length) {
+      ui.classicPagesContainer.innerHTML = '';
+    }
     showToast(err.message || 'حدث خطأ أثناء تحميل الرابط', true);
   } finally {
     ui.loadChapterBtn.disabled = false;
@@ -1720,7 +1731,13 @@ async function loadLocalFiles(fileList) {
   updateScrollTrackHeight();
 
   renderPagesStrip();
-  analyzePagesProgressively(token);
+  if (state.readingMode === 'classic') {
+    state.classic.currentPagePos = 0;
+    setLoading(false);
+    renderClassicReader();
+  } else {
+    analyzePagesProgressively(token);
+  }
 }
 
 function buildCurrentScriptPayload() {
@@ -4259,7 +4276,7 @@ function createEmptyUserData() {
     readChapters: {},
     prefs: {
       audioMood: localStorage.getItem('mm_audio_mood') || 'paper_only',
-      readingMode: 'auto',
+      readingMode: 'classic',
       classicLayout: localStorage.getItem('mm_classic_layout') || 'strip',
     },
     updatedAt: Date.now(),
@@ -7582,6 +7599,31 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 
 // Match canvas aspect ratio cleanly to Mobile Portrait (9:16) vs Desktop Landscape (16:9)
 syncResponsiveCanvasAspect();
+
+// Initialize primary Classic reader default + wire dismissible Cinema Mode discovery banner
+const CINEMA_PROMO_KEY = 'mm_cinema_promo_dismissed_v1';
+const classicCinemaPromo = $('classicCinemaPromo');
+function syncCinemaPromoBanner() {
+  if (!classicCinemaPromo) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(CINEMA_PROMO_KEY) === '1'; } catch {}
+  classicCinemaPromo.classList.toggle('hidden', dismissed);
+}
+function dismissCinemaPromo() {
+  try { localStorage.setItem(CINEMA_PROMO_KEY, '1'); } catch {}
+  classicCinemaPromo?.classList.add('hidden');
+}
+$('promoDismissBtn')?.addEventListener('click', dismissCinemaPromo);
+$('promoTryAutoBtn')?.addEventListener('click', () => {
+  dismissCinemaPromo();
+  setReadingMode('auto', { autoStart: true });
+});
+$('promoTryInteractiveBtn')?.addEventListener('click', () => {
+  dismissCinemaPromo();
+  setReadingMode('interactive', { autoStart: true });
+});
+syncCinemaPromoBanner();
+setReadingMode('classic', { persistSeries: false });
 
 // Unlock mobile iOS/Android Web Audio seamlessly on first user gesture
 audio.unlockOnFirstGesture?.();
