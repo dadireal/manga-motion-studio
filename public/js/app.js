@@ -77,6 +77,18 @@ const ui = {
   homeLatestBtn: $('homeLatestBtn'),
   homeDemoBtn: $('homeDemoBtn'),
   heroSpotlight: $('heroSpotlight'),
+  heroStageGrid: $('heroStageGrid'),
+  heroContinueCard: $('heroContinueCard'),
+  heroContTime: $('heroContTime'),
+  heroContCoverWrap: $('heroContCoverWrap'),
+  heroContCover: $('heroContCover'),
+  heroContTitle: $('heroContTitle'),
+  heroContSub: $('heroContSub'),
+  heroContProgWrap: $('heroContProgWrap'),
+  heroContProgLabel: $('heroContProgLabel'),
+  heroContProgFill: $('heroContProgFill'),
+  heroContResumeBtn: $('heroContResumeBtn'),
+  heroContResumeLabel: $('heroContResumeLabel'),
   heroBackdrop: $('heroBackdrop'),
   heroPoster: $('heroPoster'),
   heroBadges: $('heroBadges'),
@@ -477,18 +489,197 @@ function saveLastChapter(url, title) {
   refreshContinueButtons();
 }
 
-function refreshContinueButtons() {
+function formatRelativeArabicTime(ts) {
+  const n = Number(ts);
+  if (!n || !Number.isFinite(n)) return 'مؤخراً';
+  const diffSec = Math.max(0, Math.floor((Date.now() - n) / 1000));
+  if (diffSec < 90) return 'الآن';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `منذ ${mins} د`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `منذ ${hrs} س`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `منذ ${days} يوم`;
+  return 'مؤخراً';
+}
+
+function getHeroContinueTarget() {
   const saved = getSavedLastChapter();
+  let hist = [];
+  let libMap = {};
+  let catalogItems = [];
+  let featuredItems = [];
+  try { hist = Array.isArray(userState?.data?.history) ? userState.data.history : []; } catch {}
+  try { libMap = userState?.data?.library || {}; } catch {}
+  try { catalogItems = Array.isArray(mdCatalog?.items) ? mdCatalog.items : []; } catch {}
+  try { featuredItems = Array.isArray(heroState?.items) ? heroState.items : []; } catch {}
+
+  const hist0 = hist[0] || null;
   const activeUrl = state.sourceUrl && !state.sourceUrl.startsWith('local://') ? state.sourceUrl : null;
-  const activeTitle = state.chapterTitle || saved?.title || 'آخر فصل';
-  const hasResume = Boolean(state.pages.length || saved);
+
+  let target = null;
+  if (state.pages.length > 0) {
+    const sItem = state.activeSeriesItem || null;
+    const chNum = typeof extractChapterNumberFromTitle === 'function' ? extractChapterNumberFromTitle(state.chapterTitle) : null;
+    target = {
+      url: activeUrl || saved?.url || '',
+      title: sItem?.arTitle || sItem?.title || state.chapterTitle || 'آخر فصل',
+      chapterTitle: state.chapterTitle || saved?.title || 'متابعة القراءة',
+      chapterNum: chNum,
+      totalChapters: Number(sItem?.maxChapter || sItem?.chapterCount || 0) || null,
+      panelIdx: state.currentPanelIdx || 0,
+      totalPanels: state.panels?.length || state.pages.length || 0,
+      coverUrl: sItem?.coverUrl || '',
+      sourceLabel: sItem?.sourceLabel || '',
+      ts: Date.now(),
+      seriesItem: sItem,
+    };
+  } else if (hist0?.chapterUrl && (!saved?.ts || (Number(hist0.readAt) || 0) >= (Number(saved.ts) || 0) - 5000)) {
+    const libRef = hist0.seriesKey ? libMap[hist0.seriesKey] : null;
+    target = {
+      url: hist0.chapterUrl,
+      title: hist0.title || libRef?.arTitle || libRef?.title || hist0.chapterTitle || 'آخر فصل',
+      chapterTitle: hist0.chapterTitle || (hist0.chapterNum != null ? `الفصل ${hist0.chapterNum}` : 'متابعة القراءة'),
+      chapterNum: hist0.chapterNum ?? libRef?.lastChapterNum ?? null,
+      totalChapters: Number(libRef?.maxChapter || libRef?.chapterCount || 0) || null,
+      panelIdx: Number(hist0.panelIdx) || 0,
+      totalPanels: Number(hist0.totalPanels) || 0,
+      coverUrl: hist0.coverUrl || libRef?.coverUrl || '',
+      sourceLabel: hist0.sourceLabel || libRef?.sourceLabel || '',
+      ts: hist0.readAt || saved?.ts || 0,
+      seriesItem: libRef || (hist0.seriesUrl || hist0.seriesId ? {
+        key: hist0.seriesKey,
+        id: hist0.seriesId,
+        url: hist0.seriesUrl,
+        title: hist0.rawTitle || hist0.title,
+        arTitle: hist0.title,
+        coverUrl: hist0.coverUrl,
+        source: hist0.source,
+        sourceLabel: hist0.sourceLabel,
+      } : null),
+    };
+  } else if (saved?.url) {
+    const histMatch = hist.find((h) => h.chapterUrl === saved.url) || null;
+    const libMatch = Object.values(libMap).find((l) => l?.lastChapterUrl === saved.url) || null;
+    const chNum = histMatch?.chapterNum ?? libMatch?.lastChapterNum ??
+      (typeof extractChapterNumberFromTitle === 'function' ? extractChapterNumberFromTitle(saved.title) : null);
+    target = {
+      url: saved.url,
+      title: histMatch?.title || libMatch?.arTitle || libMatch?.title || saved.title || 'آخر فصل',
+      chapterTitle: histMatch?.chapterTitle || saved.title || 'متابعة القراءة',
+      chapterNum: chNum,
+      totalChapters: Number(libMatch?.maxChapter || libMatch?.chapterCount || 0) || null,
+      panelIdx: Number(histMatch?.panelIdx) || 0,
+      totalPanels: Number(histMatch?.totalPanels) || 0,
+      coverUrl: histMatch?.coverUrl || libMatch?.coverUrl || '',
+      sourceLabel: histMatch?.sourceLabel || libMatch?.sourceLabel || '',
+      ts: saved.ts || histMatch?.readAt || 0,
+      seriesItem: libMatch || null,
+    };
+  }
+
+  // Enrich cover or totalChapters from already-loaded catalog / featured items when available
+  if (target && (!target.coverUrl || !target.totalChapters)) {
+    const normTitle = String(target.title || '').trim().toLowerCase();
+    const match = [...featuredItems, ...catalogItems].find((it) => {
+      if (!it) return false;
+      const a = String(it.arTitle || '').trim().toLowerCase();
+      const t = String(it.title || '').trim().toLowerCase();
+      return (a && normTitle && (normTitle === a || normTitle.includes(a))) ||
+        (t && normTitle && (normTitle === t || normTitle.includes(t)));
+    });
+    if (match) {
+      if (!target.coverUrl && match.coverUrl) target.coverUrl = match.coverUrl;
+      if (!target.totalChapters && (match.maxChapter || match.chapterCount)) {
+        target.totalChapters = Number(match.maxChapter || match.chapterCount) || null;
+      }
+      if (!target.sourceLabel && match.sourceLabel) target.sourceLabel = match.sourceLabel;
+    }
+  }
+
+  return target;
+}
+
+function refreshContinueButtons() {
+  const target = getHeroContinueTarget();
+  const hasResume = Boolean(target);
 
   if (ui.resumeReaderBtn) {
     ui.resumeReaderBtn.classList.toggle('hidden', state.activeView === 'reader' || !hasResume);
   }
+
+  const heroVisible = Boolean(ui.heroSpotlight && !ui.heroSpotlight.classList.contains('hidden'));
+  const showHeroCard = Boolean(hasResume && heroVisible && ui.heroContinueCard);
+
+  if (ui.heroContinueCard) {
+    ui.heroContinueCard.classList.toggle('hidden', !showHeroCard);
+  }
+  if (ui.heroStageGrid) {
+    ui.heroStageGrid.classList.toggle('is-solo', !showHeroCard);
+  }
+
+  if (showHeroCard && target) {
+    if (ui.heroContTime) {
+      ui.heroContTime.textContent = formatRelativeArabicTime(target.ts);
+    }
+    if (ui.heroContTitle) {
+      ui.heroContTitle.textContent = target.title || 'آخر فصل';
+    }
+    if (ui.heroContSub) {
+      const subParts = [];
+      if (target.chapterTitle && target.chapterTitle !== target.title) {
+        subParts.push(target.chapterTitle);
+      } else if (target.chapterNum != null) {
+        subParts.push(`الفصل ${target.chapterNum}`);
+      }
+      if (target.sourceLabel) subParts.push(target.sourceLabel);
+      ui.heroContSub.textContent = subParts.join(' • ') || 'فصل محفوظ للمتابعة';
+    }
+    if (ui.heroContCover && ui.heroContCoverWrap) {
+      const safeCover = target.coverUrl && (typeof isSafeImageSrc !== 'function' || isSafeImageSrc(target.coverUrl))
+        ? target.coverUrl
+        : '';
+      if (safeCover) {
+        if (ui.heroContCover.getAttribute('src') !== safeCover) {
+          ui.heroContCover.src = safeCover;
+        }
+        ui.heroContCover.alt = target.title || 'غلاف العمل';
+        ui.heroContCoverWrap.classList.remove('no-img');
+      } else {
+        ui.heroContCover.removeAttribute('src');
+        ui.heroContCoverWrap.classList.add('no-img');
+      }
+    }
+    if (ui.heroContProgWrap && ui.heroContProgLabel && ui.heroContProgFill) {
+      const progMetaLabel = ui.heroContProgWrap.querySelector('.hero-cont-prog-meta > span:first-child');
+      if (target.chapterNum != null && target.totalChapters && target.totalChapters > 0) {
+        const cur = Number(target.chapterNum);
+        const tot = Math.max(cur, Number(target.totalChapters));
+        const pct = Math.max(6, Math.min(100, Math.round((cur / tot) * 100)));
+        if (progMetaLabel) progMetaLabel.textContent = 'تقدم السلسلة';
+        ui.heroContProgLabel.textContent = `${cur} / ${tot}`;
+        ui.heroContProgFill.style.width = `${pct}%`;
+        ui.heroContProgWrap.classList.remove('hidden');
+      } else if (target.totalPanels > 1) {
+        const curP = Math.min(target.totalPanels, Math.max(1, (target.panelIdx || 0) + 1));
+        const pct = Math.max(8, Math.min(100, Math.round((curP / target.totalPanels) * 100)));
+        if (progMetaLabel) progMetaLabel.textContent = 'تقدم الفصل';
+        ui.heroContProgLabel.textContent = `${curP} / ${target.totalPanels}`;
+        ui.heroContProgFill.style.width = `${pct}%`;
+        ui.heroContProgWrap.classList.remove('hidden');
+      } else {
+        ui.heroContProgWrap.classList.add('hidden');
+      }
+    }
+    if (ui.heroContResumeLabel) {
+      const btnCh = target.chapterNum != null ? `الفصل ${target.chapterNum}` : String(target.chapterTitle || 'القراءة').slice(0, 22);
+      ui.heroContResumeLabel.textContent = `متابعة: ${btnCh}`;
+    }
+  }
+
   if (ui.homeContinueBtn) {
-    if (hasResume) {
-      const label = (activeUrl ? activeTitle : saved?.title || activeTitle).slice(0, 34);
+    if (hasResume && !showHeroCard) {
+      const label = String(target.chapterTitle || target.title || 'آخر فصل').slice(0, 34);
       ui.homeContinueBtn.textContent = `متابعة: ${label}`;
       ui.homeContinueBtn.classList.remove('hidden');
     } else {
@@ -3654,13 +3845,21 @@ function createCatalogCard(item) {
 
   const metaEl = document.createElement('div');
   metaEl.className = 'md-card-meta';
+  const genresText = (item.tags || []).slice(0, 2).join(' • ') || (!isStarRating && cleanYear ? cleanYear : '') || sourceBadge || 'عربي';
+  const genresEl = document.createElement('span');
+  genresEl.className = 'md-card-genres';
+  genresEl.textContent = genresText;
+  metaEl.appendChild(genresEl);
+
   if (isStarRating && cleanYear) {
-    metaEl.append(mkIco('star-fill', 'ico ico-xs ico-star'));
+    const ratingEl = document.createElement('span');
+    ratingEl.className = 'md-card-rating';
+    ratingEl.dir = 'ltr';
+    ratingEl.append(mkIco('star-fill', 'ico ico-xs ico-star'));
     const txt = document.createElement('span');
-    txt.textContent = meta || cleanYear;
-    metaEl.appendChild(txt);
-  } else {
-    metaEl.textContent = meta || sourceBadge || 'عربي';
+    txt.textContent = cleanYear;
+    ratingEl.appendChild(txt);
+    metaEl.appendChild(ratingEl);
   }
 
   body.append(titleEl, metaEl);
@@ -3911,14 +4110,14 @@ function resumeLastOrActiveChapter() {
     setActiveView('reader');
     if (state.sourceUrl && /^https?:\/\//i.test(state.sourceUrl)) {
       syncUrlBarToChapter(state.sourceUrl);
-    syncReaderOfflineBtn(state.sourceUrl);
-    loadChapterCommunityState(state.sourceUrl);
+      syncReaderOfflineBtn(state.sourceUrl);
+      loadChapterCommunityState(state.sourceUrl);
     }
     return;
   }
-  const saved = getSavedLastChapter();
-  if (saved?.url) {
-    loadChapterFromUrl(saved.url);
+  const target = getHeroContinueTarget();
+  if (target?.url) {
+    loadChapterFromUrl(target.url, { seriesChapters: null, seriesItem: target.seriesItem || null });
   } else {
     loadChapterFromUrl(DEMO_CHAPTER_URL);
   }
@@ -3944,6 +4143,10 @@ ui.homeNavBtn.addEventListener('click', () => {
 ui.readerBackHomeBtn.addEventListener('click', () => setActiveView('home'));
 ui.resumeReaderBtn.addEventListener('click', resumeLastOrActiveChapter);
 ui.homeContinueBtn.addEventListener('click', resumeLastOrActiveChapter);
+ui.heroContResumeBtn?.addEventListener('click', resumeLastOrActiveChapter);
+ui.heroContCover?.addEventListener('error', () => {
+  ui.heroContCoverWrap?.classList.add('no-img');
+});
 ui.homeDemoBtn.addEventListener('click', () => loadChapterFromUrl(DEMO_CHAPTER_URL));
 
 ui.homeLatestBtn?.addEventListener('click', () => {
@@ -4443,6 +4646,7 @@ function removeLibrarySeries(key) {
   if (!key || !userState.data.library[key]) return;
   delete userState.data.library[key];
   scheduleUserSync();
+  refreshContinueButtons();
 }
 
 function extractChapterNumberFromTitle(title = '') {
@@ -4509,6 +4713,7 @@ function recordChapterProgress({ chapterUrl, chapterTitle, panelIdx = 0, totalPa
   }
 
   scheduleUserSync();
+  refreshContinueButtons();
 }
 
 function updateSyncBadge(textOverride = '') {
@@ -5046,6 +5251,7 @@ async function bootstrapAuthSession() {
       }
       updateAccountHeaderUi();
       updateSyncBadge();
+      refreshContinueButtons();
       if (state.activeView === 'library') renderLibraryView();
       if (mdCatalog.selectedItem) syncSeriesLibraryControls(mdCatalog.selectedItem);
       if (authOutcome === 'google_ok') {
@@ -5302,7 +5508,7 @@ ui.libImportInput.addEventListener('change', async (e) => {
 // ==================== PHASE 1: THEME SWITCHER, HERO SPOTLIGHT CAROUSEL & SMART PICKER ====================
 
 const THEME_META = {
-  dark: { icon: 'moon', label: 'داكن', color: '#09090c' },
+  dark: { icon: 'moon', label: 'داكن', color: '#0d0e12' },
   amoled: { icon: 'contrast', label: 'AMOLED', color: '#000000' },
   sepia: { icon: 'book-open', label: 'ورقي', color: '#1a140f' },
   light: { icon: 'sun', label: 'نهاري', color: '#faf9f7' },
@@ -5442,8 +5648,10 @@ function syncHeroVisibility() {
     !isSeriesOpen;
   const shouldShow = onDefaultComplete && heroState.items.length > 0;
   ui.heroSpotlight.classList.toggle('hidden', !shouldShow);
+  ui.heroStageGrid?.classList.toggle('hidden', !shouldShow);
   if (shouldShow) startHeroAutoplay();
   else stopHeroAutoplay();
+  refreshContinueButtons();
   syncWeeklyPickVisibility(onDefaultComplete);
 }
 
@@ -6181,6 +6389,7 @@ function toggleChapterReadManual(ch) {
   if (mdCatalog.selectedItem) syncSeriesLibraryControls(mdCatalog.selectedItem);
   renderMdChapters(ui.mdChapterFilter?.value || '');
   scheduleUserSync();
+  refreshContinueButtons();
 }
 
 function markChaptersUpToNumber(targetNum) {
@@ -7630,6 +7839,7 @@ audio.unlockOnFirstGesture?.();
 
 // Restore active account session (if signed in)
 bootstrapAuthSession();
+refreshContinueButtons();
 
 // Load admin-managed site config (announcement, maintenance, disabled sources, optional live badge)
 let latestSiteConfig = null;

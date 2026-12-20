@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#09090b" />
+  <meta name="theme-color" content="#0d0e12" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="مانغا موشن" />
@@ -30,14 +30,14 @@
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <script>
     (function () {
       try {
         var t = localStorage.getItem('mm_theme');
         if (t === 'dark' || t === 'amoled' || t === 'sepia' || t === 'light') {
           document.documentElement.dataset.theme = t;
-          var mc = { dark: '#09090c', amoled: '#000000', sepia: '#1a140f', light: '#faf9f7' }[t];
+          var mc = { dark: '#0d0e12', amoled: '#000000', sepia: '#1a140f', light: '#faf9f7' }[t];
           var m = document.querySelector('meta[name="theme-color"]');
           if (m && mc) m.setAttribute('content', mc);
         }
@@ -137,35 +137,71 @@
       </div>
     </div>
 
-    <!-- Editorial Hero Spotlight Carousel -->
-    <section id="heroSpotlight" class="hero-spotlight hidden" aria-label="أعمال مختارة للقراءة">
-      <div id="heroBackdrop" class="hero-backdrop" aria-hidden="true"></div>
-      <div class="hero-scrim" aria-hidden="true"></div>
-      <div class="hero-inner">
-        <div class="hero-poster-col">
-          <img id="heroPoster" class="hero-poster" width="160" height="236" alt="" />
-        </div>
-        <div class="hero-copy-col">
-          <div id="heroBadges" class="hero-badges"></div>
-          <h2 id="heroTitle" class="hero-title"></h2>
-          <div id="heroSubtitle" class="hero-subtitle"></div>
-          <p id="heroDesc" class="hero-desc"></p>
-          <div id="heroGenres" class="hero-genres"></div>
-          <div class="hero-cta-row">
-            <button type="button" id="heroReadBtn" class="btn btn-primary hero-cta-primary"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>ابدأ القراءة الآن</span></button>
-            <button type="button" id="heroDetailsBtn" class="btn hero-cta-secondary">كل الفصول</button>
+    <!-- Split Hero Stage: Featured Spotlight (8 cols) + Live Continue Reading Card (4 cols) -->
+    <div id="heroStageGrid" class="hero-stage-grid is-solo">
+      <section id="heroSpotlight" class="hero-spotlight hidden" aria-label="أعمال مختارة للقراءة">
+        <div id="heroBackdrop" class="hero-backdrop" aria-hidden="true"></div>
+        <div class="hero-scrim" aria-hidden="true"></div>
+        <div class="hero-inner">
+          <div class="hero-poster-col">
+            <img id="heroPoster" class="hero-poster" width="160" height="236" alt="" />
+          </div>
+          <div class="hero-copy-col">
+            <div id="heroBadges" class="hero-badges"></div>
+            <h2 id="heroTitle" class="hero-title"></h2>
+            <div id="heroSubtitle" class="hero-subtitle"></div>
+            <p id="heroDesc" class="hero-desc"></p>
+            <div id="heroGenres" class="hero-genres"></div>
+            <div class="hero-cta-row">
+              <button type="button" id="heroReadBtn" class="btn btn-primary hero-cta-primary"><svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>ابدأ القراءة الآن</span></button>
+              <button type="button" id="heroDetailsBtn" class="btn hero-cta-secondary">كل الفصول</button>
+            </div>
           </div>
         </div>
-      </div>
-      <div class="hero-nav-bar">
-        <div class="hero-arrows">
-          <button type="button" id="heroPrevBtn" class="hero-arrow-btn" aria-label="العمل السابق"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg></button>
-          <button type="button" id="heroNextBtn" class="hero-arrow-btn" aria-label="العمل التالي"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
+        <div class="hero-nav-bar">
+          <div class="hero-arrows">
+            <button type="button" id="heroPrevBtn" class="hero-arrow-btn" aria-label="العمل السابق"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-right" /></svg></button>
+            <button type="button" id="heroNextBtn" class="hero-arrow-btn" aria-label="العمل التالي"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-chevron-left" /></svg></button>
+          </div>
+          <div id="heroDots" class="hero-dots" role="tablist" aria-label="شرائح الأعمال المختارة"></div>
+          <span id="heroCounter" class="hero-counter" dir="ltr">1 / 8</span>
         </div>
-        <div id="heroDots" class="hero-dots" role="tablist" aria-label="شرائح الأعمال المختارة"></div>
-        <span id="heroCounter" class="hero-counter" dir="ltr">1 / 8</span>
-      </div>
-    </section>
+      </section>
+
+      <!-- Live Continue Reading Card (4 cols on desktop; shown automatically when reader has recent progress) -->
+      <article id="heroContinueCard" class="hero-continue-card hidden" aria-label="متابعة القراءة">
+        <header class="hero-cont-head">
+          <span class="hero-cont-kicker">متابعة القراءة</span>
+          <span id="heroContTime" class="hero-cont-time">مؤخراً</span>
+        </header>
+        <div class="hero-cont-body">
+          <div id="heroContCoverWrap" class="hero-cont-cover-wrap">
+            <img id="heroContCover" class="hero-cont-cover" width="96" height="128" alt="" />
+          </div>
+          <div class="hero-cont-info">
+            <h3 id="heroContTitle" class="hero-cont-title">آخر فصل</h3>
+            <p id="heroContSub" class="hero-cont-sub"></p>
+            <span class="hero-cont-ready">
+              <svg class="ico ico-xs" aria-hidden="true"><use href="/icons.svg#i-circle-check" /></svg>
+              <span>جاهز للاستكمال فوراً</span>
+            </span>
+          </div>
+        </div>
+        <div id="heroContProgWrap" class="hero-cont-prog hidden">
+          <div class="hero-cont-prog-meta">
+            <span>تقدم السلسلة</span>
+            <span id="heroContProgLabel" dir="ltr">0 / 0</span>
+          </div>
+          <div class="hero-cont-prog-track"><i id="heroContProgFill" style="width:8%"></i></div>
+        </div>
+        <footer class="hero-cont-foot">
+          <button type="button" id="heroContResumeBtn" class="btn btn-primary hero-cont-cta">
+            <svg class="ico ico-sm" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg>
+            <span id="heroContResumeLabel">متابعة القراءة</span>
+          </button>
+        </footer>
+      </article>
+    </div>
 
     <div class="home-catalog-panel">
       <div class="home-controls-top">
@@ -182,15 +218,18 @@
         </div>
 
         <form id="mdSearchForm" class="md-search-row" autocomplete="off">
-          <input
-            id="mdSearchInput"
-            name="mangaQuery"
-            type="search"
-            enterkeyhint="search"
-            class="url-input search-rtl"
-            aria-label="ابحث باسم المانغا"
-            placeholder="ابحث عن أي مانغا أو مانهوا في كل المصادر…"
-          />
+          <div class="md-search-input-wrap">
+            <svg class="ico md-search-ico" aria-hidden="true"><use href="/icons.svg#i-search" /></svg>
+            <input
+              id="mdSearchInput"
+              name="mangaQuery"
+              type="search"
+              enterkeyhint="search"
+              class="url-input search-rtl"
+              aria-label="ابحث باسم المانغا"
+              placeholder="ابحث عن أي مانغا أو مانهوا في كل المصادر…"
+            />
+          </div>
           <select id="mdLangSelect" class="mini-select" aria-label="لغة الترجمة">
             <option value="ar" selected>العربية (AR)</option>
             <option value="en">English (EN)</option>
@@ -716,15 +755,21 @@
         </div>
 
         <div id="startOverlay" class="stage-overlay-start">
-          <button type="button" id="bigStartBtn" class="big-start-btn"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>ابدأ التشغيل التلقائي</span></button>
-          <div class="overlay-alt-modes" role="group" aria-label="أوضاع قراءة بديلة">
-            <button type="button" class="overlay-mode-pill" data-overlay-mode="interactive"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-hand" /></svg><span>يدوي بوتيرتك</span></button>
-            <button type="button" class="overlay-mode-pill" data-overlay-mode="scroll"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-scroll-text" /></svg><span>تمرير سينمائي</span></button>
-            <button type="button" class="overlay-mode-pill" data-overlay-mode="classic"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg><span>قراءة عادية</span></button>
-            <button type="button" class="overlay-mode-pill" data-overlay-action="tools"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>خيارات المشهد</span></button>
-          </div>
-          <div id="overlaySubtitle" class="overlay-subtitle-text">
-            اختر طريقة القراءة التي تناسبك — يمكنك التبديل في أي وقت من الشريط العلوي.
+          <div class="start-overlay-card">
+            <div class="start-overlay-head">
+              <span class="start-overlay-kicker">وضع الإخراج البصري</span>
+              <h2>جاهز للتشغيل السينمائي</h2>
+            </div>
+            <button type="button" id="bigStartBtn" class="big-start-btn"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-play-fill" /></svg><span>ابدأ التشغيل السينمائي</span></button>
+            <div class="overlay-alt-modes" role="group" aria-label="أوضاع قراءة بديلة">
+              <button type="button" class="overlay-mode-pill" data-overlay-mode="interactive"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-hand" /></svg><span>يدوي بالمشاهد</span></button>
+              <button type="button" class="overlay-mode-pill" data-overlay-mode="scroll"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-scroll-text" /></svg><span>تمرير سينمائي</span></button>
+              <button type="button" class="overlay-mode-pill" data-overlay-mode="classic"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-book-open" /></svg><span>قراءة عادية</span></button>
+              <button type="button" class="overlay-mode-pill" data-overlay-action="tools"><svg class="ico" aria-hidden="true"><use href="/icons.svg#i-sliders-horizontal" /></svg><span>خيارات المشهد</span></button>
+            </div>
+            <div id="overlaySubtitle" class="overlay-subtitle-text">
+              اختر طريقة القراءة التي تناسبك — يمكنك التبديل في أي وقت من الشريط العلوي.
+            </div>
           </div>
         </div>
 

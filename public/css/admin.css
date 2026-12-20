@@ -1,15 +1,16 @@
 :root,
 html[data-theme="dark"] {
-  --bg-0: #09090c;
-  --bg-1: #12131a;
-  --bg-2: #1b1d27;
-  --bg-3: #252836;
-  --topbar-bg: rgba(10, 11, 16, 0.88);
-  --border: rgba(244, 244, 248, 0.09);
-  --border-strong: rgba(244, 244, 248, 0.19);
-  --text-1: #f5f5f7;
-  --text-2: #b8becd;
-  --text-3: #838a9e;
+  --bg-0: #0d0e12;
+  --bg-1: #13151c;
+  --bg-2: #181b24;
+  --bg-3: #202430;
+  --bg-4: #2a2f3e;
+  --topbar-bg: rgba(13, 14, 18, 0.92);
+  --border: #252935;
+  --border-strong: #3b4152;
+  --text-1: #f4f4f6;
+  --text-2: #c8cdd8;
+  --text-3: #9ca3af;
   --accent: #e11d48;
   --accent-hover: #f43f5e;
   --accent-soft: rgba(225, 29, 72, 0.16);
@@ -17,6 +18,9 @@ html[data-theme="dark"] {
   --green: #10b981;
   --amber: #f59e0b;
   --blue: #38bdf8;
+  --font-display: "Cairo", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans Arabic", "Cairo", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --ok-bg: rgba(16, 185, 129, 0.15);
   --ok-border: rgba(52, 211, 153, 0.36);
   --ok-text: #34d399;
@@ -100,7 +104,7 @@ body {
   min-height: 100dvh;
   background: var(--bg-0);
   color: var(--text-1);
-  font-family: "Cairo", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-body);
   direction: rtl;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
@@ -1311,4 +1315,35 @@ textarea.adm-input {
   .adm-pulse-dot {
     animation: none;
   }
+}
+
+/* Obsidian Cinema — Stitch Admin Polish */
+h1,
+h2,
+h3,
+.adm-brand strong,
+.adm-page-head h1,
+.adm-panel-head h2,
+.adm-gate-card h1 {
+  font-family: var(--font-display);
+}
+
+.adm-kpi-val,
+.adm-badge,
+.adm-trend-count,
+.adm-trend-day,
+.adm-live-pill,
+code {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-btn,
+.adm-live-pill {
+  border-radius: 999px;
+}
+
+.adm-panel,
+.adm-kpi {
+  border-radius: 16px;
 }
