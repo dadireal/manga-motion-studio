@@ -1,5 +1,6 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
@@ -96,6 +97,24 @@ const CHAPTER_CACHE_DIR = path.join(CACHE_DIR, 'chapters');
 const SCRIPT_CACHE_DIR = path.join(CACHE_DIR, 'scripts');
 const AUDIO_CACHE_DIR = path.join(CACHE_DIR, 'audio');
 const SERIES_CACHE_DIR = path.join(CACHE_DIR, 'series');
+
+// Stable per-deployment build id used for zero-touch client auto-update checks.
+// Vercel exposes deployment-specific values; local dev derives it from file stats.
+const BUILD_ID = (() => {
+  const envId = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_URL || '').trim();
+  if (envId) return envId.slice(0, 64);
+  const signature = ['public/js/app.js', 'public/sw.js', 'public/css/style.css', 'public/index.html', 'server.mjs', 'sources.mjs']
+    .map((rel) => {
+      try {
+        const st = statSync(path.join(__dirname, rel));
+        return `${st.size}:${Math.round(st.mtimeMs)}`;
+      } catch {
+        return '0';
+      }
+    })
+    .join('|');
+  return 'local-' + crypto.createHash('sha1').update(signature).digest('hex').slice(0, 12);
+})();
 
 // Optional server-side .env loader (so site owner can optionally set GEMINI_API_KEY once; friends never need keys!)
 async function loadDotEnv() {
@@ -2038,6 +2057,12 @@ export async function handleRequest(req, res) {
         uptimeSec: Math.round(process.uptime()),
         imgLruEntries: imgLru.size,
       });
+      return;
+    }
+
+    // Lightweight deployment fingerprint for zero-touch clients (never cached).
+    if (reqUrl.pathname === '/api/version' && (req.method === 'GET' || req.method === 'HEAD')) {
+      await sendJson(req, res, 200, { build: BUILD_ID }, { 'Cache-Control': 'no-store' });
       return;
     }
 

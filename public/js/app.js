@@ -771,6 +771,7 @@ function setActiveView(view, { pushHistory = true } = {}) {
 
   refreshContinueButtons();
   syncMobileTabHighlight();
+  if (!isReader) flushPendingAutoUpdate();
 }
 
 function syncUrlBarToChapter(chapterUrl) {
@@ -8023,11 +8024,184 @@ if (readerToolsRail && typeof ResizeObserver !== 'undefined') {
 }
 setTimeout(syncReaderRailCue, 400);
 
-// Register Stale-While-Revalidate PWA Service Worker for instant <30ms repeat visits
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost')) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+// ===================== Zero-Touch Auto-Update (Web + Installed PWA) =====================
+// Guarantees every visitor receives new deployments automatically:
+// 1) Service Worker is registered with updateViaCache:'none' and checked on open/resume/online + periodically.
+// 2) New SW versions call skipWaiting() + clients.claim() (see public/sw.js).
+// 3) A tiny /api/version build-id check catches deployments that did not change sw.js bytes.
+// 4) When an update is detected we refresh caches and reload in-place — no manual refresh or reinstall.
+//    If the user is mid-chapter, the reload waits until they leave the reader so reading is never interrupted.
+const AUTO_UPDATE_RELOAD_GUARD_KEY = 'mm_auto_update_reload_at';
+const AUTO_UPDATE_POLL_MS = 120000;
+const AUTO_UPDATE_SUPPORTED =
+  'serviceWorker' in navigator &&
+  (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+
+let swRegistration = null;
+let currentBuildId = null;
+let bootedOffline = navigator.onLine === false;
+let autoUpdateReloading = false;
+let autoUpdateTimer = null;
+let pendingUpdateOpts = null;
+let lastUpdateCheckAt = 0;
+let updateCheckInFlight = false;
+let hadServiceWorkerController = AUTO_UPDATE_SUPPORTED ? Boolean(navigator.serviceWorker.controller) : false;
+
+function isReaderScreenOpen() {
+  return Boolean(ui.readerView && !ui.readerView.classList.contains('hidden'));
+}
+
+function performAutoUpdateReload({ refreshShell = false } = {}) {
+  if (autoUpdateReloading) return;
+  let lastReloadAt = 0;
+  try {
+    lastReloadAt = Number(sessionStorage.getItem(AUTO_UPDATE_RELOAD_GUARD_KEY) || 0);
+  } catch {}
+  if (Date.now() - lastReloadAt < 15000) return; // hard loop guard
+  autoUpdateReloading = true;
+  pendingUpdateOpts = null;
+  clearTimeout(autoUpdateTimer);
+  autoUpdateTimer = null;
+  try {
+    sessionStorage.setItem(AUTO_UPDATE_RELOAD_GUARD_KEY, String(Date.now()));
+  } catch {}
+  if (refreshShell) {
+    try {
+      navigator.serviceWorker?.controller?.postMessage({ type: 'REFRESH_SHELL' });
+    } catch {}
+  }
+  location.reload();
+}
+
+function scheduleAutoUpdateApply(opts = {}) {
+  if (autoUpdateReloading) return;
+  // Backgrounded tabs / installed PWAs: reload invisibly right away.
+  if (document.visibilityState === 'hidden') {
+    performAutoUpdateReload(opts);
+    return;
+  }
+  // Never interrupt an active reading session — defer until the reader is closed.
+  if (isReaderScreenOpen()) {
+    pendingUpdateOpts = { ...(pendingUpdateOpts || {}), ...opts };
+    return;
+  }
+  if (autoUpdateTimer) return;
+  try {
+    showToast('جارٍ تحديث مانغا موشن تلقائياً لآخر نسخة…');
+  } catch {}
+  autoUpdateTimer = setTimeout(() => {
+    autoUpdateTimer = null;
+    if (isReaderScreenOpen() && document.visibilityState !== 'hidden') {
+      pendingUpdateOpts = { ...(pendingUpdateOpts || {}), ...opts };
+      return;
+    }
+    performAutoUpdateReload(opts);
+  }, 650);
+}
+
+function flushPendingAutoUpdate() {
+  if (!pendingUpdateOpts || autoUpdateReloading || isReaderScreenOpen()) return;
+  const opts = pendingUpdateOpts;
+  pendingUpdateOpts = null;
+  scheduleAutoUpdateApply(opts);
+}
+
+async function fetchDeployedBuildId() {
+  try {
+    const res = await fetch('/api/version?_=' + Date.now(), { cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return typeof data?.build === 'string' && data.build ? data.build : null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkForAutoUpdate({ force = false } = {}) {
+  if (!AUTO_UPDATE_SUPPORTED || autoUpdateReloading || updateCheckInFlight) return;
+  const now = Date.now();
+  if (!force && now - lastUpdateCheckAt < 15000) return;
+  lastUpdateCheckAt = now;
+  updateCheckInFlight = true;
+  try {
+    // Ask the browser to re-fetch /sw.js; a byte change installs + activates the new worker.
+    if (swRegistration) {
+      try {
+        await swRegistration.update();
+      } catch {}
+    }
+    // Compare live deployment build with the one this page booted with.
+    const build = await fetchDeployedBuildId();
+    if (!build) return;
+    if (!currentBuildId) {
+      currentBuildId = build;
+      if (bootedOffline) {
+        // Page may have booted from an older offline cache — refresh once now that we're online.
+        bootedOffline = false;
+        scheduleAutoUpdateApply({ refreshShell: true });
+      }
+      return;
+    }
+    if (build !== currentBuildId) {
+      scheduleAutoUpdateApply({ refreshShell: true });
+    }
+  } finally {
+    updateCheckInFlight = false;
+  }
+}
+
+if (AUTO_UPDATE_SUPPORTED) {
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadServiceWorkerController) {
+      // First-ever service worker claiming this page — the page itself is already fresh.
+      hadServiceWorkerController = true;
+      return;
+    }
+    // A new version of the Service Worker took control: switch to the new build now.
+    scheduleAutoUpdateApply({ refreshShell: false });
   });
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        swRegistration = reg;
+        if (reg.waiting) {
+          try {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          } catch {}
+        }
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              try {
+                installing.postMessage({ type: 'SKIP_WAITING' });
+              } catch {}
+            }
+          });
+        });
+        checkForAutoUpdate({ force: true });
+      })
+      .catch(() => {});
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      checkForAutoUpdate({ force: true });
+    } else if (pendingUpdateOpts && !isReaderScreenOpen()) {
+      performAutoUpdateReload(pendingUpdateOpts);
+    }
+  });
+  window.addEventListener('focus', () => checkForAutoUpdate());
+  window.addEventListener('online', () => checkForAutoUpdate({ force: true }));
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) checkForAutoUpdate({ force: true });
+  });
+  setInterval(() => {
+    if (document.visibilityState === 'visible') checkForAutoUpdate();
+  }, AUTO_UPDATE_POLL_MS);
 }
 
 // Match canvas aspect ratio cleanly to Mobile Portrait (9:16) vs Desktop Landscape (16:9)
