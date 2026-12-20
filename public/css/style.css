@@ -1,80 +1,137 @@
 :root,
 html[data-theme="dark"] {
-  --bg-0: #09090b;
-  --bg-1: #111217;
-  --bg-2: #191b23;
-  --bg-3: #232632;
-  --topbar-bg: rgba(9, 9, 11, 0.92);
-  --border: rgba(244, 244, 246, 0.09);
-  --border-strong: rgba(244, 244, 246, 0.2);
-  --text-1: #f4f4f6;
-  --text-2: #b9becb;
-  --text-3: #7d8396;
+  --bg-0: #09090c;
+  --bg-1: #12131a;
+  --bg-2: #1b1d27;
+  --bg-3: #252836;
+  --topbar-bg: rgba(10, 11, 16, 0.86);
+  --surface-elevated: #171923;
+  --border: rgba(244, 244, 248, 0.09);
+  --border-strong: rgba(244, 244, 248, 0.18);
+  --specular-top: rgba(255, 255, 255, 0.08);
+  --text-1: #f5f5f7;
+  --text-2: #b8becd;
+  --text-3: #838a9e;
   --accent: #e11d48;
   --accent-hover: #f43f5e;
   --accent-soft: rgba(225, 29, 72, 0.16);
-  --accent-soft-text: #fecdd3;
+  --accent-soft-text: #fda4af;
   --accent-warm: #f59e0b;
   --green: #22c55e;
   --purple: #a855f7;
+  --ok-bg: rgba(16, 185, 129, 0.14);
+  --ok-border: rgba(52, 211, 153, 0.36);
+  --ok-text: #6ee7b7;
+  --info-bg: rgba(56, 189, 248, 0.13);
+  --info-border: rgba(56, 189, 248, 0.34);
+  --info-text: #7dd3fc;
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --warn-border: rgba(245, 158, 11, 0.4);
+  --warn-text: #fcd34d;
+  --danger-bg: rgba(225, 29, 72, 0.16);
+  --danger-border: rgba(244, 63, 94, 0.45);
+  --danger-text: #fda4af;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 22px 54px rgba(0, 0, 0, 0.56);
   --radius: 14px;
   --radius-sm: 10px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  color-scheme: dark;
 }
 
 html[data-theme="amoled"] {
   --bg-0: #000000;
-  --bg-1: #070709;
-  --bg-2: #101116;
-  --bg-3: #181a22;
-  --topbar-bg: rgba(0, 0, 0, 0.94);
-  --border: rgba(244, 244, 246, 0.08);
-  --border-strong: rgba(244, 244, 246, 0.18);
+  --bg-1: #090a0e;
+  --bg-2: #12141c;
+  --bg-3: #1c1f2b;
+  --topbar-bg: rgba(0, 0, 0, 0.9);
+  --surface-elevated: #0e1017;
+  --border: rgba(244, 244, 248, 0.1);
+  --border-strong: rgba(244, 244, 248, 0.2);
+  --specular-top: rgba(255, 255, 255, 0.09);
   --text-1: #f8f8fa;
-  --text-2: #b4b9c7;
-  --text-3: #73798c;
+  --text-2: #b5bac9;
+  --text-3: #7d8499;
   --accent: #e11d48;
   --accent-hover: #f43f5e;
   --accent-soft: rgba(225, 29, 72, 0.2);
-  --accent-soft-text: #fecdd3;
+  --accent-soft-text: #fda4af;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.72);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.85);
   color-scheme: dark;
 }
 
 html[data-theme="sepia"] {
-  --bg-0: #1a1510;
-  --bg-1: #231d16;
-  --bg-2: #2d251c;
-  --bg-3: #3a3025;
-  --topbar-bg: rgba(26, 21, 16, 0.93);
-  --border: rgba(245, 232, 210, 0.11);
-  --border-strong: rgba(245, 232, 210, 0.24);
-  --text-1: #f5ecdc;
-  --text-2: #d4c4ac;
-  --text-3: #9e8c74;
+  --bg-0: #1a140f;
+  --bg-1: #241c15;
+  --bg-2: #2f251c;
+  --bg-3: #3c2f24;
+  --topbar-bg: rgba(26, 20, 15, 0.88);
+  --surface-elevated: #2a2119;
+  --border: rgba(245, 230, 206, 0.11);
+  --border-strong: rgba(245, 230, 206, 0.24);
+  --specular-top: rgba(255, 242, 220, 0.08);
+  --text-1: #f6ede0;
+  --text-2: #d6c5ad;
+  --text-3: #a69279;
   --accent: #d97706;
   --accent-hover: #f59e0b;
   --accent-soft: rgba(217, 119, 6, 0.2);
   --accent-soft-text: #fde68a;
+  --ok-bg: rgba(16, 185, 129, 0.16);
+  --ok-border: rgba(52, 211, 153, 0.36);
+  --ok-text: #6ee7b7;
+  --info-bg: rgba(217, 119, 6, 0.16);
+  --info-border: rgba(245, 158, 11, 0.38);
+  --info-text: #fde68a;
+  --warn-bg: rgba(245, 158, 11, 0.18);
+  --warn-border: rgba(245, 158, 11, 0.44);
+  --warn-text: #fde68a;
+  --danger-bg: rgba(225, 29, 72, 0.18);
+  --danger-border: rgba(251, 113, 133, 0.45);
+  --danger-text: #fecdd3;
+  --shadow-sm: 0 2px 10px rgba(10, 6, 3, 0.36);
+  --shadow-md: 0 12px 28px rgba(10, 6, 3, 0.5);
+  --shadow-lg: 0 24px 56px rgba(10, 6, 3, 0.65);
   color-scheme: dark;
 }
 
 html[data-theme="light"] {
-  --bg-0: #f4f5f8;
+  --bg-0: #faf9f7;
   --bg-1: #ffffff;
-  --bg-2: #eceef4;
-  --bg-3: #dfe3ec;
-  --topbar-bg: rgba(255, 255, 255, 0.92);
-  --border: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.2);
-  --text-1: #11131a;
-  --text-2: #475063;
-  --text-3: #6c768a;
+  --bg-2: #f1f0ee;
+  --bg-3: #e6e4e0;
+  --topbar-bg: rgba(250, 249, 247, 0.86);
+  --surface-elevated: #ffffff;
+  --border: rgba(17, 17, 22, 0.08);
+  --border-strong: rgba(17, 17, 22, 0.16);
+  --specular-top: rgba(255, 255, 255, 0.9);
+  --text-1: #111116;
+  --text-2: #4b4f5c;
+  --text-3: #6b7080;
   --accent: #e11d48;
   --accent-hover: #be123c;
-  --accent-soft: rgba(225, 29, 72, 0.12);
+  --accent-soft: rgba(225, 29, 72, 0.1);
   --accent-soft-text: #be123c;
+  --ok-bg: rgba(5, 150, 105, 0.1);
+  --ok-border: rgba(5, 150, 105, 0.28);
+  --ok-text: #047857;
+  --info-bg: rgba(2, 132, 199, 0.1);
+  --info-border: rgba(2, 132, 199, 0.28);
+  --info-text: #0369a1;
+  --warn-bg: rgba(217, 119, 6, 0.12);
+  --warn-border: rgba(217, 119, 6, 0.32);
+  --warn-text: #b45309;
+  --danger-bg: rgba(220, 38, 38, 0.09);
+  --danger-border: rgba(220, 38, 38, 0.28);
+  --danger-text: #b91c1c;
+  --shadow-sm: 0 1px 2px rgba(17, 17, 22, 0.04), 0 4px 12px rgba(17, 17, 22, 0.04);
+  --shadow-md: 0 4px 12px rgba(17, 17, 22, 0.05), 0 12px 28px rgba(17, 17, 22, 0.07);
+  --shadow-lg: 0 12px 28px rgba(17, 17, 22, 0.08), 0 24px 56px rgba(17, 17, 22, 0.12);
   color-scheme: light;
 }
 
@@ -345,15 +402,15 @@ select, option {
 }
 
 .badge-synced {
-  background: rgba(34, 197, 94, 0.14);
-  border-color: rgba(34, 197, 94, 0.34);
-  color: #86efac;
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
 }
 
 .badge-neutral {
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.3);
-  color: #7dd3fc;
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--info-text);
 }
 
 .badge-btn {
@@ -405,9 +462,9 @@ select, option {
 }
 
 .mode-switch button.active {
-  background: var(--bg-3);
-  color: var(--text-1);
-  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.28);
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.28);
 }
 
 /* Classic / Normal Manga & Manhwa Reader (MangaDex + Mihon Style) */
@@ -579,12 +636,12 @@ select, option {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  background: rgba(17, 18, 23, 0.92);
-  border: 1px solid var(--border-strong);
-  backdrop-filter: blur(10px);
+  background: rgba(14, 15, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(12px);
   padding: 4px;
   border-radius: 999px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 
 .classic-auto-fab.is-running {
@@ -596,7 +653,7 @@ select, option {
 .classic-fab-speed {
   background: transparent;
   border: none;
-  color: var(--text-1);
+  color: #f5f5f7;
   font-family: inherit;
   font-size: 12px;
   font-weight: 800;
@@ -613,7 +670,7 @@ select, option {
 }
 
 .classic-fab-speed {
-  color: var(--text-2);
+  color: #cbd5e1;
   padding-inline: 10px;
   font-variant-numeric: tabular-nums;
 }
@@ -933,13 +990,14 @@ body.scroll-mode .topbar {
 }
 
 .nav-arrow-pill {
-  background: rgba(11, 16, 29, 0.82);
-  border: 1px solid var(--border-strong);
+  background: rgba(11, 14, 22, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   padding: 10px 14px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 800;
-  color: var(--text-1);
+  color: #f5f5f7;
+  backdrop-filter: blur(8px);
 }
 
 .stage-overlay-start {
@@ -1057,7 +1115,7 @@ body.scroll-mode .topbar {
 .countdown-fill {
   height: 100%;
   width: 100%;
-  background: linear-gradient(90deg, #0ea5e9, #6366f1);
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
   transition: width 0.1s linear;
 }
 
@@ -1073,12 +1131,14 @@ body.scroll-mode .topbar {
   position: absolute;
   bottom: 16px;
   left: 16px;
-  background: rgba(8, 12, 22, 0.9);
-  border: 1px solid var(--border);
+  background: rgba(9, 10, 16, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   padding: 6px 13px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--accent);
+  font-weight: 700;
+  color: #f5f5f7;
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1092,10 +1152,10 @@ body.scroll-mode .topbar {
 .spinner {
   width: 12px;
   height: 12px;
-  border: 2px solid rgba(56, 189, 248, 0.25);
+  border: 2px solid rgba(225, 29, 72, 0.28);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spin 0.75s linear infinite;
+  animation: spin 0.7s linear infinite;
 }
 
 @keyframes spin {
@@ -1216,7 +1276,8 @@ body.scroll-mode .topbar {
   position: absolute;
   bottom: 0;
   inset-inline: 0;
-  background: rgba(5, 8, 15, 0.84);
+  background: rgba(9, 10, 16, 0.86);
+  color: #f5f5f7;
   font-size: 10px;
   font-weight: 700;
   text-align: center;
@@ -1245,8 +1306,8 @@ body.scroll-mode .topbar {
 
 .panel-chip.active {
   border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.16);
-  color: #fff;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
 }
 
 /* Slide-Over Studio Drawer (Tucked away while reading!) */
@@ -1917,20 +1978,25 @@ body.scroll-mode .topbar {
   position: absolute;
   top: 8px;
   left: 8px;
-  background: rgba(9, 9, 11, 0.86);
-  backdrop-filter: blur(4px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #f4f4f6;
+  max-width: calc(100% - 16px);
+  background: rgba(11, 12, 18, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f5f5f7;
   font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 6px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
 }
 
 .md-card-badge.merged {
-  background: rgba(16, 185, 129, 0.22);
-  border-color: rgba(52, 211, 153, 0.55);
-  color: #a7f3d0;
+  background: rgba(6, 78, 59, 0.92);
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #ecfdf5;
 }
 
 .md-card-ch-badge {
@@ -2261,7 +2327,7 @@ body.scroll-mode .topbar {
 .btn-fav-active {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: #fecdd3;
+  color: var(--accent-soft-text);
 }
 
 .auth-modal {
@@ -2293,9 +2359,9 @@ body.scroll-mode .topbar {
 }
 
 .auth-error {
-  background: rgba(225, 29, 72, 0.14);
-  border: 1px solid rgba(244, 63, 94, 0.5);
-  color: #fecdd3;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
   font-size: 12.5px;
   font-weight: 700;
   padding: 9px 12px;
@@ -4069,8 +4135,8 @@ body.reader-active.reader-immersive .reader-main {
   border-radius: 999px;
   font-size: 10px;
   font-weight: 800;
-  background: rgba(14, 165, 233, 0.18);
-  color: #38bdf8;
+  background: var(--info-bg);
+  color: var(--info-text);
 }
 
 /* ==================== PHASE 5: COMMUNITY (WEEKLY PICK, RATINGS, SPOILER COMMENTS & LIKES) ==================== */
@@ -4922,10 +4988,10 @@ html[data-theme="light"] .mobile-tabbar {
 }
 
 /* 4. Full-Screen Series Detail Mode (Netflix / Crunchyroll focus without catalog clutter) */
-body.series-detail-open .home-header-row,
-body.series-detail-open #heroSpotlight,
-body.series-detail-open #weeklyPickSection,
-body.series-detail-open .home-catalog-panel {
+body.series-detail-open #homeView .home-header-row,
+body.series-detail-open #homeView #heroSpotlight,
+body.series-detail-open #homeView #weeklyPickSection,
+body.series-detail-open #homeView .home-catalog-panel {
   display: none !important;
 }
 
@@ -5456,16 +5522,29 @@ body.series-detail-open .home-chapters-view {
 
 /* ==================== READER DISCOVERABILITY & INK-CRIMSON START OVERLAY ==================== */
 
-/* Crimson Start CTA + Instant Mode-Picker Pills on Overlay */
-.big-start-btn {
-  background: var(--accent);
-  box-shadow: 0 12px 32px rgba(225, 29, 72, 0.42);
-  transition: transform 150ms var(--ease-out), background-color 150ms ease;
+/* Crimson Start CTA + Symmetric 2x2 Mode-Picker Grid on Overlay */
+.stage-overlay-start {
+  background: radial-gradient(circle at center, rgba(9, 10, 16, 0.62) 0%, rgba(5, 6, 11, 0.82) 100%);
+  backdrop-filter: blur(8px);
 }
 
-.big-start-btn:hover {
-  background: var(--accent-hover);
-  transform: scale(1.03);
+.big-start-btn {
+  background: var(--accent);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(225, 29, 72, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  padding: 13px 28px;
+  font-size: 15.5px;
+  font-weight: 800;
+  transition: transform 150ms var(--ease-out), background-color 150ms ease, box-shadow 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .big-start-btn:hover {
+    background: var(--accent-hover);
+    transform: translateY(-1px) scale(1.02);
+    box-shadow: 0 16px 36px rgba(225, 29, 72, 0.5);
+  }
 }
 
 .big-start-btn:active {
@@ -5473,51 +5552,64 @@ body.series-detail-open .home-chapters-view {
 }
 
 .overlay-alt-modes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 7px;
-  max-width: 440px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: min(350px, 92%);
   margin-top: 2px;
 }
 
 .overlay-mode-pill {
-  background: rgba(17, 18, 24, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  color: #f4f4f6;
-  border-radius: 999px;
-  padding: 7px 13px;
-  min-height: 36px;
+  background: rgba(18, 20, 29, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f5f5f7;
+  border-radius: 12px;
+  padding: 8px 10px;
+  min-height: 40px;
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(12px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
   transition: transform 130ms var(--ease-out), background-color 150ms ease, border-color 150ms ease;
 }
 
-.overlay-mode-pill:hover {
-  background: rgba(225, 29, 72, 0.24);
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .overlay-mode-pill:hover {
+    background: rgba(225, 29, 72, 0.22);
+    border-color: var(--accent);
+  }
 }
 
 .overlay-mode-pill:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
 .overlay-subtitle-text {
-  color: #cbd5e1;
-  font-size: 12.5px;
+  color: #d1d5db;
+  font-size: 12px;
   font-weight: 600;
   text-align: center;
-  max-width: 340px;
-  line-height: 1.5;
+  max-width: 320px;
+  line-height: 1.55;
 }
 
-/* Desktop & Mobile Reader Tools Rail + Scroll-More Visual Indicator */
+/* Inline mobile studio trigger (desktop uses topbar's #openDrawerBtn) */
+.reader-studio-inline-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+/* Desktop & Mobile Reader Tools Rail + Non-Overlapping Edge Cue */
 .reader-rail-wrap {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 6px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -5527,87 +5619,168 @@ body.series-detail-open .home-chapters-view {
 }
 
 @media (max-width: 768px) {
-  /* Always-Visible 4-Mode Segmented Bar on Mobile (Zero hidden scroll to discover modes!) */
+  /* Unify mobile reader chrome: hide site topbar so canvas gains +54px and zero 4-bar stack */
+  body.reader-active .topbar {
+    display: none !important;
+  }
+
+  body.reader-active .reader-main {
+    padding: max(8px, env(safe-area-inset-top)) 10px 18px;
+    gap: 8px;
+  }
+
+  body.reader-active .status-strip {
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 9px;
+    gap: 7px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  body.reader-active .status-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  body.reader-active #readerBackHomeBtn {
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 9px;
+  }
+
+  body.reader-active .reader-studio-inline-btn {
+    display: inline-flex;
+    width: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 9px;
+    justify-content: center;
+    align-items: center;
+    font-size: 14px;
+  }
+
+  /* Always-Visible 4-Mode Segmented Bar on Mobile (Unmistakable Active Pill in All 4 Themes) */
   body.reader-active .reader-mode-bar {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
     padding: 3px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
     overflow: visible;
   }
 
   body.reader-active .reader-mode-bar button {
     padding: 6px 3px;
-    min-height: 34px;
+    min-height: 32px;
+    border-radius: 8px;
     font-size: 11px;
     font-weight: 800;
+    color: var(--text-2);
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  /* Cap wide chapter names so quick tools peek immediately next to chapter nav */
+  body.reader-active .reader-mode-bar button.active {
+    background: var(--accent);
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(225, 29, 72, 0.3);
+  }
+
+  /* Cap wide chapter names so quick tools peek cleanly next to chapter nav */
   body.reader-active .status-right .chapter-nav-group {
     min-width: 0;
-    max-width: 224px;
-    padding: 3px 4px;
-    gap: 4px;
+    max-width: 212px;
+    padding: 2px 3px;
+    gap: 3px;
+    background: var(--bg-2);
+    border-radius: 9px;
   }
 
   body.reader-active .chapter-nav-group .btn {
     padding: 4px 7px !important;
     font-size: 11px;
-    min-height: 32px;
+    min-height: 30px;
+    border-radius: 7px;
   }
 
   body.reader-active .chapter-picker {
-    max-width: 108px;
-    min-width: 72px;
-    min-height: 32px;
-    padding: 4px 6px;
+    max-width: 98px;
+    min-width: 66px;
+    min-height: 30px;
+    padding: 3px 6px;
     font-size: 11.5px;
+    border-radius: 7px;
     text-overflow: ellipsis;
   }
 
+  /* Non-overlapping tools rail: scroll track + separate sibling cue button on the left */
   body.reader-active .reader-rail-wrap {
     width: 100%;
-    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
 
   body.reader-active #readerToolsRail {
-    width: 100%;
-    padding-left: 68px;
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    padding-left: 10px;
+    padding-bottom: 0;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 18px, #000 100%);
+    mask-image: linear-gradient(to right, transparent 0%, #000 18px, #000 100%);
   }
 
-  /* Crisp floating visual scroll cue on the left edge of the RTL tools strip */
   body.reader-active .reader-rail-more {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    position: absolute;
-    left: 0;
-    top: 50%;
-    transform: translateY(-50%);
+    justify-content: center;
+    gap: 2px;
+    position: static;
+    transform: none;
+    flex: 0 0 auto;
     height: 32px;
-    padding: 0 10px 0 9px;
-    border-radius: 999px;
-    border: 1px solid rgba(225, 29, 72, 0.55);
-    background: linear-gradient(90deg, var(--bg-1) 68%, rgba(17, 18, 23, 0.92) 100%);
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-2);
     color: var(--text-1);
     font-size: 11.5px;
     font-weight: 800;
     cursor: pointer;
-    box-shadow: 6px 0 14px var(--bg-0);
-    z-index: 5;
-    transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
+    box-shadow: none;
+    white-space: nowrap;
+    transition: opacity 160ms var(--ease-out), background-color 140ms ease, transform 120ms var(--ease-out);
+  }
+
+  body.reader-active .reader-rail-more:active {
+    transform: scale(0.96);
   }
 
   body.reader-active .reader-rail-more.is-end {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(-50%) scale(0.92);
+    display: none;
+  }
+
+  body.reader-active .canvas-shell {
+    height: min(74dvh, 660px);
+    min-height: 420px;
+    border-radius: 14px;
+    border-inline: 1px solid var(--border);
+    margin-inline: 0;
+    width: 100%;
   }
 
   /* Native-App Signed-In Avatar Pill on Mobile (zero name clipping on 360px–430px phones!) */
@@ -5645,63 +5818,7 @@ body.series-detail-open .home-chapters-view {
     margin: 0;
   }
 
-  /* Natural Editorial Order on Mobile Series Detail Page: Cover -> Title -> Facts -> Primary CTA -> Synopsis */
-  body.series-detail-open .home-series-header.has-backdrop {
-    position: relative;
-    padding-top: 48px;
-  }
-
-  body.series-detail-open #mdBackToGridBtn {
-    position: absolute;
-    top: 12px;
-    right: 12px;
-    z-index: 4;
-    min-height: 32px;
-    padding: 4px 11px;
-    font-size: 12px;
-    background: rgba(17, 18, 24, 0.78);
-    border-color: rgba(255, 255, 255, 0.2);
-    backdrop-filter: blur(8px);
-  }
-
-  body.series-detail-open .home-series-info {
-    display: flex;
-    flex-direction: column;
-  }
-
-  body.series-detail-open #mdSelectedTitle {
-    order: 1;
-    font-size: 19px;
-    margin-top: 2px;
-  }
-
-  body.series-detail-open #mdSelectedMeta {
-    order: 2;
-    font-size: 11.5px;
-    opacity: 0.78;
-  }
-
-  body.series-detail-open #mdSeriesFacts {
-    order: 3;
-  }
-
-  body.series-detail-open .home-series-top-row {
-    order: 4;
-    margin-top: 4px;
-  }
-
-  body.series-detail-open #mdSeriesSynopsisWrap {
-    order: 5;
-  }
-
-  body.series-detail-open #mdSeriesGenres {
-    order: 6;
-  }
-
-  body.series-detail-open #mdSeriesLatest,
-  body.series-detail-open .series-latest-strip {
-    order: 7;
-  }
+  /* Replaced by unified .series-appbar + side-by-side .series-hero-split below */
 }
 
 /* Global Admin-Managed Site Announcement Banner */
@@ -5855,9 +5972,9 @@ body.reader-active .site-announcement {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(16, 185, 129, 0.38);
-  color: #34d399;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
   font-size: 11.5px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -5894,4 +6011,1137 @@ body.reader-active .site-announcement {
   flex-direction: column;
   align-items: center;
   gap: 10px;
+}
+
+/* ==================== EDITORIAL INK & CINEMA v2 — FULL-SITE REDESIGN ==================== */
+
+/* 1. Elevated Glass Chrome & Crisp Depth Hierarchy Across All 4 Themes */
+.topbar {
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+html[data-theme="light"] .topbar {
+  border-bottom-color: rgba(17, 17, 22, 0.08);
+  box-shadow: 0 1px 3px rgba(17, 17, 22, 0.04);
+}
+
+html[data-theme="light"] .topbar-nav-group {
+  background: var(--bg-2);
+  border-color: rgba(17, 17, 22, 0.07);
+}
+
+html[data-theme="light"] :where(.btn:not(.btn-primary):not(.btn-ghost):not(.btn-ai):not(.btn-recording):not(.btn-admin-shortcut):not(.btn-google):not(.btn-fav-active):not(.hero-cta-secondary)),
+html[data-theme="light"] :where(.mini-select) {
+  background: #ffffff;
+  border-color: rgba(17, 17, 22, 0.12);
+  box-shadow: 0 1px 2px rgba(17, 17, 22, 0.04);
+}
+
+/* Preserve high-contrast dark frosted glass buttons over cinema backdrops in Light mode */
+html[data-theme="light"] .hero-cta-secondary,
+html[data-theme="light"] .home-series-header.backdrop-active .btn:not(.btn-primary):not(.btn-showcase):not(.btn-fav-active) {
+  background: rgba(15, 17, 26, 0.62);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #f5f5f7;
+  backdrop-filter: blur(8px);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .home-series-header.backdrop-active .btn-showcase {
+  background: rgba(225, 29, 72, 0.22);
+  border-color: rgba(244, 63, 94, 0.56);
+  color: #fecdd3;
+  box-shadow: none;
+}
+
+html[data-theme="light"] .home-series-header.backdrop-active .btn-fav-active {
+  background: rgba(225, 29, 72, 0.3);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+html[data-theme="light"] .home-series-header.backdrop-active .lib-status-select {
+  background: rgba(15, 17, 26, 0.74);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #f5f5f7;
+  box-shadow: none;
+}
+
+html[data-theme="light"] .home-series-header.backdrop-active .btn-ghost {
+  background: rgba(15, 17, 26, 0.52);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #e2e8f0;
+}
+
+.url-input.search-rtl {
+  direction: rtl;
+  text-align: right;
+}
+
+.classic-floating-pill,
+#classicPageBadge {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+html[data-theme="light"] .btn-install {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
+  box-shadow: none;
+}
+
+html[data-theme="light"] .btn-admin-shortcut {
+  background: var(--accent-soft);
+  border-color: rgba(225, 29, 72, 0.28);
+  color: var(--accent-soft-text);
+}
+
+html[data-theme="light"] .btn-ghost:hover:not(:disabled) {
+  background: rgba(17, 17, 22, 0.06);
+}
+
+html[data-theme="light"] .url-input,
+html[data-theme="light"] .comment-form textarea,
+html[data-theme="light"] .field input,
+html[data-theme="light"] .field select,
+html[data-theme="light"] .field textarea {
+  background: #ffffff;
+  border-color: rgba(17, 17, 22, 0.14);
+}
+
+.url-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* 2. Editorial Hero Spotlight: Floating Cinema Showcase in Every Theme */
+.hero-spotlight {
+  border-radius: 20px;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.hero-backdrop {
+  filter: blur(22px) saturate(1.35) brightness(0.62);
+}
+
+.hero-scrim {
+  background: linear-gradient(108deg, rgba(10, 11, 18, 0.48) 0%, rgba(10, 11, 18, 0.78) 54%, rgba(10, 11, 18, 0.9) 100%);
+}
+
+html[data-theme="light"] .hero-spotlight {
+  border-color: rgba(17, 17, 22, 0.12);
+  box-shadow: 0 14px 36px rgba(17, 17, 22, 0.14), 0 2px 8px rgba(17, 17, 22, 0.06);
+}
+
+html[data-theme="light"] .hero-backdrop {
+  filter: blur(24px) saturate(1.45) brightness(0.72);
+}
+
+html[data-theme="light"] .hero-scrim {
+  background: linear-gradient(108deg, rgba(15, 17, 26, 0.42) 0%, rgba(15, 17, 26, 0.72) 52%, rgba(15, 17, 26, 0.86) 100%);
+}
+
+.hero-poster {
+  border-radius: 13px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+/* 3. Elevated Catalog Filter Panel & Gallery Manga Cards */
+.home-catalog-panel {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.md-source-tabs {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.md-tab {
+  border-radius: 9px;
+  font-weight: 800;
+}
+
+.md-tab.active {
+  box-shadow: 0 2px 8px rgba(225, 29, 72, 0.28);
+}
+
+.md-card {
+  border-radius: 14px;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-theme="light"] .md-card {
+  border-color: rgba(17, 17, 22, 0.08);
+  box-shadow: 0 1px 2px rgba(17, 17, 22, 0.04), 0 6px 18px rgba(17, 17, 22, 0.05);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .md-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(225, 29, 72, 0.65);
+    box-shadow: var(--shadow-md);
+  }
+
+  html[data-theme="light"] .md-card:hover {
+    box-shadow: 0 8px 24px rgba(17, 17, 22, 0.11), 0 0 0 1px rgba(225, 29, 72, 0.35);
+  }
+}
+
+/* Dual top + bottom scrim on covers so top-left & bottom-right pills always pop over light OR dark art */
+.md-cover-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  background:
+    linear-gradient(180deg, rgba(9, 10, 16, 0.42) 0%, transparent 26%),
+    linear-gradient(0deg, rgba(9, 10, 16, 0.72) 0%, transparent 40%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+html[data-theme="light"] .md-cover-wrap::after {
+  box-shadow: inset 0 0 0 1px rgba(17, 17, 22, 0.07);
+}
+
+.md-card-ch-badge {
+  border-radius: 7px;
+  padding: 3px 8px;
+  letter-spacing: 0.01em;
+}
+
+.md-card-body {
+  padding: 10px 11px 12px;
+  gap: 3px;
+}
+
+.md-card-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.38;
+}
+
+/* 4. Symmetrical Library KPI Grid (6 tiles: 6-col desktop, 3-col tablet/phone — zero orphans!) */
+.lib-stats-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lib-stat-tile {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 13px 12px;
+}
+
+.lib-profile-card,
+.community-card,
+.weekly-pick-bar,
+.transport-bar,
+.filmstrip-card,
+.classic-toolbar,
+.classic-single-nav,
+.classic-end-bar {
+  box-shadow: var(--shadow-sm);
+}
+
+/* 5. Crisp Chapter Cards & Modals / Popovers in All Themes */
+.home-chapter-item,
+.md-chapter-btn {
+  border-radius: 12px;
+  transition: transform 130ms var(--ease-out), border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+html[data-theme="light"] .home-chapter-item,
+html[data-theme="light"] .md-chapter-btn {
+  background: #ffffff;
+  border-color: rgba(17, 17, 22, 0.09);
+  box-shadow: 0 1px 2px rgba(17, 17, 22, 0.03);
+}
+
+html[data-theme="light"] .modal,
+html[data-theme="light"] .bottom-sheet,
+html[data-theme="light"] .theme-menu,
+html[data-theme="light"] .reader-display-popover,
+html[data-theme="light"] .reader-tools-popover,
+html[data-theme="light"] .switch-source-menu,
+html[data-theme="light"] .studio-drawer,
+html[data-theme="light"] .page-thumbs-drawer {
+  box-shadow: var(--shadow-lg);
+}
+
+html[data-theme="light"] .section-box,
+html[data-theme="light"] .comment-item,
+html[data-theme="light"] .weekly-nominee-card {
+  background: var(--bg-2);
+  border-color: rgba(17, 17, 22, 0.08);
+}
+
+html[data-theme="light"] .weekly-vote-btn {
+  background: #ffffff;
+  border-color: rgba(17, 17, 22, 0.14);
+}
+
+html[data-theme="light"] .mobile-tabbar {
+  background: rgba(255, 255, 255, 0.9);
+  border-top-color: rgba(17, 17, 22, 0.08);
+  box-shadow: 0 -6px 24px rgba(17, 17, 22, 0.08);
+}
+
+/* 6. Desktop Reader Status Strip Polish */
+@media (min-width: 769px) {
+  body.reader-active .status-strip {
+    background: var(--bg-1);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 8px 12px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  body.reader-active .reader-mode-bar {
+    background: var(--bg-2);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  body.reader-active .reader-mode-bar button {
+    border-radius: 8px;
+    color: var(--text-2);
+  }
+
+  body.reader-active .reader-mode-bar button.active {
+    background: var(--accent);
+    color: #ffffff;
+  }
+}
+
+/* 7. Responsive Polish for Tablet & Phone */
+@media (max-width: 960px) {
+  .lib-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .topbar {
+    min-height: 54px;
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+    gap: 6px;
+  }
+
+  .brand {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .brand-text {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .brand-text strong {
+    font-size: 13.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-actions {
+    gap: 5px;
+  }
+
+  .topbar-actions .btn {
+    min-height: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  #topbarInstallBtn {
+    padding: 0 8px;
+    font-size: 11.5px;
+  }
+
+  #accountNavBtn:not(.is-signed-in) {
+    max-width: 94px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+
+  /* Compact single-row horizontal Classic Reader toolbar on phone (+160px more art!) */
+  .classic-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 7px 9px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+
+  .classic-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .classic-toolbar > * {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .classic-toolbar .mini-select,
+  .classic-toolbar .btn {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  .classic-layout-switch button {
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+
+  .lib-profile-actions #libAuthBtn:not(.hidden) {
+    flex: 1 1 100%;
+    min-height: 42px;
+  }
+
+  .mobile-tabbar {
+    border-top-color: var(--border);
+    padding: 5px 6px max(8px, env(safe-area-inset-bottom));
+  }
+
+  .mobile-tab {
+    min-height: 46px;
+    gap: 2px;
+    font-weight: 800;
+  }
+
+  .mobile-tab.active {
+    color: var(--accent);
+  }
+
+  .mobile-tab.active::before {
+    top: 0;
+    width: 28px;
+    height: 3px;
+  }
+
+  .hero-spotlight {
+    border-radius: 16px;
+  }
+
+  .md-search-row {
+    gap: 6px;
+  }
+
+  .md-search-row input {
+    border-radius: 11px;
+  }
+
+  .home-catalog-grid {
+    gap: 11px;
+  }
+}
+
+/* 8. Accessibility: Reduced Transparency & Reduced Motion Compliance (apple-design) */
+@media (prefers-reduced-transparency: reduce) {
+  .topbar,
+  .mobile-tabbar,
+  .stage-overlay-start,
+  .overlay-mode-pill,
+  .md-card-badge,
+  .theme-menu-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .topbar,
+  .mobile-tabbar {
+    background: var(--bg-1);
+  }
+}
+
+/* 9. Guard touch devices against sticky hover states on secondary controls */
+@media (hover: none), (pointer: coarse) {
+  .btn:hover:not(:disabled),
+  .md-tab:hover,
+  .md-format-chip:hover,
+  .md-status-chip:hover,
+  .md-genre-chip:hover,
+  .chapter-range-chip:hover,
+  .theme-option:hover,
+  .lib-continue-card:hover,
+  .switch-source-item:hover,
+  .page-thumb-card:hover,
+  .star-btn:hover {
+    transform: none;
+  }
+}
+
+/* ==================== MANGA-SLAYER CALM SERIES UX + AT-A-GLANCE READ STATE ==================== */
+
+/* Zero-flash instant theme switch (prevents 150ms button lag between Light <-> Dark) */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+/* Harmonize chapter badge with theme accent (warm amber in Sepia, Crimson in Dark/AMOLED/Light) */
+.md-card-ch-badge {
+  background: var(--accent);
+}
+
+/* Light mode picker pill crispness */
+html[data-theme="light"] .btn-picker {
+  background: #ffffff;
+  border-color: rgba(225, 29, 72, 0.24);
+  color: var(--text-1);
+  box-shadow: 0 1px 2px rgba(17, 17, 22, 0.04);
+}
+
+/* 1. At-a-glance "What I Already Read / Saved" Badges & Progress Bar on Home Catalog Cards */
+.md-card-read-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  max-width: calc(50% - 10px);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+
+.md-card-read-pill.is-read {
+  background: rgba(225, 29, 72, 0.92);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+html[data-theme="sepia"] .md-card-read-pill.is-read {
+  background: rgba(217, 119, 6, 0.94);
+}
+
+.md-card-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3.5px;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 3;
+  overflow: hidden;
+}
+
+.md-card-progress-track > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* 2. Clean Native Top App Bar for Series Detail (Replaces Chaotic Floating Buttons) */
+.series-appbar {
+  position: sticky;
+  top: 66px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px;
+  background: var(--topbar-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  box-shadow: var(--shadow-sm);
+}
+
+.series-appbar-start {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.series-appbar-title {
+  font-size: 15.5px;
+  font-weight: 900;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.series-appbar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.series-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 17px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 120ms var(--ease-out), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.series-icon-btn:active {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .series-icon-btn:hover {
+    background: var(--bg-3);
+    border-color: var(--border-strong);
+  }
+}
+
+.series-icon-btn.btn-fav-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Collapsible Secondary Actions Tray (Offline / Merge / Language / Report) */
+.series-more-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* 3. Compact Side-by-Side Series Hero + 4-Column Manga-Slayer Metric Strip */
+body.series-detail-open .home-series-header.has-backdrop {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  text-align: right !important;
+  gap: 14px;
+  padding: 18px !important;
+  border-radius: 18px;
+}
+
+.series-hero-split {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+body.series-detail-open .home-series-header.has-backdrop .home-series-cover {
+  width: 140px;
+  height: 206px;
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+body.series-detail-open .home-series-info {
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start !important;
+  text-align: right !important;
+  gap: 7px;
+}
+
+body.series-detail-open .home-series-title {
+  font-size: clamp(18px, 2.2vw, 24px);
+  line-height: 1.28;
+  margin: 0;
+}
+
+body.series-detail-open .series-facts-row {
+  justify-content: flex-start !important;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+/* 4-Column Manga-Slayer Quick Action & Metric Bar */
+.series-slayer-strip {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 6px;
+  background: rgba(10, 11, 17, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+}
+
+.slayer-metric-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #f5f5f7;
+  text-align: center;
+  cursor: pointer;
+  min-width: 0;
+  transition: background-color 140ms ease, transform 120ms var(--ease-out);
+}
+
+.slayer-metric-tile:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.slayer-metric-tile:hover,
+  label.slayer-metric-tile:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+.slayer-metric-icon {
+  font-size: 18px;
+  line-height: 1.1;
+}
+
+.slayer-metric-icon.is-star {
+  color: #fbbf24;
+}
+
+.slayer-metric-icon.is-accent {
+  color: var(--accent-hover);
+}
+
+.slayer-metric-tile strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.slayer-metric-tile small {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.slayer-mylist-tile {
+  overflow: hidden;
+}
+
+.slayer-hidden-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+
+/* Primary Reading CTA Row inside Series Hero */
+.series-primary-cta-row {
+  position: relative;
+  z-index: 2;
+  display: flex !important;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  justify-content: flex-start !important;
+}
+
+.series-primary-cta-row #mdResumeSeriesBtn:not(.hidden) ~ #mdReadFirstBtn {
+  display: none !important;
+}
+
+.series-primary-cta-row #mdResumeSeriesBtn:not(.hidden),
+.series-primary-cta-row #mdReadFirstBtn:not(.hidden) {
+  flex: 1 1 0 !important;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 800;
+  justify-content: center;
+  border-radius: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.series-primary-cta-row #mdReadLatestBtn:not(.hidden) {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 12px;
+}
+
+/* Calm Synopsis & Genres Card */
+.series-overview-card {
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.series-overview-card:empty {
+  display: none;
+}
+
+.series-overview-card .series-synopsis {
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.78;
+  text-align: right;
+}
+
+.series-overview-card .series-genre-pill {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+}
+
+.series-overview-card .series-genres-row {
+  justify-content: flex-start !important;
+}
+
+.series-overview-card .series-latest-row {
+  justify-content: flex-start !important;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.chapter-range-bar {
+  scrollbar-width: none;
+}
+
+.chapter-range-bar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 4. Manga-Slayer-Style Full-Width 3-Tab Underline Bar */
+.series-underline-tabs {
+  width: 100%;
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--border) !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+.series-underline-tabs .md-tab {
+  position: relative;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-3);
+  padding: 11px 6px;
+  min-height: 44px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.series-underline-tabs .md-tab.active {
+  color: var(--text-1) !important;
+  background: transparent !important;
+}
+
+.series-underline-tabs .md-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  height: 3px;
+  border-radius: 999px 999px 0 0;
+  background: var(--accent);
+}
+
+/* 5. Crystal-Clear Read vs. Unread Chapter Rows + Unread Filter Chip */
+#mdUnreadOnlyBtn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-soft-text);
+}
+
+.md-chapter-btn {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px;
+  padding: 6px 10px 6px 8px;
+}
+
+.ch-row-open {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+  text-align: right;
+  background: transparent;
+  border: none;
+  padding: 6px 4px;
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+}
+
+.ch-row-open strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-1);
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ch-row-open span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.md-chapter-btn.is-read {
+  opacity: 0.74;
+}
+
+.md-chapter-btn.is-read .ch-row-open strong {
+  color: var(--text-2);
+  font-weight: 700;
+}
+
+.md-chapter-btn.is-current {
+  opacity: 1 !important;
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+}
+
+.ch-state-pill {
+  flex: 0 0 auto;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 10px;
+  min-height: 30px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), background-color 140ms ease, border-color 140ms ease;
+}
+
+.ch-state-pill:active {
+  transform: scale(0.95);
+}
+
+.ch-state-pill.is-unread {
+  background: var(--bg-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.ch-state-pill.is-read {
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+}
+
+.ch-state-pill.is-current {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #ffffff;
+}
+
+.series-mark-upto-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 220px;
+}
+
+.series-mark-upto-form input {
+  flex: 1;
+  min-width: 110px;
+  min-height: 36px;
+  padding: 6px 10px;
+  direction: ltr;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.shelf-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-right: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.md-tab.active .shelf-count-pill {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* Mobile Refinements for Manga-Slayer Series View */
+@media (max-width: 768px) {
+  /* Hide site topbar on mobile when Series App Bar is active -> zero double header! */
+  body.series-detail-open .topbar {
+    display: none !important;
+  }
+
+  body.series-detail-open .home-view {
+    padding-top: max(8px, env(safe-area-inset-top));
+    gap: 10px;
+  }
+
+  .series-appbar {
+    top: max(6px, env(safe-area-inset-top));
+    padding: 5px 8px;
+    border-radius: 13px;
+  }
+
+  .series-appbar-title {
+    font-size: 14.5px;
+  }
+
+  body.series-detail-open .home-series-header.has-backdrop {
+    padding: 14px !important;
+    gap: 12px;
+    border-radius: 16px;
+  }
+
+  .series-hero-split {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 13px;
+  }
+
+  body.series-detail-open .home-series-header.has-backdrop .home-series-cover {
+    width: 104px !important;
+    height: 152px !important;
+    border-radius: 11px;
+  }
+
+  body.series-detail-open .home-series-title {
+    font-size: 16.5px !important;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  body.series-detail-open .home-series-meta {
+    font-size: 11.5px;
+  }
+
+  .series-slayer-strip {
+    padding: 8px 4px;
+    gap: 2px;
+  }
+
+  .slayer-metric-tile strong {
+    font-size: 12px;
+  }
+
+  .slayer-metric-tile small {
+    font-size: 10px;
+  }
+
+  .series-overview-card {
+    padding: 12px 13px;
+  }
+
+  .series-underline-tabs .md-tab {
+    font-size: 13px;
+    padding: 10px 4px;
+  }
+
+  #mdChapterFilterRow {
+    gap: 6px;
+  }
+
+  #mdChapterFilter {
+    flex: 1 1 100% !important;
+    max-width: none !important;
+    width: 100%;
+  }
+
+  .chapter-jump-form {
+    flex: 1 1 auto;
+  }
+
+  .chapter-jump-input {
+    width: 84px;
+    flex: 1;
+  }
 }

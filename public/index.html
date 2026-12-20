@@ -37,7 +37,7 @@
         var t = localStorage.getItem('mm_theme');
         if (t === 'dark' || t === 'amoled' || t === 'sepia' || t === 'light') {
           document.documentElement.dataset.theme = t;
-          var mc = { dark: '#09090b', amoled: '#000000', sepia: '#1a1510', light: '#f4f5f8' }[t];
+          var mc = { dark: '#09090c', amoled: '#000000', sepia: '#1a140f', light: '#faf9f7' }[t];
           var m = document.querySelector('meta[name="theme-color"]');
           if (m && mc) m.setAttribute('content', mc);
         }
@@ -189,7 +189,7 @@
             enterkeyhint="search"
             class="url-input search-rtl"
             aria-label="ابحث باسم المانغا"
-            placeholder="ابحث في كل المصادر العربية (Blue Lock, One Piece, Berserk, Solo)…"
+            placeholder="ابحث عن أي مانغا أو مانهوا في كل المصادر…"
           />
           <select id="mdLangSelect" class="mini-select" aria-label="لغة الترجمة">
             <option value="ar" selected>العربية (AR)</option>
@@ -262,17 +262,67 @@
     </section>
 
     <div id="mdChaptersView" class="home-chapters-view hidden">
+      <!-- Clean Manga-Slayer-Inspired Top App Bar -->
+      <div class="series-appbar">
+        <div class="series-appbar-start">
+          <button type="button" id="mdBackToGridBtn" class="series-icon-btn" aria-label="رجوع لقائمة المانغا" title="رجوع للقائمة">→</button>
+          <span id="seriesAppbarTitle" class="series-appbar-title">تفاصيل العمل</span>
+        </div>
+        <div class="series-appbar-end">
+          <button type="button" id="seriesAppbarCommentsBtn" class="series-icon-btn" aria-label="التعليقات والتقييمات" title="التعليقات والتقييمات">💬</button>
+          <button type="button" id="mdFavBtn" class="series-icon-btn" aria-label="إضافة للمفضلة" title="المفضلة">♡</button>
+          <button type="button" id="seriesMoreActionsBtn" class="series-icon-btn" aria-haspopup="true" aria-expanded="false" aria-label="خيارات إضافية" title="خيارات العمل (أوفلاين، دمج، إبلاغ)">⋮</button>
+        </div>
+      </div>
+
+      <!-- Collapsible Secondary Actions Tray (keeps hero ultra-calm!) -->
+      <div id="seriesMoreTray" class="series-more-tray hidden" role="group" aria-label="خيارات العمل الإضافية">
+        <form id="seriesMarkUpToForm" class="series-mark-upto-form" autocomplete="off">
+          <input id="seriesMarkUpToInput" type="number" step="any" min="0" class="url-input" aria-label="تحديد كل الفصول حتى هذا الرقم كمقروءة" placeholder="واصل فصل رقم…" />
+          <button type="submit" class="btn btn-compact btn-primary">✓ تحديد كمقروء</button>
+        </form>
+        <button type="button" id="mdSaveOfflineBtn" class="btn btn-compact hidden" aria-label="حفظ 5 فصول للقراءة بدون إنترنت">📥 حفظ 5 أوفلاين</button>
+        <button type="button" id="mdMergeSourcesBtn" class="btn btn-compact btn-showcase hidden">دمج الفصول الناقصة من المصادر</button>
+        <button type="button" id="mdSwitchLangBtn" class="btn btn-compact btn-showcase hidden"></button>
+        <button type="button" id="mdReportSeriesBtn" class="btn btn-compact btn-ghost" aria-label="الإبلاغ عن مشكلة في هذا العمل" title="إبلاغ عن مشكلة">🚩 إبلاغ عن مشكلة</button>
+      </div>
+
+      <!-- Compact Side-by-Side Series Hero Card -->
       <div class="home-series-header has-backdrop">
         <div id="mdSeriesBackdrop" class="series-header-backdrop" aria-hidden="true"></div>
         <div class="series-header-scrim" aria-hidden="true"></div>
-        <img id="mdSelectedCover" class="home-series-cover hidden" width="136" height="204" alt="" />
-        <div class="home-series-info">
-          <div class="home-series-top-row">
-            <button type="button" id="mdBackToGridBtn" class="btn">رجوع للقائمة</button>
-            <button type="button" id="mdResumeSeriesBtn" class="btn btn-primary hidden">متابعة القراءة</button>
-            <button type="button" id="mdReadFirstBtn" class="btn btn-primary hidden">ابدأ من أول فصل</button>
-            <button type="button" id="mdReadLatestBtn" class="btn hidden">أحدث فصل</button>
-            <select id="mdLibStatusSelect" class="mini-select lib-status-select" aria-label="حالة المانغا في مكتبتي">
+
+        <div class="series-hero-split">
+          <img id="mdSelectedCover" class="home-series-cover hidden" width="136" height="204" alt="" />
+          <div class="home-series-info">
+            <h2 id="mdSelectedTitle" class="home-series-title"></h2>
+            <div id="mdSelectedMeta" class="home-series-meta"></div>
+            <div id="mdSeriesFacts" class="series-facts-row hidden"></div>
+          </div>
+        </div>
+
+        <!-- 4-Column Quick Metric & Action Strip (Inspired by Manga Slayer) -->
+        <div class="series-slayer-strip">
+          <button type="button" id="seriesMetricRatingBtn" class="slayer-metric-tile" title="تقييم العمل">
+            <span class="slayer-metric-icon is-star" aria-hidden="true">★</span>
+            <strong id="seriesMetricRatingVal">—</strong>
+            <small id="seriesMetricRatingSub">التقييم</small>
+          </button>
+          <div class="slayer-metric-tile" title="تقدمك في القراءة">
+            <span class="slayer-metric-icon" aria-hidden="true">📖</span>
+            <strong id="seriesMetricProgressVal" dir="ltr">0 / 0</strong>
+            <small id="seriesMetricProgressSub">مقروء</small>
+          </div>
+          <button type="button" id="seriesMetricRateBtn" class="slayer-metric-tile" title="أضف تقييمك">
+            <span class="slayer-metric-icon" aria-hidden="true">☆</span>
+            <strong>قيّم</strong>
+            <small>إضافة تقييم</small>
+          </button>
+          <label class="slayer-metric-tile slayer-mylist-tile" title="حالة المانغا في مكتبتي">
+            <span class="slayer-metric-icon is-accent" aria-hidden="true">▶</span>
+            <strong id="seriesMetricListVal">قائمتي</strong>
+            <small id="seriesMetricListSub">أضف للمكتبة</small>
+            <select id="mdLibStatusSelect" class="slayer-hidden-select" aria-label="حالة المانغا في مكتبتي">
               <option value="">+ أضف لمكتبتي</option>
               <option value="reading">أقرؤها الآن</option>
               <option value="plan">للقراءة لاحقاً</option>
@@ -280,37 +330,42 @@
               <option value="on_hold">متوقفة مؤقتاً</option>
               <option value="__remove">✕ إزالة من المكتبة</option>
             </select>
-            <button type="button" id="mdFavBtn" class="btn" aria-label="إضافة للمفضلة">♡ مفضلة</button>
-            <button type="button" id="mdReportSeriesBtn" class="btn btn-ghost" aria-label="الإبلاغ عن مشكلة في هذا العمل" title="إبلاغ عن مشكلة">🚩 إبلاغ</button>
-            <button type="button" id="mdSaveOfflineBtn" class="btn hidden" aria-label="حفظ 5 فصول للقراءة بدون إنترنت">📥 حفظ 5 أوفلاين</button>
-            <button type="button" id="mdMergeSourcesBtn" class="btn btn-showcase hidden">دمج الفصول الناقصة من المصادر</button>
-            <button type="button" id="mdSwitchLangBtn" class="btn btn-showcase hidden"></button>
-          </div>
-          <h2 id="mdSelectedTitle" class="home-series-title"></h2>
-          <div id="mdSelectedMeta" class="home-series-meta"></div>
-          <div id="mdSeriesFacts" class="series-facts-row hidden"></div>
-          <div id="mdSeriesSynopsisWrap" class="series-synopsis-wrap hidden">
-            <p id="mdSeriesSynopsis" class="series-synopsis clamped"></p>
-            <button type="button" id="mdSynopsisToggleBtn" class="series-synopsis-toggle hidden">عرض المزيد</button>
-          </div>
-          <div id="mdSeriesGenres" class="series-genres-row hidden"></div>
-          <div id="mdLatestChaptersRow" class="series-latest-row hidden"></div>
+          </label>
+        </div>
+
+        <!-- Clean Primary Reading CTA Row -->
+        <div class="home-series-top-row series-primary-cta-row">
+          <button type="button" id="mdResumeSeriesBtn" class="btn btn-primary hidden">متابعة القراءة</button>
+          <button type="button" id="mdReadFirstBtn" class="btn btn-primary hidden">ابدأ من أول فصل</button>
+          <button type="button" id="mdReadLatestBtn" class="btn hidden">أحدث فصل</button>
         </div>
       </div>
 
+      <!-- Calm Synopsis & Genres Card -->
+      <div class="series-overview-card">
+        <div id="mdSeriesSynopsisWrap" class="series-synopsis-wrap hidden">
+          <p id="mdSeriesSynopsis" class="series-synopsis clamped"></p>
+          <button type="button" id="mdSynopsisToggleBtn" class="series-synopsis-toggle hidden">عرض المزيد</button>
+        </div>
+        <div id="mdSeriesGenres" class="series-genres-row hidden"></div>
+        <div id="mdLatestChaptersRow" class="series-latest-row hidden"></div>
+      </div>
+
+      <!-- Manga-Slayer-Style Full-Width 3-Tab Underline Bar -->
       <div class="series-subbar">
-        <div id="mdSeriesSubTabs" class="md-source-tabs" role="tablist" aria-label="أقسام صفحة العمل">
+        <div id="mdSeriesSubTabs" class="md-source-tabs series-underline-tabs" role="tablist" aria-label="أقسام صفحة العمل">
           <button type="button" role="tab" aria-selected="true" class="md-tab active" data-series-tab="chapters">الفصول</button>
-          <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="info">معلومات وأعمال مشابهة</button>
-          <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="comments">التعليقات والتقييمات</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="info">التفاصيل</button>
+          <button type="button" role="tab" aria-selected="false" class="md-tab" data-series-tab="comments">التعليقات</button>
         </div>
 
         <div id="mdChapterFilterRow" class="home-series-filter-row">
-          <input id="mdChapterFilter" type="search" class="url-input search-rtl" style="flex:1; min-width:180px; max-width:280px;" aria-label="تصفية الفصول" placeholder="تصفية برقم أو عنوان الفصل…" />
+          <input id="mdChapterFilter" type="search" class="url-input search-rtl" style="flex:1; min-width:160px; max-width:280px;" aria-label="تصفية الفصول" placeholder="تصفية برقم أو عنوان الفصل…" />
           <form id="mdJumpChapterForm" class="chapter-jump-form" autocomplete="off">
             <input id="mdJumpChapterInput" type="number" step="any" min="0" class="url-input chapter-jump-input" aria-label="الانتقال السريع لرقم فصل" placeholder="رقم فصل…" />
             <button type="submit" class="btn btn-compact">انتقال</button>
           </form>
+          <button type="button" id="mdUnreadOnlyBtn" class="btn btn-compact" aria-pressed="false" title="إظهار الفصول التي لم تقرأها بعد فقط">غير مقروء</button>
           <button type="button" id="mdChapterSortBtn" class="btn btn-compact" aria-label="عكس ترتيب الفصول">الأقدم أولاً ↑</button>
         </div>
       </div>
@@ -441,6 +496,7 @@
     <div class="home-catalog-panel">
       <div id="libShelfTabs" class="md-source-tabs" role="tablist" aria-label="رفوف مكتبتي">
         <button type="button" role="tab" aria-selected="true" class="md-tab active" data-shelf="all">كل المكتبة</button>
+        <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="updates">تحديثات جديدة <span id="libShelfUpdatesCount" class="shelf-count-pill hidden">0</span></button>
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="reading">أقرؤها الآن</button>
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="plan">للقراءة لاحقاً</button>
         <button type="button" role="tab" aria-selected="false" class="md-tab" data-shelf="completed">مكتملة</button>
@@ -457,10 +513,11 @@
     <!-- Clean Context & Chapter Navigation Strip -->
     <div class="status-strip">
       <div class="status-left">
-        <button type="button" id="readerBackHomeBtn" class="btn btn-compact" title="العودة لقائمة المانغا">قائمة المانغا</button>
+        <button type="button" id="readerBackHomeBtn" class="btn btn-compact" title="العودة لقائمة المانغا">→ القائمة</button>
         <span id="chapterTitle" class="chapter-title">مانغا موشن</span>
         <span id="directorModeBadge" class="badge badge-neutral">جارٍ التحضير...</span>
         <button type="button" id="toggleCreditsBtn" class="badge badge-btn" style="display:none;"></button>
+        <button type="button" id="readerOpenStudioBtn" class="btn btn-compact reader-studio-inline-btn" aria-label="استوديو الإخراج والصوت" title="استوديو الإخراج والصوت">🎛️</button>
       </div>
 
       <div class="mode-switch reader-mode-bar" title="اختر وضع القراءة المفضل">

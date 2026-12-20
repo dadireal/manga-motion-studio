@@ -281,24 +281,52 @@ export function defaultUserData() {
   };
 }
 
+const UNSAFE_MAP_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const ALLOWED_PREF_KEYS = new Set(['audioMood', 'readingMode', 'classicLayout', 'theme', 'display', 'autoNextChapter']);
+
+function isSafeMapKey(k, maxLen = 512) {
+  if (typeof k !== 'string' || !k || k.length > maxLen) return false;
+  if (UNSAFE_MAP_KEYS.has(k)) return false;
+  if (/[\x00-\x1f\x7f]/.test(k)) return false;
+  const parts = k.split(':');
+  if (parts.some((p) => UNSAFE_MAP_KEYS.has(p))) return false;
+  return true;
+}
+
 export function sanitizeUserData(input) {
   const base = defaultUserData();
   if (!input || typeof input !== 'object') return base;
   if (input.library && typeof input.library === 'object') {
-    const entries = Object.entries(input.library).slice(0, 500);
+    const entries = Object.entries(input.library)
+      .filter(([k, v]) => isSafeMapKey(k, 320) && v && typeof v === 'object' && !Array.isArray(v))
+      .slice(0, 500);
     base.library = Object.fromEntries(entries);
   }
   if (Array.isArray(input.history)) {
     base.history = input.history.slice(0, 120);
   }
   if (input.readChapters && typeof input.readChapters === 'object') {
-    const entries = Object.entries(input.readChapters).slice(-4000);
+    const entries = Object.entries(input.readChapters)
+      .filter(([k]) => isSafeMapKey(k, 1024))
+      .slice(-4000)
+      .map(([k, v]) => [k, Number(v) || Date.now()]);
     base.readChapters = Object.fromEntries(entries);
   }
   if (input.prefs && typeof input.prefs === 'object') {
     const allowedThemes = new Set(['dark', 'amoled', 'sepia', 'light']);
-    const nextPrefs = { ...base.prefs, ...input.prefs };
+    const allowedModes = new Set(['auto', 'interactive', 'scroll', 'classic']);
+    const nextPrefs = { ...base.prefs };
+    for (const [k, v] of Object.entries(input.prefs)) {
+      if (!ALLOWED_PREF_KEYS.has(k)) continue;
+      nextPrefs[k] = v;
+    }
     nextPrefs.theme = allowedThemes.has(nextPrefs.theme) ? nextPrefs.theme : 'dark';
+    if (input.prefs.seriesModes && typeof input.prefs.seriesModes === 'object') {
+      const modeEntries = Object.entries(input.prefs.seriesModes)
+        .filter(([k, v]) => isSafeMapKey(k, 320) && allowedModes.has(v))
+        .slice(-160);
+      nextPrefs.seriesModes = Object.fromEntries(modeEntries);
+    }
     base.prefs = nextPrefs;
   }
   base.updatedAt = Number(input.updatedAt) || Date.now();

@@ -490,6 +490,10 @@ function setActiveView(view, { pushHistory = true } = {}) {
   ui.libraryView.classList.toggle('hidden', !isLibrary);
   ui.readerView.classList.toggle('hidden', !isReader);
   document.body.classList.toggle('reader-active', isReader);
+  document.body.classList.toggle(
+    'series-detail-open',
+    isHome && Boolean(ui.mdChaptersView && !ui.mdChaptersView.classList.contains('hidden'))
+  );
   ui.shareChapterBtn.classList.toggle('hidden', !isReader);
   ui.openDrawerBtn.classList.toggle('hidden', !isReader);
   ui.homeNavBtn.classList.toggle('btn-primary', isHome);
@@ -1068,11 +1072,28 @@ function stepClassicSinglePage(delta) {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function setReadingMode(mode) {
+function setReadingMode(mode, { persistSeries = true } = {}) {
   const prevMode = state.readingMode;
   const nextMode =
     mode === 'auto' ? 'auto' : mode === 'scroll' ? 'scroll' : mode === 'classic' ? 'classic' : 'interactive';
   state.readingMode = nextMode;
+
+  // Tachiyomi-style per-series remembered reading mode
+  if (persistSeries && state.activeSeriesItem) {
+    const sKey = getSeriesLibraryKey(state.activeSeriesItem);
+    if (sKey && sKey !== '__proto__' && sKey !== 'constructor' && sKey !== 'prototype') {
+      const prevMap = userState.data.prefs?.seriesModes && typeof userState.data.prefs.seriesModes === 'object'
+        ? userState.data.prefs.seriesModes
+        : {};
+      if (prevMap[sKey] !== nextMode) {
+        const nextMap = { ...prevMap, [sKey]: nextMode };
+        const keys = Object.keys(nextMap);
+        if (keys.length > 160) delete nextMap[keys[0]];
+        userState.data.prefs = { ...(userState.data.prefs || {}), seriesModes: nextMap };
+        scheduleUserSync();
+      }
+    }
+  }
 
   const isScroll = nextMode === 'scroll';
   const isClassic = nextMode === 'classic';
@@ -1482,6 +1503,13 @@ async function loadChapterFromUrl(url, { continueSession = false, seriesChapters
   }
   if (seriesItem !== undefined) {
     state.activeSeriesItem = seriesItem;
+    if (!continueSession && seriesItem) {
+      const sKey = getSeriesLibraryKey(seriesItem);
+      const savedMode = sKey ? userState.data.prefs?.seriesModes?.[sKey] : null;
+      if (savedMode && savedMode !== state.readingMode) {
+        setReadingMode(savedMode, { persistSeries: false });
+      }
+    }
   } else if (seriesChapters === null) {
     state.activeSeriesItem = null;
   }
@@ -2247,6 +2275,7 @@ function openDrawer(open) {
 }
 
 ui.openDrawerBtn.addEventListener('click', () => openDrawer(true));
+document.getElementById('readerOpenStudioBtn')?.addEventListener('click', () => openDrawer(true));
 ui.closeDrawerBtn.addEventListener('click', () => openDrawer(false));
 ui.drawerBackdrop.addEventListener('click', () => openDrawer(false));
 
@@ -3047,15 +3076,15 @@ function syncCatalogControlsVisibility() {
   syncHeroVisibility();
 
   const placeholders = {
-    complete: 'ابحث عن أي مانغا أو مانهوا في كل المواقع (One Piece, Berserk, Solo, Naruto)…',
-    all: 'ابحث في كل المواقع معاً بدون استبعاد (فجر يونا، ون بيس، One Piece, Solo)…',
-    onma: 'ابحث في مانجا أون لاين (Akatsuki no Yona, One Piece, Attack on Titan, Bleach)…',
-    mangatime: 'ابحث في مانجا تايم (Blue Lock, Sakamoto Days, Tomb Raider King, Magic Emperor)…',
-    '3asq': 'ابحث في مانجا العاشق (One Piece, Berserk, Kingdom, Naruto)…',
-    azora: 'ابحث في أزورا مانجا (Nano Machine, Omniscient Reader, Swordmaster)…',
-    fareeqx: 'ابحث في fareeqx.com (Eleceed, Demonic Emperor, Martial Peak, Solo)…',
-    xsano: 'ابحث في سلاسل xsano-manga (Ao Ashi, Vinland Saga, Frieren)…',
-    mangadex: 'ابحث في MangaDex (Berserk, Frieren, Solo Leveling)…',
+    complete: 'ابحث عن أي مانغا أو مانهوا…',
+    all: 'ابحث في جميع المصادر معاً…',
+    onma: 'ابحث في مانجا أون لاين…',
+    mangatime: 'ابحث في مانجا تايم…',
+    '3asq': 'ابحث في مانجا العاشق…',
+    azora: 'ابحث في أزورا مانجا…',
+    fareeqx: 'ابحث في فريق إكس (fareeqx)…',
+    xsano: 'ابحث في xsano عربي…',
+    mangadex: 'ابحث في MangaDex…',
   };
   ui.mdSearchInput.placeholder = placeholders[src] || placeholders.complete;
 
@@ -3165,6 +3194,21 @@ function isChapterPreviouslyRead(chUrl) {
   }
 }
 
+function syncSeriesProgressMetric() {
+  const valEl = document.getElementById('seriesMetricProgressVal');
+  const subEl = document.getElementById('seriesMetricProgressSub');
+  if (!valEl) return;
+  const total = mdCatalog.currentChapters?.length || 0;
+  let readInSeries = 0;
+  for (const ch of mdCatalog.currentChapters || []) {
+    if (isChapterPreviouslyRead(ch.url)) readInSeries++;
+  }
+  valEl.textContent = total > 0 ? `${numFmt.format(readInSeries)} / ${numFmt.format(total)}` : '—';
+  if (subEl) {
+    subEl.textContent = readInSeries > 0 ? 'مقروء' : 'الفصول';
+  }
+}
+
 function renderMdChapters(filterText = '') {
   const q = filterText.trim().toLowerCase();
   let list;
@@ -3179,31 +3223,45 @@ function renderMdChapters(filterText = '') {
     list = mdCatalog.chapterSort === 'desc' ? [...mdCatalog.currentChapters].reverse() : mdCatalog.currentChapters;
   }
 
+  if (mdCatalog.unreadOnly) {
+    list = list.filter((c) => !isChapterPreviouslyRead(c.url));
+  }
+
+  syncSeriesProgressMetric();
+
   ui.mdChaptersList.innerHTML = '';
   if (!list.length) {
     ui.mdChaptersMoreWrap.classList.add('hidden');
-    ui.mdChaptersList.innerHTML = '<div class="md-empty-state">لا توجد فصول مطابقة لهذا البحث.</div>';
+    ui.mdChaptersList.innerHTML = mdCatalog.unreadOnly
+      ? '<div class="md-empty-state">أنهيت قراءة جميع الفصول في هذا النطاق! 🎉</div>'
+      : '<div class="md-empty-state">لا توجد فصول مطابقة لهذا البحث.</div>';
     return;
   }
 
+  const lastReadUrl = findResumeChapterForSeries(mdCatalog.selectedItem)?.url || '';
   const limit = mdCatalog.chapterVisibleLimit;
   const visibleSlice = list.slice(0, limit);
   const frag = document.createDocumentFragment();
   for (const ch of visibleSlice) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
+    const row = document.createElement('div');
     const wasRead = isChapterPreviouslyRead(ch.url);
+    const isCurrent = Boolean(lastReadUrl && ch.url === lastReadUrl);
     const isOff = isChapterSavedOffline(ch.url);
-    btn.className = `md-chapter-btn${wasRead ? ' is-read' : ''}${isOff ? ' is-offline' : ''}`;
+    row.className = `md-chapter-btn${wasRead ? ' is-read' : ' is-unread'}${isCurrent ? ' is-current' : ''}${isOff ? ' is-offline' : ''}`;
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.className = 'ch-row-open';
     const strong = document.createElement('strong');
-    strong.textContent = wasRead ? `✓ ${ch.title}` : ch.title;
+    strong.textContent = ch.title;
     const span = document.createElement('span');
     const metaParts = [];
     if (ch.pages > 0) metaParts.push(`${ch.pages} صفحة`);
     if (ch.group) metaParts.push(ch.group);
     span.textContent = metaParts.join(' • ') || 'فصل متاح';
-    btn.append(strong, span);
-    btn.addEventListener(
+    openBtn.append(strong, span);
+
+    openBtn.addEventListener(
       'pointerdown',
       () => {
         const skipQ = mdCatalog.currentChapters.length > 1 ? '&skipNav=1' : '';
@@ -3211,7 +3269,7 @@ function renderMdChapters(filterText = '') {
       },
       { once: true, passive: true }
     );
-    btn.addEventListener('click', () => {
+    openBtn.addEventListener('click', () => {
       const mergedList = mdCatalog.currentChapters.length > 1 ? mdCatalog.currentChapters : null;
       loadChapterFromUrl(ch.url, {
         continueSession: false,
@@ -3219,7 +3277,25 @@ function renderMdChapters(filterText = '') {
         seriesItem: mdCatalog.selectedItem,
       });
     });
-    frag.appendChild(btn);
+
+    // MangaDex / Tachiyomi 1-tap manual read/unread eye toggle
+    const stateBtn = document.createElement('button');
+    stateBtn.type = 'button';
+    stateBtn.className = isCurrent
+      ? 'ch-state-pill is-current'
+      : wasRead
+        ? 'ch-state-pill is-read'
+        : 'ch-state-pill is-unread';
+    stateBtn.textContent = isCurrent ? '▶ آخر قراءة' : wasRead ? '✓ مقروء' : '👁️ غير مقروء';
+    stateBtn.title = wasRead ? 'اضغط لتعليمه كغير مقروء' : 'اضغط لتعليمه كمقروء';
+    stateBtn.setAttribute('aria-pressed', wasRead ? 'true' : 'false');
+    stateBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleChapterReadManual(ch);
+    });
+
+    row.append(openBtn, stateBtn);
+    frag.appendChild(row);
   }
   ui.mdChaptersList.appendChild(frag);
 
@@ -3256,7 +3332,23 @@ async function openCatalogChapters(item, overrideLang = null) {
   window.scrollTo({ top: 0, behavior: 'instant' });
   resetSeriesDetailUi(item);
   ui.mdSelectedTitle.textContent = item.arTitle ? `${item.arTitle} (${item.title})` : item.title;
-  const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status], ...(item.tags || [])].filter(Boolean);
+  const appbarTitleEl = document.getElementById('seriesAppbarTitle');
+  if (appbarTitleEl) appbarTitleEl.textContent = item.arTitle || item.title || 'تفاصيل العمل';
+  document.getElementById('seriesMoreTray')?.classList.add('hidden');
+  document.getElementById('seriesMoreActionsBtn')?.setAttribute('aria-expanded', 'false');
+  mdCatalog.unreadOnly = false;
+  const unreadBtn = document.getElementById('mdUnreadOnlyBtn');
+  if (unreadBtn) {
+    unreadBtn.classList.remove('is-active');
+    unreadBtn.setAttribute('aria-pressed', 'false');
+  }
+  const ratingValEl = document.getElementById('seriesMetricRatingVal');
+  const ratingSubEl = document.getElementById('seriesMetricRatingSub');
+  if (ratingValEl) ratingValEl.textContent = item.rating ? String(item.rating) : '—';
+  if (ratingSubEl) ratingSubEl.textContent = item.rating ? 'التقييم' : 'بدون تقييم';
+  const progValEl = document.getElementById('seriesMetricProgressVal');
+  if (progValEl) progValEl.textContent = item.chapterCount ? `0 / ${numFmt.format(item.chapterCount)}` : '—';
+  const metaParts = [item.sourceLabel || SOURCE_LABELS[itemSource], item.year, MD_STATUS_AR[item.status]].filter(Boolean);
   ui.mdSelectedMeta.textContent = metaParts.join(' • ');
 
   if (item.coverUrl) {
@@ -3447,6 +3539,41 @@ function createCatalogCard(item) {
     badge.className = item.source === 'merged' ? 'md-card-badge merged' : 'md-card-badge';
     badge.textContent = sourceBadge;
     coverWrap.appendChild(badge);
+  }
+
+  // Clear at-a-glance "what I already read / saved" indicator on every catalog card
+  const libKey = getSeriesLibraryKey(item);
+  const libEntry = userState.data.library?.[libKey];
+  const histMatch = !libEntry?.lastChapterNum && !libEntry?.lastChapterUrl
+    ? (userState.data.history || []).find((h) => h.seriesKey === libKey)
+    : null;
+  const lastReadNum = libEntry?.lastChapterNum ?? histMatch?.chapterNum ?? null;
+  const hasRead = Boolean(libEntry?.lastChapterUrl || histMatch?.chapterUrl || lastReadNum != null);
+  if (hasRead || libEntry?.status || libEntry?.favorite) {
+    const readPill = document.createElement('span');
+    readPill.className = hasRead ? 'md-card-read-pill is-read' : 'md-card-read-pill';
+    if (hasRead && lastReadNum != null) {
+      readPill.textContent = `${libEntry?.favorite ? '♥ ' : '✓ '}ف ${lastReadNum}`;
+    } else if (hasRead) {
+      readPill.textContent = '✓ قُرئ';
+    } else if (libEntry?.status && SHELF_LABELS[libEntry.status]) {
+      readPill.textContent = `${libEntry.favorite ? '♥ ' : ''}${SHELF_LABELS[libEntry.status]}`;
+    } else {
+      readPill.textContent = '♥ مفضلة';
+    }
+    coverWrap.appendChild(readPill);
+
+    if (hasRead && item.chapterCount > 0 && lastReadNum != null) {
+      const totalCh = Math.max(Number(item.maxChapter) || Number(item.chapterCount) || 1, 1);
+      const pct = Math.max(8, Math.min(100, Math.round((Number(lastReadNum) / totalCh) * 100)));
+      const progTrack = document.createElement('span');
+      progTrack.className = 'md-card-progress-track';
+      progTrack.setAttribute('aria-hidden', 'true');
+      const progFill = document.createElement('i');
+      progFill.style.width = `${pct}%`;
+      progTrack.appendChild(progFill);
+      coverWrap.appendChild(progTrack);
+    }
   }
 
   if (item.chapterCount > 0) {
@@ -4456,12 +4583,26 @@ function syncSeriesLibraryControls(item) {
 
   ui.mdLibStatusSelect.value = entry?.status || '';
   const isFav = Boolean(entry?.favorite);
-  ui.mdFavBtn.textContent = isFav ? '♥ في المفضلة' : '♡ مفضلة';
+  ui.mdFavBtn.textContent = isFav ? '♥' : '♡';
+  ui.mdFavBtn.setAttribute('aria-label', isFav ? 'إزالة من المفضلة' : 'إضافة للمفضلة');
   ui.mdFavBtn.classList.toggle('btn-fav-active', isFav);
+
+  const listValEl = document.getElementById('seriesMetricListVal');
+  const listSubEl = document.getElementById('seriesMetricListSub');
+  if (listValEl && listSubEl) {
+    if (entry?.status && SHELF_LABELS[entry.status]) {
+      listValEl.textContent = 'قائمتي ✓';
+      listSubEl.textContent = SHELF_LABELS[entry.status];
+    } else {
+      listValEl.textContent = 'قائمتي';
+      listSubEl.textContent = 'أضف للمكتبة';
+    }
+  }
 
   const resumeCh = findResumeChapterForSeries(item);
   if (resumeCh?.url) {
-    ui.mdResumeSeriesBtn.textContent = `متابعة: ${String(resumeCh.title).slice(0, 26)}`;
+    const shortResumeTitle = String(resumeCh.title || 'آخر فصل').split(/\s[—–-]\s/)[0].trim().slice(0, 22);
+    ui.mdResumeSeriesBtn.textContent = `▶ متابعة: ${shortResumeTitle}`;
     ui.mdResumeSeriesBtn.dataset.resumeUrl = resumeCh.url;
     ui.mdResumeSeriesBtn.classList.remove('hidden');
   } else {
@@ -4662,7 +4803,26 @@ function renderLibraryView() {
   }
 
   let items = [...libList].sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
-  if (shelf === 'favorite') {
+  if (shelf === 'updates') {
+    items = items
+      .filter((i) => Number(libraryUpdatesMap[i.key]?.unreadCount) > 0)
+      .sort((a, b) => (Number(libraryUpdatesMap[b.key]?.unreadCount) || 0) - (Number(libraryUpdatesMap[a.key]?.unreadCount) || 0));
+    if (!items.length) {
+      ui.libGrid.innerHTML = '';
+      const empty = document.createElement('div');
+      empty.className = 'md-empty-state';
+      const p = document.createElement('p');
+      p.textContent = 'لا توجد فصول جديدة مكتشفة لأعمال مكتبتك حالياً — اضغط لفحص آخر الإصدارات.';
+      const checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
+      checkBtn.className = 'btn btn-primary';
+      checkBtn.textContent = '🔔 فحص التحديثات الآن';
+      checkBtn.addEventListener('click', () => checkLibraryUpdates({ silent: false }));
+      empty.append(p, checkBtn);
+      ui.libGrid.appendChild(empty);
+      return;
+    }
+  } else if (shelf === 'favorite') {
     items = items.filter((i) => i.favorite);
   } else if (shelf !== 'all') {
     items = items.filter((i) => i.status === shelf);
@@ -5073,16 +5233,22 @@ ui.libImportInput.addEventListener('change', async (e) => {
 // ==================== PHASE 1: THEME SWITCHER, HERO SPOTLIGHT CAROUSEL & SMART PICKER ====================
 
 const THEME_META = {
-  dark: { icon: '🌙', label: 'داكن', color: '#09090b' },
+  dark: { icon: '🌙', label: 'داكن', color: '#09090c' },
   amoled: { icon: '🖤', label: 'AMOLED', color: '#000000' },
-  sepia: { icon: '📜', label: 'ورقي', color: '#1a1510' },
-  light: { icon: '☀️', label: 'نهاري', color: '#f4f5f8' },
+  sepia: { icon: '📜', label: 'ورقي', color: '#1a140f' },
+  light: { icon: '☀️', label: 'نهاري', color: '#faf9f7' },
 };
 
 function applyTheme(rawTheme, { sync = true } = {}) {
   const theme = THEME_META[rawTheme] ? rawTheme : 'dark';
   const meta = THEME_META[theme];
+  document.documentElement.classList.add('theme-switching');
   document.documentElement.dataset.theme = theme;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.classList.remove('theme-switching');
+    });
+  });
   try {
     localStorage.setItem('mm_theme', theme);
   } catch {}
@@ -5191,7 +5357,9 @@ function isSafeImageSrc(u) {
 }
 
 function syncHeroVisibility() {
-  const isSeriesOpen = Boolean(ui.mdChaptersView && !ui.mdChaptersView.classList.contains('hidden'));
+  const isSeriesOpen =
+    state.activeView === 'home' &&
+    Boolean(ui.mdChaptersView && !ui.mdChaptersView.classList.contains('hidden'));
   document.body.classList.toggle('series-detail-open', isSeriesOpen);
   if (typeof syncFilterToggleBadge === 'function') syncFilterToggleBadge();
   if (!ui.heroSpotlight) return;
@@ -5595,7 +5763,7 @@ function resetSeriesDetailUi(item) {
   if (ui.mdSimilarSection) ui.mdSimilarSection.classList.add('hidden');
   if (ui.mdSimilarGrid) ui.mdSimilarGrid.innerHTML = '';
   const infoTabBtn = ui.mdSeriesSubTabs?.querySelector('[data-series-tab="info"]');
-  if (infoTabBtn) infoTabBtn.textContent = 'معلومات وأعمال مشابهة';
+  if (infoTabBtn) infoTabBtn.textContent = 'التفاصيل';
 
   // Immediately show inline description if already present on the item (e.g. from Hero Spotlight)
   if (item?.description) {
@@ -5701,7 +5869,17 @@ function renderSeriesInfo(info, item) {
     ui.mdSelectedTitle.textContent = `${info.arTitle} (${info.title})`;
   }
 
-  // Fact pills in header
+  // Update 4-column Slayer rating metric tile
+  const ratingValEl = document.getElementById('seriesMetricRatingVal');
+  const ratingSubEl = document.getElementById('seriesMetricRatingSub');
+  if (ratingValEl && info.rating) {
+    ratingValEl.textContent = String(info.rating);
+    if (ratingSubEl) {
+      ratingSubEl.textContent = info.ratingCount > 0 ? `${numFmt.format(info.ratingCount)} تقييم` : 'التقييم';
+    }
+  }
+
+  // Calm compact facts in header (Status, Author, Origin — full details live neatly in the Info tab grid!)
   if (ui.mdSeriesFacts) {
     ui.mdSeriesFacts.innerHTML = '';
     const addFact = (text, extraCls = '') => {
@@ -5711,21 +5889,14 @@ function renderSeriesInfo(info, item) {
       el.textContent = text;
       ui.mdSeriesFacts.appendChild(el);
     };
-    if (info.rating) {
-      addFact(info.ratingCount > 0 ? `⭐ ${info.rating} (${numFmt.format(info.ratingCount)})` : `⭐ ${info.rating}`, 'rating');
-    }
     if (info.status && MD_STATUS_AR[info.status]) {
       addFact(MD_STATUS_AR[info.status]);
     }
     if (info.releaseSchedule) {
       addFact(`🗓️ ${info.releaseSchedule}`, 'schedule');
     }
-    if (info.origin) addFact(info.origin);
-    if (info.year) addFact(`📅 ${info.year}`);
     if (info.author) addFact(`✍️ ${info.author}`);
-    if (info.artist && info.artist !== info.author) addFact(`🎨 ${info.artist}`);
-    const viewsTxt = formatCompactViews(info.views);
-    if (viewsTxt) addFact(`👁️ ${viewsTxt}`);
+    if (info.origin) addFact(info.origin);
     ui.mdSeriesFacts.classList.toggle('hidden', ui.mdSeriesFacts.children.length === 0);
   }
 
@@ -5827,8 +5998,8 @@ function renderSeriesInfo(info, item) {
   const infoTabBtn = ui.mdSeriesSubTabs?.querySelector('[data-series-tab="info"]');
   if (infoTabBtn) {
     infoTabBtn.textContent = similar.length
-      ? `معلومات وأعمال مشابهة (${similar.length})`
-      : 'معلومات العمل';
+      ? `التفاصيل (${similar.length})`
+      : 'التفاصيل';
   }
 }
 
@@ -5901,6 +6072,136 @@ ui.mdSeriesSubTabs?.addEventListener('click', (e) => {
   const btn = e.target.closest('.md-tab');
   if (!btn?.dataset.seriesTab) return;
   setSeriesSubTab(btn.dataset.seriesTab);
+});
+
+// Clean Manga-Slayer-Inspired App Bar & Metric Actions
+document.getElementById('seriesMoreActionsBtn')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const tray = document.getElementById('seriesMoreTray');
+  if (!tray) return;
+  const open = tray.classList.toggle('hidden') === false;
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+
+function jumpToSeriesComments() {
+  setSeriesSubTab('comments');
+  document.getElementById('mdSeriesCommentsPane')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.getElementById('seriesAppbarCommentsBtn')?.addEventListener('click', jumpToSeriesComments);
+document.getElementById('seriesMetricRatingBtn')?.addEventListener('click', jumpToSeriesComments);
+document.getElementById('seriesMetricRateBtn')?.addEventListener('click', jumpToSeriesComments);
+
+function toggleChapterReadManual(ch) {
+  if (!ch?.url) return;
+  const currentlyRead = isChapterPreviouslyRead(ch.url);
+  if (currentlyRead) {
+    delete userState.data.readChapters[ch.url];
+    const item = mdCatalog.selectedItem;
+    const key = item ? getSeriesLibraryKey(item) : '';
+    if (key && userState.data.library?.[key]?.lastChapterUrl === ch.url) {
+      delete userState.data.library[key].lastChapterUrl;
+      delete userState.data.library[key].lastChapterTitle;
+      delete userState.data.library[key].lastChapterNum;
+    }
+    showToast('تم تعليمه كغير مقروء');
+  } else {
+    userState.data.readChapters[ch.url] = Date.now();
+    showToast('تم تعليمه كمقروء ✓');
+  }
+  if (mdCatalog.selectedItem) syncSeriesLibraryControls(mdCatalog.selectedItem);
+  renderMdChapters(ui.mdChapterFilter?.value || '');
+  scheduleUserSync();
+}
+
+function markChaptersUpToNumber(targetNum) {
+  const chs = mdCatalog.currentChapters || [];
+  const item = mdCatalog.selectedItem;
+  if (!chs.length || !item || !Number.isFinite(targetNum) || targetNum < 0) {
+    showToast('أدخل رقم فصل صحيح أولاً', true);
+    return;
+  }
+  const parsedList = chs.map((ch, idx) => {
+    const parsedNum = typeof ch.num === 'number' && Number.isFinite(ch.num)
+      ? ch.num
+      : parseFloat(String(ch.chapter ?? '').replace(/[^\d.]/g, ''));
+    return { ch, idx, parsedNum: Number.isFinite(parsedNum) ? parsedNum : null };
+  });
+  const anyNumeric = parsedList.some((p) => p.parsedNum !== null);
+  const matched = [];
+  for (const entry of parsedList) {
+    // When the series has numeric chapters, never mark non-numeric extras/notices by index
+    const effectiveNum = anyNumeric ? entry.parsedNum : entry.idx + 1;
+    if (effectiveNum !== null && effectiveNum <= targetNum) {
+      matched.push({ ch: entry.ch, num: effectiveNum });
+    }
+  }
+  if (!matched.length) {
+    showToast(`لم يتم العثور على فصول حتى رقم ${targetNum}`, true);
+    return;
+  }
+  matched.sort((a, b) => a.num - b.num);
+  const baseTs = Date.now() - matched.length * 10;
+  matched.forEach((m, i) => {
+    userState.data.readChapters[m.ch.url] = baseTs + i * 10;
+  });
+
+  const latest = matched[matched.length - 1];
+  const key = getSeriesLibraryKey(item);
+  let addedToLibrary = false;
+  if (key) {
+    const existing = userState.data.library[key];
+    addedToLibrary = !existing;
+    const baseEntry = existing || {
+      key,
+      id: item.id || item.url || key,
+      url: item.url || '',
+      title: item.title || '',
+      arTitle: item.arTitle || '',
+      coverUrl: item.coverUrl || '',
+      source: item.source || mdCatalog.source || 'complete',
+      sourceLabel: item.sourceLabel || SOURCE_LABELS[item.source] || '',
+      status: 'reading',
+      favorite: false,
+      addedAt: Date.now(),
+    };
+    userState.data.library[key] = {
+      ...baseEntry,
+      lastChapterUrl: latest.ch.url,
+      lastChapterTitle: latest.ch.title || `الفصل ${latest.num}`,
+      lastChapterNum: latest.num,
+      updatedAt: Date.now(),
+    };
+  }
+
+  syncSeriesLibraryControls(item);
+  renderMdChapters(ui.mdChapterFilter?.value || '');
+  scheduleUserSync();
+  document.getElementById('seriesMoreTray')?.classList.add('hidden');
+  document.getElementById('seriesMoreActionsBtn')?.setAttribute('aria-expanded', 'false');
+  showToast(
+    addedToLibrary
+      ? `تم تعليم ${numFmt.format(matched.length)} فصل كمقروء وإضافته لـ «أقرؤها الآن» ✓`
+      : `تم تعليم ${numFmt.format(matched.length)} فصل كمقروء حتى الفصل ${latest.num} ✓`
+  );
+}
+
+document.getElementById('seriesMarkUpToForm')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('seriesMarkUpToInput');
+  const num = parseFloat(String(inp?.value || '').trim());
+  if (!Number.isFinite(num) || num < 0) {
+    showToast('اكتب رقم الفصل الذي وصلت إليه', true);
+    return;
+  }
+  markChaptersUpToNumber(num);
+  if (inp) inp.value = '';
+});
+
+document.getElementById('mdUnreadOnlyBtn')?.addEventListener('click', (e) => {
+  mdCatalog.unreadOnly = !mdCatalog.unreadOnly;
+  e.currentTarget.classList.toggle('is-active', mdCatalog.unreadOnly);
+  e.currentTarget.setAttribute('aria-pressed', mdCatalog.unreadOnly ? 'true' : 'false');
+  renderMdChapters(ui.mdChapterFilter?.value || '');
 });
 
 // ==================== PHASE 3: NEXT-GEN READER (IMMERSIVE, PAGE DRAWER, EYE-CARE, REELS) ====================
@@ -6378,6 +6679,11 @@ function syncLibraryUpdatesBadge() {
     mobBadge.textContent = badgeText;
     mobBadge.classList.toggle('hidden', totalNewSeries === 0);
   }
+  const shelfBadge = document.getElementById('libShelfUpdatesCount');
+  if (shelfBadge) {
+    shelfBadge.textContent = badgeText;
+    shelfBadge.classList.toggle('hidden', totalNewSeries === 0);
+  }
 }
 
 async function checkLibraryUpdates({ silent = false } = {}) {
@@ -6598,7 +6904,7 @@ async function loadSeriesCommunity(item, sToken) {
   communityState.seriesKey = key;
   communityState.seriesComments = [];
   const tabBtn = ui.mdSeriesSubTabs?.querySelector('[data-series-tab="comments"]');
-  if (tabBtn) tabBtn.textContent = 'التعليقات والتقييمات';
+  if (tabBtn) tabBtn.textContent = 'التعليقات';
   if (!key) return;
 
   try {

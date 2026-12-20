@@ -1,63 +1,86 @@
 :root,
 html[data-theme="dark"] {
-  --bg-0: #09090b;
-  --bg-1: #111217;
-  --bg-2: #191b23;
-  --bg-3: #232632;
-  --topbar-bg: rgba(9, 9, 11, 0.92);
-  --border: rgba(244, 244, 246, 0.09);
-  --border-strong: rgba(244, 244, 246, 0.19);
-  --text-1: #f4f4f6;
-  --text-2: #b9becb;
-  --text-3: #7d8396;
+  --bg-0: #09090c;
+  --bg-1: #12131a;
+  --bg-2: #1b1d27;
+  --bg-3: #252836;
+  --topbar-bg: rgba(10, 11, 16, 0.88);
+  --border: rgba(244, 244, 248, 0.09);
+  --border-strong: rgba(244, 244, 248, 0.19);
+  --text-1: #f5f5f7;
+  --text-2: #b8becd;
+  --text-3: #838a9e;
   --accent: #e11d48;
   --accent-hover: #f43f5e;
   --accent-soft: rgba(225, 29, 72, 0.16);
+  --accent-soft-text: #fda4af;
   --green: #10b981;
   --amber: #f59e0b;
   --blue: #38bdf8;
+  --ok-bg: rgba(16, 185, 129, 0.15);
+  --ok-border: rgba(52, 211, 153, 0.36);
+  --ok-text: #34d399;
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --warn-border: rgba(245, 158, 11, 0.4);
+  --warn-text: #fbbf24;
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(239, 68, 68, 0.42);
+  --danger-text: #f87171;
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
 }
 
 html[data-theme="amoled"] {
   --bg-0: #000000;
-  --bg-1: #070709;
-  --bg-2: #101116;
-  --bg-3: #181a22;
-  --topbar-bg: rgba(0, 0, 0, 0.94);
+  --bg-1: #090a0e;
+  --bg-2: #12141c;
+  --bg-3: #1c1f2b;
+  --topbar-bg: rgba(0, 0, 0, 0.92);
 }
 
 html[data-theme="sepia"] {
-  --bg-0: #1a1510;
-  --bg-1: #231d16;
-  --bg-2: #2d251c;
-  --bg-3: #3a3025;
-  --topbar-bg: rgba(26, 21, 16, 0.94);
-  --border: rgba(245, 232, 210, 0.11);
-  --border-strong: rgba(245, 232, 210, 0.24);
-  --text-1: #f5ecdc;
-  --text-2: #d4c4ac;
-  --text-3: #9e8c74;
+  --bg-0: #1a140f;
+  --bg-1: #241c15;
+  --bg-2: #2f251c;
+  --bg-3: #3c2f24;
+  --topbar-bg: rgba(26, 20, 15, 0.9);
+  --border: rgba(245, 230, 206, 0.11);
+  --border-strong: rgba(245, 230, 206, 0.24);
+  --text-1: #f6ede0;
+  --text-2: #d6c5ad;
+  --text-3: #a69279;
   --accent: #d97706;
   --accent-hover: #f59e0b;
   --accent-soft: rgba(217, 119, 6, 0.2);
+  --accent-soft-text: #fde68a;
 }
 
 html[data-theme="light"] {
-  --bg-0: #f4f5f8;
+  --bg-0: #faf9f7;
   --bg-1: #ffffff;
-  --bg-2: #eceef4;
-  --bg-3: #dfe3ec;
-  --topbar-bg: rgba(255, 255, 255, 0.94);
-  --border: rgba(15, 23, 42, 0.1);
-  --border-strong: rgba(15, 23, 42, 0.2);
-  --text-1: #11131a;
-  --text-2: #475063;
-  --text-3: #6c768a;
+  --bg-2: #f1f0ee;
+  --bg-3: #e6e4e0;
+  --topbar-bg: rgba(250, 249, 247, 0.88);
+  --border: rgba(17, 17, 22, 0.08);
+  --border-strong: rgba(17, 17, 22, 0.16);
+  --text-1: #111116;
+  --text-2: #4b4f5c;
+  --text-3: #6b7080;
   --accent: #e11d48;
   --accent-hover: #be123c;
-  --accent-soft: rgba(225, 29, 72, 0.12);
+  --accent-soft: rgba(225, 29, 72, 0.1);
+  --accent-soft-text: #be123c;
+  --ok-bg: rgba(5, 150, 105, 0.1);
+  --ok-border: rgba(5, 150, 105, 0.28);
+  --ok-text: #047857;
+  --warn-bg: rgba(217, 119, 6, 0.12);
+  --warn-border: rgba(217, 119, 6, 0.32);
+  --warn-text: #b45309;
+  --danger-bg: rgba(220, 38, 38, 0.09);
+  --danger-border: rgba(220, 38, 38, 0.3);
+  --danger-text: #b91c1c;
+  --shadow-sm: 0 1px 2px rgba(17, 17, 22, 0.04), 0 6px 18px rgba(17, 17, 22, 0.05);
   color-scheme: light;
 }
 
@@ -259,9 +282,9 @@ select, option {
 }
 
 .adm-btn-danger {
-  background: rgba(239, 68, 68, 0.14);
-  border-color: rgba(239, 68, 68, 0.45);
-  color: #f87171;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 .adm-btn-sm {
@@ -389,9 +412,15 @@ textarea.adm-input {
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--bg-2);
+  color: var(--text-2);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.adm-nav-btn.active .adm-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .adm-main {
@@ -502,9 +531,9 @@ textarea.adm-input {
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 800;
-  background: rgba(16, 185, 129, 0.16);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: var(--ok-bg);
+  color: var(--ok-text);
+  border: 1px solid var(--ok-border);
 }
 
 .adm-kv-list {
@@ -633,21 +662,21 @@ textarea.adm-input {
 }
 
 .adm-pill.ok {
-  background: rgba(16, 185, 129, 0.16);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: #34d399;
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-text);
 }
 
 .adm-pill.warn {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #fbbf24;
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn-text);
 }
 
 .adm-pill.danger {
-  background: rgba(239, 68, 68, 0.16);
-  border-color: rgba(239, 68, 68, 0.42);
-  color: #f87171;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
 }
 
 .adm-comment-body {
@@ -860,9 +889,9 @@ textarea.adm-input {
   gap: 6px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(16, 185, 129, 0.14);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  color: #34d399;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
   font-size: 12px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -875,7 +904,7 @@ textarea.adm-input {
   gap: 6px;
   font-size: 12px;
   font-weight: 800;
-  color: #34d399;
+  color: var(--ok-text);
 }
 
 .adm-pulse-dot {
@@ -895,17 +924,27 @@ textarea.adm-input {
 }
 
 .adm-kpi-card.is-live {
-  border-color: rgba(16, 185, 129, 0.45);
-  background: linear-gradient(160deg, rgba(16, 185, 129, 0.1), var(--bg-1) 60%);
+  border-color: var(--ok-border);
+  background: linear-gradient(160deg, var(--ok-bg), var(--bg-1) 60%);
 }
 
 .adm-kpi-card.is-live .adm-kpi-val {
-  color: #34d399;
+  color: var(--ok-text);
 }
 
 .adm-badge-alert {
-  background: rgba(225, 29, 72, 0.25);
-  color: #fda4af;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
+
+.adm-card,
+.adm-kpi-card,
+.adm-nav,
+.adm-toolbar,
+.adm-row-card,
+.adm-source-card,
+.adm-gate-card {
+  box-shadow: var(--shadow-sm);
 }
 
 .adm-nav-btn.active .adm-badge-alert {
