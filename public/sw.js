@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'mangamotion-shell-v36';
+const SHELL_CACHE = 'mangamotion-shell-v38';
 const AUDIO_CACHE = 'mangamotion-audio-v1';
 const OFFLINE_CACHE = 'mangamotion-offline-v1';
 const SHELL_PRECACHE = ['/', '/css/style.css', '/js/app.js', '/icons.svg', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'];

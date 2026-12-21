@@ -107,6 +107,9 @@ const ui = {
   weeklyPickToggleBtn: $('weeklyPickToggleBtn'),
   weeklyPickGrid: $('weeklyPickGrid'),
   mdSourceTabs: $('mdSourceTabs'),
+  mdSourceDisclosure: $('mdSourceDisclosure'),
+  mdSourceSummaryLabel: $('mdSourceSummaryLabel'),
+  mdCatalogSelectFilters: $('mdCatalogSelectFilters'),
   mdSearchForm: $('mdSearchForm'),
   mdSearchInput: $('mdSearchInput'),
   mdLangSelect: $('mdLangSelect'),
@@ -3445,6 +3448,7 @@ function syncCatalogControlsVisibility() {
 
   ui.mdLangSelect.style.display = isMd ? '' : 'none';
   ui.mdSortSelect.style.display = hasSort ? '' : 'none';
+  ui.mdCatalogSelectFilters?.classList.toggle('hidden', !(isMd || hasSort));
   ui.mdGenreChips.classList.toggle('hidden', !hasGenres);
   ui.mdFormatChips?.classList.toggle('hidden', !hasFormat);
   ui.mdStatusChips?.classList.toggle('hidden', !hasStatus);
@@ -3467,6 +3471,9 @@ function syncCatalogControlsVisibility() {
     const active = t.dataset.source === src;
     t.classList.toggle('active', active);
     t.setAttribute('aria-selected', active ? 'true' : 'false');
+    if (active && ui.mdSourceSummaryLabel) {
+      ui.mdSourceSummaryLabel.textContent = `المصدر: ${t.textContent.trim()}`;
+    }
   });
   syncMobileTabHighlight();
 }
@@ -4303,6 +4310,7 @@ ui.mdSourceTabs.addEventListener('click', (e) => {
   const btn = e.target.closest('.md-tab');
   if (!btn || !btn.dataset.source) return;
   switchCatalogSource(btn.dataset.source);
+  if (ui.mdSourceDisclosure) ui.mdSourceDisclosure.open = false;
 });
 
 ui.mdFormatChips.addEventListener('click', (e) => {
