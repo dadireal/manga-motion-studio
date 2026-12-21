@@ -2,6 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { promisify } from 'node:util';
+
+const scryptAsync = promisify(crypto.scrypt);
 
 const IS_VERCEL = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
@@ -140,38 +143,53 @@ async function writeLocalDb(baseDir, db) {
 }
 
 export function normalizeUsername(raw = '') {
-  return String(raw).trim().toLowerCase();
+  return String(raw).normalize('NFKC').trim().toLowerCase();
 }
 
 export function validateUsername(raw = '') {
-  const clean = String(raw).trim();
+  const clean = String(raw || '').normalize('NFKC').trim();
   if (clean.length < 3 || clean.length > 24) {
     return 'اسم المستخدم يجب أن يكون بين 3 و 24 حرفاً';
   }
-  if (!/^[\p{L}\p{N}_.-]+$/u.test(clean)) {
-    return 'اسم المستخدم يقبل الحروف والأرقام و _ و - فقط';
+  const lower = clean.toLowerCase();
+  if (lower === '__proto__' || lower === 'constructor' || lower === 'prototype') {
+    return 'اسم المستخدم هذا محجوز للنظام — اختر اسماً آخر';
+  }
+  // Latin + Arabic scripts only: blocks Cyrillic/Greek homoglyph impersonation (e.g. "аdmin")
+  if (!/^[\p{Script=Latin}\p{Script=Arabic}\p{N}\p{M}_.-]+$/u.test(clean)) {
+    return 'اسم المستخدم يقبل الحروف الإنجليزية أو العربية والأرقام و _ و - فقط';
   }
   return null;
 }
 
-export function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
-  const derived = crypto.scryptSync(String(password), salt, 32).toString('hex');
-  return `${salt}:${derived}`;
+export async function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const derived = await scryptAsync(String(password), salt, 32);
+  return `${salt}:${derived.toString('hex')}`;
 }
 
-export function verifyPassword(password, storedHash) {
-  if (!storedHash || !storedHash.includes(':')) return false;
-  const [salt, expectedHex] = storedHash.split(':');
-  const actualHex = crypto.scryptSync(String(password), salt, 32).toString('hex');
-  const a = Buffer.from(actualHex, 'hex');
-  const b = Buffer.from(expectedHex, 'hex');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
+export async function verifyPassword(password, storedHash) {
+  if (typeof storedHash !== 'string') return false;
+  const sep = storedHash.indexOf(':');
+  if (sep <= 0) return false;
+  const salt = storedHash.slice(0, sep);
+  const expectedHex = storedHash.slice(sep + 1);
+  // Reject malformed/corrupt hashes before touching scrypt (prevents 500s on bad records).
+  if (salt.length > 128 || !/^[0-9a-f]{64}$/i.test(expectedHex)) return false;
+  let actual;
+  try {
+    actual = await scryptAsync(String(password), salt, 32);
+  } catch {
+    return false;
+  }
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (actual.length !== expected.length) return false;
+  return crypto.timingSafeEqual(actual, expected);
 }
 
 export function createSessionToken(username, extra = {}) {
   const payload = {
     u: normalizeUsername(username),
+    iat: Date.now(),
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SEC,
   };
   if (extra.displayName) payload.dn = String(extra.displayName).slice(0, 40);
@@ -344,7 +362,8 @@ export async function getUser(baseDir, username) {
       return fromPg;
     }
     // One-time migration: a user still held in this instance's old temporary storage.
-    const legacy = memUsers.get(key) || (await readLocalDb(baseDir))[key] || null;
+    const localDb = await readLocalDb(baseDir);
+    const legacy = memUsers.get(key) || (Object.hasOwn(localDb, key) ? localDb[key] : null) || null;
     if (legacy) await pgSaveUser(key, legacy).catch(() => {});
     return legacy;
   }
@@ -360,30 +379,68 @@ export async function getUser(baseDir, username) {
 
   if (memUsers.has(key)) return memUsers.get(key);
   const db = await readLocalDb(baseDir);
-  if (db[key]) {
+  if (Object.hasOwn(db, key)) {
     memUsers.set(key, db[key]);
     return db[key];
   }
   return null;
 }
 
-export async function saveUser(baseDir, userObj) {
+export async function saveUser(baseDir, userObj, { strict = false } = {}) {
   const key = normalizeUsername(userObj.username);
+  const hadPrevMem = memUsers.has(key);
+  const prevMem = memUsers.get(key);
+  const rollbackMem = () => {
+    if (hadPrevMem) memUsers.set(key, prevMem);
+    else memUsers.delete(key);
+  };
   memUsers.set(key, userObj);
 
   if (HAS_PG) {
-    await pgSaveUser(key, userObj);
+    try {
+      await pgSaveUser(key, userObj);
+    } catch (err) {
+      if (strict) rollbackMem();
+      throw err;
+    }
     return;
   }
 
   if (HAS_KV) {
-    await kvCommand('SET', `mm:user:${key}`, JSON.stringify(userObj));
+    try {
+      await kvCommand('SET', `mm:user:${key}`, JSON.stringify(userObj));
+    } catch (err) {
+      if (strict) rollbackMem();
+      throw err;
+    }
     return;
   }
 
-  const db = await readLocalDb(baseDir);
-  db[key] = userObj;
-  await writeLocalDb(baseDir, db).catch(() => {});
+  try {
+    const db = await readLocalDb(baseDir);
+    db[key] = userObj;
+    if (strict) await writeLocalDb(baseDir, db);
+    else await writeLocalDb(baseDir, db).catch(() => {});
+  } catch (err) {
+    if (strict) rollbackMem();
+    throw err;
+  }
+}
+
+// Server-side session invalidation: bumps the account epoch so every token issued earlier is rejected.
+// Idempotent: a token that is already revoked (iat < sessionEpoch) cannot bump the epoch again,
+// otherwise a stale logged-out token could keep invalidating the user's newer sessions.
+export async function revokeUserSessions(baseDir, username, tokenIat = null) {
+  const key = normalizeUsername(username);
+  if (!key) return false;
+  const userObj = await getUser(baseDir, key);
+  if (!userObj) return false;
+  const prevEpoch = Number(userObj.sessionEpoch || 0);
+  if (tokenIat !== null && prevEpoch > 0 && Number(tokenIat || 0) < prevEpoch) return true;
+  const nextEpoch = Math.max(Date.now(), prevEpoch + 1);
+  // strict: persistence failure must surface to the caller (logout reports 503 instead of a fake success).
+  await saveUser(baseDir, { ...userObj, sessionEpoch: nextEpoch }, { strict: true });
+  return true;
 }
 
 // Atomic user-data sync that NEVER overwrites admin-managed fields like `muted`

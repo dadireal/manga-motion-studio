@@ -43,11 +43,11 @@ import {
   buildOauthStateCookieHeader,
   verifyOauthStateValue,
   getSessionPayload,
-  getSessionUsername,
   defaultUserData,
   sanitizeUserData,
   getUser,
   saveUser,
+  revokeUserSessions,
   updateUserDataOnly,
   findOrCreateGoogleUser,
   linkGoogleToLocalUser,
@@ -86,6 +86,22 @@ import {
 const gzipAsync = promisify(zlib.gzip);
 
 const IS_VERCEL = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+// Opt-in for local deployments behind a known reverse proxy (e.g. cloudflared tunnel).
+const TRUST_PROXY = /^(1|true|yes)$/i.test(String(process.env.TRUST_PROXY || '').trim());
+// Optional canonical public origin (e.g. https://manga-motion-studio-ten.vercel.app). When set, it is the
+// single source of truth for same-origin checks and OAuth redirect_uri (never read from request headers).
+const APP_ORIGIN = (() => {
+  const raw = String(process.env.APP_ORIGIN || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('bad_protocol');
+    return parsed.origin.toLowerCase();
+  } catch {
+    console.warn('[Config] APP_ORIGIN غير صالح — تم تجاهله واستخدام ترويسة Host');
+    return '';
+  }
+})();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PUBLIC_AUDIO_DIR = path.join(PUBLIC_DIR, 'audio');
@@ -1687,11 +1703,35 @@ async function handleImageProxy(req, reqUrl, res) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
+function parseJsonObject(raw) {
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    const err = new Error('صيغة JSON غير صالحة');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const err = new Error('يجب أن يكون جسم الطلب كائن JSON صالحاً');
+    err.statusCode = 400;
+    throw err;
+  }
+  return parsed;
+}
+
 async function readJsonBody(req, maxBytes = 14 * 1024 * 1024) {
   if (req.body !== undefined && req.body !== null) {
-    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body;
+    if (typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+      if (Array.isArray(req.body)) {
+        const err = new Error('يجب أن يكون جسم الطلب كائن JSON صالحاً');
+        err.statusCode = 400;
+        throw err;
+      }
+      return req.body;
+    }
     const str = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body);
-    return str ? JSON.parse(str) : {};
+    return str ? parseJsonObject(str) : {};
   }
   const chunks = [];
   let total = 0;
@@ -1705,7 +1745,7 @@ async function readJsonBody(req, maxBytes = 14 * 1024 * 1024) {
     chunks.push(chunk);
   }
   const raw = Buffer.concat(chunks).toString('utf8');
-  return raw ? JSON.parse(raw) : {};
+  return raw ? parseJsonObject(raw) : {};
 }
 
 function buildStoryDirectorPrompt({ mangaTitle, panelCount, panelRects, previousSummary, currentEnv }) {
@@ -1758,7 +1798,8 @@ async function handleAiDirect(req, res) {
     await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
     return;
   }
-  const username = getSessionUsername(req);
+  const { sess: aiSess } = await resolveSessionUser(req);
+  const username = aiSess?.u || '';
   if (!username) {
     await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول لاستخدام ميزة الإخراج الذكي' });
     return;
@@ -1984,19 +2025,101 @@ function checkRateLimit(bucketKey, maxReq, windowMs) {
 }
 
 function getClientIp(req) {
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  return xff || req.socket?.remoteAddress || 'unknown';
+  // On Vercel the platform overwrites X-Forwarded-For at the edge to prevent IP spoofing.
+  if (IS_VERCEL) {
+    const platformIp =
+      String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+      String(req.headers['x-real-ip'] || req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim();
+    if (platformIp) return platformIp.slice(0, 64);
+  } else if (TRUST_PROXY) {
+    // Behind a known local reverse proxy (opt-in TRUST_PROXY=1), the right-most hop is the real client.
+    const chain = String(req.headers['x-forwarded-for'] || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (chain.length) return chain[chain.length - 1].slice(0, 64);
+  }
+  return String(req.socket?.remoteAddress || 'unknown').slice(0, 64);
+}
+
+function getExpectedProto(req) {
+  if (req.socket?.encrypted) return 'https';
+  if (IS_VERCEL) return 'https';
+  if (TRUST_PROXY) {
+    const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (xfProto === 'https' || xfProto === 'http') return xfProto;
+  }
+  return 'http';
+}
+
+function getExpectedOrigin(req) {
+  if (APP_ORIGIN) return APP_ORIGIN;
+  const host = String(req.headers.host || '').split(',')[0].trim().toLowerCase();
+  if (!host) return '';
+  try {
+    return new URL(`${getExpectedProto(req)}://${host}`).origin.toLowerCase();
+  } catch {
+    return '';
+  }
 }
 
 function isSameOriginRequest(req) {
   const origin = String(req.headers.origin || '').trim();
-  if (!origin) return true; // non-browser / direct API client
-  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'none') return false;
+  const expected = getExpectedOrigin(req);
+  if (!expected) return false;
+  // Never trust X-Forwarded-Host. Browsers attach Origin to state-changing requests; require it
+  // (or explicit same-origin Fetch Metadata) so header-less cross-site requests cannot slip through.
+  if (!origin) return secFetchSite === 'same-origin' || secFetchSite === 'none';
   try {
-    return new URL(origin).host.toLowerCase() === expectedHost;
+    return new URL(origin).origin.toLowerCase() === expected;
   } catch {
     return false;
   }
+}
+
+function isSessionRevoked(sess, userObj) {
+  if (!sess?.u || !userObj) return true;
+  const epoch = Number(userObj.sessionEpoch || 0);
+  if (epoch > 0 && Number(sess.iat || 0) < epoch) return true;
+  return false;
+}
+
+function syncSessionUserFromPayload(sess) {
+  return {
+    username: sess.u,
+    displayName: sess.dn || sess.u,
+    email: sess.em || '',
+    avatarUrl: sess.av || '',
+    avatarColor: sess.ac || '#e11d48',
+    provider: sess.pr || 'local',
+    createdAt: new Date().toISOString(),
+    data: defaultUserData(),
+  };
+}
+
+// Resolves a session to an existing, non-revoked account. Deleted accounts and logged-out tokens
+// are rejected everywhere (prevents "ghost session" writes). Ephemeral-sync mode keeps its fallback.
+async function resolveSessionUser(req) {
+  const sess = getSessionPayload(req);
+  if (!sess?.u) return { sess: null, user: null, revoked: false, ephemeral: false };
+  const user = await getUser(__dirname, sess.u);
+  if (!user) {
+    if (getStorageMode() === 'ephemeral-sync') {
+      return { sess, user: syncSessionUserFromPayload(sess), revoked: false, ephemeral: true };
+    }
+    return { sess: null, user: null, revoked: true, ephemeral: false };
+  }
+  if (isSessionRevoked(sess, user)) {
+    return { sess: null, user: null, revoked: true, ephemeral: false };
+  }
+  return { sess, user, revoked: false, ephemeral: false };
+}
+
+async function getActiveUsername(req) {
+  const { sess } = await resolveSessionUser(req);
+  return sess?.u || null;
 }
 
 async function loadVerifiedCatalogPool() {
@@ -2072,10 +2195,15 @@ export async function handleRequest(req, res) {
     const googleAuthEnabled = Boolean(googleClientId && googleClientSecret);
 
     const getOriginInfo = () => {
-      const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-      const xfHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-      const host = xfHost || req.headers.host || `127.0.0.1:${PORT}`;
-      const proto = xfProto || (IS_VERCEL ? 'https' : 'http');
+      if (APP_ORIGIN) {
+        try {
+          const u = new URL(APP_ORIGIN);
+          return { origin: u.origin, isHttps: u.protocol === 'https:' };
+        } catch {}
+      }
+      // Never derive OAuth redirect_uri from X-Forwarded-Host (client-spoofable).
+      const host = String(req.headers.host || '').split(',')[0].trim() || `127.0.0.1:${PORT}`;
+      const proto = getExpectedProto(req);
       return { origin: `${proto}://${host}`, isHttps: proto === 'https' };
     };
 
@@ -2107,7 +2235,7 @@ export async function handleRequest(req, res) {
         };
         await saveUser(__dirname, userObj);
       }
-      if (!userObj) {
+      if (!userObj || isSessionRevoked(sess, userObj)) {
         res.setHeader('Set-Cookie', buildSessionCookieHeader('', true));
         await sendJson(req, res, 200, { authenticated: false, user: null, storageMode: getStorageMode(), providers });
         return;
@@ -2132,13 +2260,8 @@ export async function handleRequest(req, res) {
       let stateCookieVal = `login:${oauthNonce}`;
 
       if (mode === 'link') {
-        const sessUsername = getSessionUsername(req);
-        if (!sessUsername) {
-          redirectTo('/?view=library&auth_err=link_login_required');
-          return;
-        }
-        const currentUser = await getUser(__dirname, sessUsername);
-        if (!currentUser) {
+        const { sess: linkSess, user: currentUser } = await resolveSessionUser(req);
+        if (!linkSess || !currentUser) {
           redirectTo('/?view=library&auth_err=link_login_required');
           return;
         }
@@ -2205,7 +2328,8 @@ export async function handleRequest(req, res) {
       }
 
       if (oauthMode === 'link') {
-        const currentSessUser = getSessionUsername(req);
+        const { sess: linkCallbackSess } = await resolveSessionUser(req);
+        const currentSessUser = linkCallbackSess?.u || '';
         if (!currentSessUser || normalizeUsername(currentSessUser) !== normalizeUsername(linkTargetUser)) {
           redirectTo('/?view=library&auth_err=link_session_mismatch', [clearStateCookie]);
           return;
@@ -2288,7 +2412,8 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const username = getSessionUsername(req);
+      const { sess: unlinkSess } = await resolveSessionUser(req);
+      const username = unlinkSess?.u || '';
       if (!username) {
         await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول أولاً' });
         return;
@@ -2319,7 +2444,7 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const regIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      const regIp = getClientIp(req);
       if (!checkRateLimit(`reg:${regIp}`, 4, 15 * 60 * 1000)) {
         await sendJson(req, res, 429, { error: 'محاولات تسجيل كثيرة جداً — انتظر 15 دقيقة' });
         return;
@@ -2365,7 +2490,7 @@ export async function handleRequest(req, res) {
         displayName: displayName || rawUser,
         avatarColor,
         provider: 'local',
-        passwordHash: hashPassword(password),
+        passwordHash: await hashPassword(password),
         createdAt: new Date().toISOString(),
         data: initialData,
       };
@@ -2386,7 +2511,7 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const loginIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      const loginIp = getClientIp(req);
       if (!checkRateLimit(`login-ip:${loginIp}`, 12, 10 * 60 * 1000)) {
         await sendJson(req, res, 429, { error: 'محاولات دخول كثيرة جداً — انتظر 10 دقائق' });
         return;
@@ -2398,12 +2523,14 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 400, { error: 'يرجى إدخال اسم المستخدم وكلمة المرور' });
         return;
       }
-      if (!checkRateLimit(`login-u:${loginIp}:${norm}`, 8, 10 * 60 * 1000)) {
+      // Account-wide lockout keyed only by username, so rotating client IPs cannot bypass it.
+      if (!checkRateLimit(`login-u:${norm}`, 8, 10 * 60 * 1000)) {
         await sendJson(req, res, 429, { error: 'محاولات دخول متكررة لهذا الحساب — انتظر 10 دقائق' });
         return;
       }
       const userObj = await getUser(__dirname, norm);
-      if (!userObj || !verifyPassword(password, userObj.passwordHash)) {
+      const passwordOk = userObj ? await verifyPassword(password, userObj.passwordHash) : false;
+      if (!userObj || !passwordOk) {
         await sendJson(req, res, 401, { error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
         return;
       }
@@ -2421,6 +2548,17 @@ export async function handleRequest(req, res) {
       if (!isSameOriginRequest(req)) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
+      }
+      const logoutSess = getSessionPayload(req);
+      if (logoutSess?.u) {
+        try {
+          await revokeUserSessions(__dirname, logoutSess.u, Number(logoutSess.iat || 0));
+        } catch (err) {
+          console.error('[Logout] session revocation failed:', err);
+          // Do not claim success or clear the cookie when revocation could not be persisted.
+          await sendJson(req, res, 503, { error: 'تعذر إنهاء الجلسة حالياً — حاول مرة أخرى' });
+          return;
+        }
       }
       res.setHeader('Set-Cookie', buildSessionCookieHeader('', true));
       await sendJson(req, res, 200, { ok: true });
@@ -2449,7 +2587,7 @@ export async function handleRequest(req, res) {
           data: defaultUserData(),
         };
       }
-      if (!userObj) {
+      if (!userObj || isSessionRevoked(sess, userObj)) {
         await sendJson(req, res, 401, { error: 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' });
         return;
       }
@@ -2476,7 +2614,7 @@ export async function handleRequest(req, res) {
 
     if (reqUrl.pathname === '/api/community/ratings' && req.method === 'GET') {
       const seriesKey = reqUrl.searchParams.get('key') || '';
-      const username = getSessionUsername(req);
+      const username = await getActiveUsername(req);
       const data = await getSeriesRatingSummary(__dirname, seriesKey, username);
       await sendJson(req, res, 200, data);
       return;
@@ -2487,16 +2625,17 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const username = getSessionUsername(req);
-      if (!username) {
-        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول لإضافة تقييمك' });
+      const { sess: rateSess, user: rateUser, revoked: rateRevoked } = await resolveSessionUser(req);
+      if (!rateSess || !rateUser) {
+        await sendJson(req, res, 401, {
+          error: rateRevoked ? 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' : 'يرجى تسجيل الدخول لإضافة تقييمك',
+        });
         return;
       }
-      if (!checkRateLimit(`rate:${username}`, 12, 60000)) {
+      if (!checkRateLimit(`rate:${rateSess.u}`, 12, 60000)) {
         await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
         return;
       }
-      const rateUser = await getUser(__dirname, username);
       if (rateUser?.muted) {
         await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التقييم والتعليق من قبل الإدارة' });
         return;
@@ -2508,7 +2647,7 @@ export async function handleRequest(req, res) {
         return;
       }
       try {
-        const data = await setSeriesRating(__dirname, body.key, username, score);
+        const data = await setSeriesRating(__dirname, body.key, rateSess.u, score);
         await sendJson(req, res, 200, data);
       } catch (e) {
         await sendJson(req, res, 400, { error: e.message || 'تعذر حفظ التقييم' });
@@ -2520,7 +2659,7 @@ export async function handleRequest(req, res) {
       const targetType = reqUrl.searchParams.get('type') === 'chapter' ? 'chapter' : 'series';
       const targetKey = reqUrl.searchParams.get('key') || '';
       const limit = Number(reqUrl.searchParams.get('limit') || 40);
-      const username = getSessionUsername(req);
+      const username = await getActiveUsername(req);
       const data = await listComments(__dirname, targetType, targetKey, username, limit);
       await sendJson(req, res, 200, data);
       return;
@@ -2531,9 +2670,11 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const sess = getSessionPayload(req);
-      if (!sess?.u) {
-        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول لكتابة تعليق' });
+      const { sess, user: userObj, revoked: commentRevoked } = await resolveSessionUser(req);
+      if (!sess || !userObj) {
+        await sendJson(req, res, 401, {
+          error: commentRevoked ? 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' : 'يرجى تسجيل الدخول لكتابة تعليق',
+        });
         return;
       }
       if (!checkRateLimit(`comment:${sess.u}`, 1, 8000)) {
@@ -2541,18 +2682,6 @@ export async function handleRequest(req, res) {
         return;
       }
       const body = await readJsonBody(req, 8 * 1024);
-      let userObj = await getUser(__dirname, sess.u);
-      if (!userObj && getStorageMode() === 'ephemeral-sync') {
-        userObj = {
-          username: sess.u,
-          displayName: sess.dn || sess.u,
-          avatarColor: sess.ac || '#e11d48',
-        };
-      }
-      if (!userObj) {
-        await sendJson(req, res, 401, { error: 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' });
-        return;
-      }
       if (userObj?.muted) {
         await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التعليق من قبل الإدارة' });
         return;
@@ -2577,7 +2706,7 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const username = getSessionUsername(req);
+      const username = await getActiveUsername(req);
       if (!username) {
         await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول' });
         return;
@@ -2594,7 +2723,7 @@ export async function handleRequest(req, res) {
 
     if (reqUrl.pathname === '/api/community/chapter-like' && req.method === 'GET') {
       const key = reqUrl.searchParams.get('key') || '';
-      const username = getSessionUsername(req);
+      const username = await getActiveUsername(req);
       const data = await getChapterLikeStatus(__dirname, key, username);
       await sendJson(req, res, 200, data);
       return;
@@ -2605,16 +2734,17 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const username = getSessionUsername(req);
-      if (!username) {
-        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول للإعجاب بالفصل' });
+      const { sess: likeSess, user: likeUser, revoked: likeRevoked } = await resolveSessionUser(req);
+      if (!likeSess || !likeUser) {
+        await sendJson(req, res, 401, {
+          error: likeRevoked ? 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' : 'يرجى تسجيل الدخول للإعجاب بالفصل',
+        });
         return;
       }
-      if (!checkRateLimit(`like:${username}`, 20, 60000)) {
+      if (!checkRateLimit(`like:${likeSess.u}`, 20, 60000)) {
         await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
         return;
       }
-      const likeUser = await getUser(__dirname, username);
       if (likeUser?.muted) {
         await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التفاعل من قبل الإدارة' });
         return;
@@ -2624,14 +2754,14 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 400, { error: 'معرّف الفصل مطلوب' });
         return;
       }
-      const data = await toggleChapterLike(__dirname, body.key, username);
+      const data = await toggleChapterLike(__dirname, body.key, likeSess.u);
       await sendJson(req, res, 200, data);
       return;
     }
 
     if (reqUrl.pathname === '/api/community/weekly-pick' && req.method === 'GET') {
       const nominees = await getWeeklyNominees();
-      const username = getSessionUsername(req);
+      const username = await getActiveUsername(req);
       const summary = await getWeeklyVoteSummary(__dirname, nominees.map((n) => n.key), username);
       await sendJson(req, res, 200, {
         ...summary,
@@ -2645,16 +2775,17 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const username = getSessionUsername(req);
-      if (!username) {
-        await sendJson(req, res, 401, { error: 'يرجى تسجيل الدخول للتصويت لعمل الأسبوع' });
+      const { sess: voteSess, user: voteUser, revoked: voteRevoked } = await resolveSessionUser(req);
+      if (!voteSess || !voteUser) {
+        await sendJson(req, res, 401, {
+          error: voteRevoked ? 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' : 'يرجى تسجيل الدخول للتصويت لعمل الأسبوع',
+        });
         return;
       }
-      if (!checkRateLimit(`vote:${username}`, 10, 60000)) {
+      if (!checkRateLimit(`vote:${voteSess.u}`, 10, 60000)) {
         await sendJson(req, res, 429, { error: 'طلبات كثيرة جداً — انتظر لحظة' });
         return;
       }
-      const voteUser = await getUser(__dirname, username);
       if (voteUser?.muted) {
         await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من التصويت من قبل الإدارة' });
         return;
@@ -2662,7 +2793,7 @@ export async function handleRequest(req, res) {
       const body = await readJsonBody(req, 8 * 1024);
       const nominees = await getWeeklyNominees();
       try {
-        const summary = await castWeeklyVote(__dirname, nominees.map((n) => n.key), body.seriesKey, username);
+        const summary = await castWeeklyVote(__dirname, nominees.map((n) => n.key), body.seriesKey, voteSess.u);
         await sendJson(req, res, 200, {
           ...summary,
           nominees: nominees.map((n) => ({ ...n, votes: summary.counts[n.key] || 0 })),
@@ -2702,18 +2833,18 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'Origin mismatch' });
         return;
       }
-      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      const clientIp = getClientIp(req);
       if (!checkRateLimit(`ping:${clientIp}`, 12, 60000)) {
         await sendJson(req, res, 200, { ok: true, throttled: true });
         return;
       }
       const body = await readJsonBody(req, 2 * 1024);
-      const sess = getSessionPayload(req);
+      const { sess: pingSess } = await resolveSessionUser(req);
       await recordPresencePing(__dirname, {
         vid: body.vid,
         view: body.view,
         title: body.title,
-        isSignedIn: Boolean(sess?.u),
+        isSignedIn: Boolean(pingSess?.u),
       });
       await sendJson(req, res, 200, { ok: true });
       return;
@@ -2724,19 +2855,20 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const sess = getSessionPayload(req);
-      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim().slice(0, 64);
+      const { sess, user: repUser, revoked: repRevoked } = await resolveSessionUser(req);
+      if (repRevoked) {
+        await sendJson(req, res, 401, { error: 'الجلسة منتهية — يرجى تسجيل الدخول مجدداً' });
+        return;
+      }
+      const clientIp = getClientIp(req);
       const rlKey = sess?.u ? `rep:u:${sess.u}` : `rep:ip:${clientIp}`;
       if (!checkRateLimit(rlKey, 5, 10 * 60 * 1000)) {
         await sendJson(req, res, 429, { error: 'أرسلت عدة بلاغات مؤخراً — انتظر بضع دقائق' });
         return;
       }
-      if (sess?.u) {
-        const repUser = await getUser(__dirname, sess.u);
-        if (repUser?.muted) {
-          await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من الإبلاغ والتفاعل' });
-          return;
-        }
+      if (repUser?.muted) {
+        await sendJson(req, res, 403, { error: 'تم تقييد هذا الحساب من الإبلاغ والتفاعل' });
+        return;
       }
       const body = await readJsonBody(req, 4 * 1024);
       try {
@@ -2773,7 +2905,11 @@ export async function handleRequest(req, res) {
 
       // STRICT DB-BACKED ADMIN CHECK: never grant admin from ephemeral cookie fallback alone!
       const adminObj = await getUser(__dirname, sess.u);
-      if (!adminObj || !isAdminUser(adminObj)) {
+      if (isSessionRevoked(sess, adminObj)) {
+        await sendJson(req, res, 401, { error: 'انتهت صلاحية الجلسة — يرجى تسجيل الدخول مجدداً' });
+        return;
+      }
+      if (!isAdminUser(adminObj)) {
         await sendJson(req, res, 403, { error: 'الوصول مرفوض — هذه اللوحة مخصصة لمدير الموقع فقط' });
         return;
       }
@@ -3400,6 +3536,11 @@ export async function handleRequest(req, res) {
     }
 
     if (reqUrl.pathname === '/api/extract' && (req.method === 'GET' || req.method === 'POST')) {
+      const extractIp = getClientIp(req);
+      if (!checkRateLimit(`extract:${extractIp}`, 15, 60000)) {
+        await sendJson(req, res, 429, { error: 'طلبات استخراج كثيرة جداً — انتظر دقيقة' });
+        return;
+      }
       let targetUrl = reqUrl.searchParams.get('url');
       let bypassCache = reqUrl.searchParams.get('refresh') === '1';
       let skipNav = reqUrl.searchParams.get('skipNav') === '1';
@@ -3426,12 +3567,11 @@ export async function handleRequest(req, res) {
         await sendJson(req, res, 403, { error: 'طلب غير مصرح به' });
         return;
       }
-      const scriptUser = getSessionUsername(req);
-      if (!scriptUser) {
+      const { sess: scriptSess, user: scriptUserObj } = await resolveSessionUser(req);
+      if (!scriptSess) {
         await sendJson(req, res, 401, { error: 'يتطلب صلاحيات الإدارة لحفظ سيناريو الإخراج' });
         return;
       }
-      const scriptUserObj = await getUser(__dirname, scriptUser);
       if (!scriptUserObj || !isAdminUser(scriptUserObj)) {
         await sendJson(req, res, 403, { error: 'غير مصرح — حفظ السيناريو متاح للإدارة فقط' });
         return;
@@ -3511,12 +3651,15 @@ export async function handleRequest(req, res) {
   } catch (err) {
     const code = err?.statusCode || 500;
     console.error('[Server Error]', err);
+    // Intentional HTTP errors (err.statusCode set by helpers) may surface their message;
+    // unexpected 500s never leak parser/DB/filesystem internals to clients.
+    const publicMessage = err?.statusCode ? err.message || 'حدث خطأ' : 'حدث خطأ داخلي في الخادم';
     if (!res.headersSent) {
       try {
-        await sendJson(req, res, code, { error: err?.message || 'حدث خطأ داخلي في الخادم' });
+        await sendJson(req, res, code, { error: publicMessage });
       } catch {
         res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
-        res.end(JSON.stringify({ error: err?.message || 'حدث خطأ داخلي في الخادم' }));
+        res.end(JSON.stringify({ error: publicMessage }));
       }
     }
   }
